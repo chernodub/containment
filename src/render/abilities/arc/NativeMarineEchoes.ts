@@ -15,6 +15,7 @@ type EchoSlot = {
   z: number;
   opacity: number;
   style: number;
+  direction: T.Vector2;
 };
 
 /** Exact native skin poses with borrowed geometry and private skeletons per slot.
@@ -36,38 +37,50 @@ export class NativeMarineEchoes {
     try { first = instantiateAsset('marine'); } catch { this.slots = []; return; }
     const material = this.material = new T.ShaderMaterial({
       name: 'overclock-native-time-image',
-      uniforms: { echoAlpha: { value: 0 }, echoTime: { value: 0 }, echoStyle: { value: 0 } },
+      uniforms: {
+        echoAlpha: { value: 0 }, echoTime: { value: 0 }, echoStyle: { value: 0 },
+        echoExcess: { value: 0 }, echoDirection: { value: new T.Vector2() },
+      },
       transparent: true, premultipliedAlpha: true, depthWrite: false,
       blending: T.NormalBlending, side: T.FrontSide,
       vertexShader: `
 #include <common>
 #include <skinning_pars_vertex>
-varying vec3 echoNormal;varying float echoHeight;
+uniform vec2 echoDirection;
+varying vec3 echoNormal;varying float echoHeight;varying float echoFacing;
 void main(){
  ${actorSkinBase}
  vec3 objectNormal=normal;
  #include <skinnormal_vertex>
  echoNormal=normalize(normalMatrix*objectNormal);
+ echoFacing=dot(echoNormal,mat3(viewMatrix)*vec3(echoDirection.x,0.,echoDirection.y));
  vec3 transformed=position;
  #include <skinning_vertex>
  echoHeight=(modelMatrix*vec4(transformed,1.)).y;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
 }`,
       fragmentShader: `
-uniform float echoAlpha;uniform float echoTime;uniform float echoStyle;
-varying vec3 echoNormal;varying float echoHeight;
+uniform float echoAlpha;uniform float echoTime;uniform float echoStyle;uniform float echoExcess;
+varying vec3 echoNormal;varying float echoHeight;varying float echoFacing;
 void main(){
  float face=abs(normalize(echoNormal).z);
  float rim=pow(1.-clamp(face,0.,1.),2.2);
  vec3 color;
  float a;
  if(echoStyle<.5){
-  // Overclock Time Echo (Panel 05): rich electric-violet silhouette + cyan-violet Fresnel rim
-  float band=face<.28?.72:(face<.68?.52:.38);
-  vec3 body=vec3(.28,.16,.58)*band;
-  vec3 edge=mix(vec3(.58,.45,1.),vec3(.32,.88,1.),rim);
-  color=body+edge*rim*1.45;
-  a=echoAlpha*(.68+rim*.52);
+  // A crest of charge climbs through the planes of the borrowed armor.
+  // Keep the face translucent so the real pose stays foremost at rest.
+  float crest=pow(.5+.5*cos(echoHeight*4.8-echoTime*5.7+face*.48),5.);
+  float plane=1.-smoothstep(.38,.48,face);
+  vec3 body=mix(vec3(.074,.022,.31),vec3(.34,.18,.87),plane*.65+.26*crest);
+  vec3 edge=mix(vec3(.62,.42,1.),vec3(.32,.94,1.),crest);
+  color=mix(body,edge,smoothstep(.03,.72,rim));
+  // A cool reflection on the pauldron facing the live marine separates
+  // the afterimage from its wake, even when the two silhouettes overlap.
+  float armor=smoothstep(.70,1.09,echoHeight)*(1.-smoothstep(1.54,1.93,echoHeight));
+  float shoulder=armor*(.22+.78*smoothstep(-.23,.66,echoFacing));
+  color=mix(color,vec3(.31,.91,1.46),shoulder*(.41+.34*rim+.17*crest));
+  a=echoAlpha*(.48+.23*crest+.58*rim+.36*shoulder);
  }else{
   // Mirror Self Hologram: cyan-violet Fresnel + deterministic spatial scanlines (zero time noise!)
   float scan=.78+.22*sin(echoHeight*42.);
@@ -76,13 +89,14 @@ void main(){
   color=(body+edge*rim*1.6)*scan;
   a=echoAlpha*(.55+rim*.55)*scan;
  }
+ color=min(color,vec3(1.))+max(color-1.,vec3(0.))*echoExcess;
  gl_FragColor=vec4(color,clamp(a,0.,1.));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  gl_FragColor.rgb*=gl_FragColor.a;
 }`,
     });
-    material.customProgramCacheKey = () => 'v8-overclock-native-skin-v2';
+    material.customProgramCacheKey = () => 'v8-overclock-native-skin-v4';
     const slots: EchoSlot[] = [];
     for (let i = 0; i < 3; i++) {
       const asset = i === 0 ? first : instantiateAsset('marine');
@@ -103,7 +117,7 @@ void main(){
         // allocated pose textures there so GPU upload/recovery precedes combat.
         (material as unknown as Record<string, unknown>)[`overclockPose${i}_${skeletonIndex}`] = skeleton.boneTexture;
       }
-      const slot: EchoSlot = { meshes: [], skeletons, valid: false, x: 0, z: 0, opacity: 0, style: i === 2 ? 1 : 0 };
+      const slot: EchoSlot = { meshes: [], skeletons, valid: false, x: 0, z: 0, opacity: 0, style: i === 2 ? 1 : 0, direction: new T.Vector2() };
       for (const mesh of meshes) {
         mesh.material = material;
         mesh.name = `ability-overclock-native-${i}-${slot.meshes.length}`;
@@ -115,6 +129,7 @@ void main(){
         mesh.onBeforeRender = () => {
           material.uniforms.echoAlpha.value = slot.opacity;
           material.uniforms.echoStyle.value = slot.style;
+          material.uniforms.echoDirection.value = slot.direction;
           material.uniformsNeedUpdate = true;
         };
         slot.meshes.push({ mesh, base: new T.Matrix4() });
@@ -126,7 +141,10 @@ void main(){
     this.slots = slots;
   }
 
-  begin(): void { for (const slot of this.slots) for (const record of slot.meshes) record.mesh.visible = false; }
+  begin(flash = 0): void {
+    if (this.material) this.material.uniforms.echoExcess.value = flash;
+    for (const slot of this.slots) for (const record of slot.meshes) record.mesh.visible = false;
+  }
 
   capture(index: number, root: T.Object3D | undefined, x: number, z: number): boolean {
     const slot = this.slots[index];
@@ -159,15 +177,21 @@ void main(){
     return true;
   }
 
-  draw(index: number, x: number, z: number, opacity: number, time: number, low: boolean, style = index === 2 ? 1 : 0): boolean {
+  draw(index: number, x: number, z: number, opacity: number, time: number, low: boolean, yaw = 0, towardX = x, towardZ = z): boolean {
     const slot = this.slots[index];
     if (!slot?.valid || this.disposed) return false;
     // Low retains one full Time Echo silhouette (slot 0) and skips slot 1 & hologram slot 2.
     if (low && index !== 0) return true;
     slot.opacity = opacity;
-    slot.style = style;
+    slot.direction.set(towardX - x, towardZ - z).normalize();
     this.material!.uniforms.echoTime.value = time;
-    this.translation.makeTranslation(x - slot.x, 0, z - slot.z);
+    if (yaw === 0) this.translation.makeTranslation(x - slot.x, 0, z - slot.z);
+    else {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      // The captured pose is in world space. Pivot around its own root
+      // before placing the duplicate on the other side of the shot.
+      this.translation.makeRotationY(yaw).setPosition(x - slot.x * c - slot.z * s, 0, z + slot.x * s - slot.z * c);
+    }
     for (const record of slot.meshes) {
       record.mesh.matrix.multiplyMatrices(this.translation, record.base);
       record.mesh.matrixWorldNeedsUpdate = true;

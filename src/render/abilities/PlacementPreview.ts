@@ -27,7 +27,9 @@ vec2 marker=preview.x<.5?vec2(.55,0.):vec2(.45,0.);
 symbol=(modelViewMatrix*instanceMatrix*vec4(position.xy-marker,0.,0.)).xy/.9;
 gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`;
 const fragment = `varying vec2 local;varying vec2 symbol;varying vec4 data;varying vec3 color;
+uniform float sheenTime;
 float stroke(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return 1.-smoothstep(.035,.060,length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.)));}
+float band(float x,float width){return 1.-smoothstep(width-.54,width+.54,abs(x));}
 void main(){
  vec2 p=local;
  if(data.x>1.5){
@@ -39,20 +41,34 @@ void main(){
    #include <colorspace_fragment>
    return;
  }
- float edge;float along;
- if(data.x<.5){float r=length(p);if(r>1.)discard;edge=smoothstep(.985,.997,r);along=atan(p.y,p.x)/6.283185;}
- else{float r=max(abs(p.x),abs(p.y));edge=smoothstep(.95,.985,r);along=p.x*.5;}
- float dash=step(.32,fract(along*data.z));
- if(data.x>.5&&abs(p.x)>.95)dash=1.;
+ // Keep the outside edge on the legal footprint. Measure the inset in
+ // pixels so a thin wall and a large charge have the same pen weight.
+ bool wall=data.x>.5;
+ float r=length(p);
+ vec2 remaining=(1.-abs(p))/max(fwidth(p),vec2(.0001));
+ float depth=wall?min(remaining.x,remaining.y):(1.-r)/max(fwidth(r),.0001);
+ if(depth<0.||depth>11.&&length(symbol)>.34)discard;
+ float along=wall?p.x*.5:atan(p.y,p.x)/6.2831853;
+ float gap=abs(fract(along*data.z+.5)-.5);
+ float dash=1.-smoothstep(.316,.37,gap);
+ if(wall&&remaining.x<3.)dash=1.;
+ float edge=band(depth-1.11,.94)*dash;
+ float key=band(depth-1.32,1.81)*dash;
+ float sweep=.5+.5*cos(along*12.56637-sheenTime*1.72);
+ float glint=smoothstep(.81,1.,sweep);
+ float wash=(1.-smoothstep(1.,9.,depth))*(.12+.48*glint)*dash;
+ float enamel=band(depth-4.1,.58)*glint*(wall?1.:dash);
  float invalid=1.-data.y;
- // A static check/blocked glyph identifies a planning footprint without attack hatching.
+ // The validity glyph stays still even as the highlight travels.
  float cross=max(stroke(symbol,vec2(-.16,-.16),vec2(.16,.16)),stroke(symbol,vec2(-.16,.16),vec2(.16,-.16)));
  float check=max(stroke(symbol,vec2(-.19,.01),vec2(-.045,-.13)),stroke(symbol,vec2(-.045,-.13),vec2(.20,.18)));
  float glyph=mix(check,cross,invalid);
- float mark=max(edge*dash,glyph*.9);
- float backing=max(edge*dash,glyph)*.45;
- if(backing<.01)discard;
- gl_FragColor=vec4(mix(vec3(.012,.022,.028),color,mark),max(mark,backing)*min(.30,data.w));
+ float mark=max(max(edge,glyph),.63*enamel);
+ float alpha=max(mark,max(.71*key,wash))*data.w;
+ if(alpha<.006)discard;
+ vec3 ink=vec3(.002,.007,.013);
+ vec3 pigment=mix(color,vec3(1.,.94,.83),.23*glyph+.43*glint*edge);
+ gl_FragColor=vec4(mix(ink,pigment,max(mark,.59*wash)),alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
@@ -64,6 +80,7 @@ export class PlacementPreview {
   private readonly tint = new T.InstancedBufferAttribute(new Float32Array(12), 3).setUsage(T.DynamicDrawUsage);
   private readonly dummy = new T.Object3D();
   private readonly color = new T.Color();
+  private readonly sheen = { value: 0 };
   private state: PlacementPreviewState | null = null;
   private disposed = false;
 
@@ -73,6 +90,7 @@ export class PlacementPreview {
     geometry.setAttribute('tint', this.tint);
     const material = new T.ShaderMaterial({
       name: 'ability-placement-preview', vertexShader: vertex, fragmentShader: fragment,
+      uniforms: { sheenTime: this.sheen },
       transparent: true, depthTest: true, depthWrite: false, side: T.DoubleSide,
     });
     material.forceSinglePass = true;
@@ -89,11 +107,15 @@ export class PlacementPreview {
   set(value: PlacementPreviewState | null): void {
     if (this.disposed) return;
     this.state = value && Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.angle) ? value : null;
-    this.update(0, false, true);
+    this.sync(true);
   }
 
-  /** The footprint is deliberately still under reduced motion and while aiming. */
-  update(_time: number, _reducedMotion: boolean, visible = true): void {
+  update(time: number, reducedMotion: boolean, visible = true): void {
+    this.sheen.value = reducedMotion ? 0 : time;
+    this.sync(visible);
+  }
+
+  private sync(visible: boolean): void {
     const state = this.state;
     this.mesh.count = 0;
     if (this.disposed || !state || !visible) return;
@@ -115,7 +137,7 @@ export class PlacementPreview {
       const slot = this.mesh.count++;
       this.mesh.setMatrixAt(slot, this.dummy.matrix);
       this.data.setXYZW(slot, shape.kind === 'wall' ? 1 : 0, +valid, state.ability === 'tesla-pylon' || shape.kind === 'wall' ? 12 : 28,
-        state.intent === 'denied' ? .72 : state.intent === 'aiming' ? .5 : .12);
+        state.intent === 'denied' ? .57 : state.intent === 'aiming' ? .46 : .19);
       this.color.set(ELEMENT_COLORS[definition.element]);
       this.tint.setXYZ(slot, this.color.r, this.color.g, this.color.b);
     }

@@ -9,6 +9,12 @@ export const enum RibbonOrient {
   DeckAligned = 1,
 }
 
+export const enum RibbonProfile {
+  Stroke,
+  Exhaust,
+  Plasma,
+}
+
 export interface RibbonSegmentSpec {
   palette: VfxPaletteId;
   x0: number; y0: number; z0: number;
@@ -34,10 +40,15 @@ export interface RibbonSegmentSpec {
 }
 
 export interface PersistentRibbonSpec {
+  /** Keep attached endpoints on their live anchors during rapid movement. */
+  follow?: boolean;
+  profile?: RibbonProfile;
   palette: VfxPaletteId;
   x0: number; y0: number; z0: number;
   x1: number; y1: number; z1: number;
   w0: number; w1?: number;
+  /** Shared longitudinal coordinates for flowing highlights across joints. */
+  u0?: number; u1?: number;
   orient?: RibbonOrient;
   inkWidth?: number;
   hdr?: number;
@@ -57,7 +68,7 @@ const VERTEX_SHADER = /* glsl */ `
 attribute vec2 aWidths;
 attribute vec4 aSpan;
 attribute vec4 aStyle;
-attribute vec2 aEnv;
+attribute vec3 aEnv;
 attribute vec3 aInk;
 attribute vec3 aMid;
 attribute vec3 aCore;
@@ -65,7 +76,7 @@ attribute vec3 aCore;
 varying vec2 vUv;
 varying vec4 vSpan;
 varying vec4 vStyle;
-varying vec2 vEnv;
+varying vec3 vEnv;
 varying vec3 vInk;
 varying vec3 vMid;
 varying vec3 vCore;
@@ -89,11 +100,12 @@ const FRAGMENT_SHADER = /* glsl */ `
 uniform float uFlashScale;
 uniform float uHdrCap;
 uniform float uInkScale;
+uniform float uMotionTime;
 
 varying vec2 vUv;
 varying vec4 vSpan;
 varying vec4 vStyle;
-varying vec2 vEnv;
+varying vec3 vEnv;
 varying vec3 vInk;
 varying vec3 vMid;
 varying vec3 vCore;
@@ -117,36 +129,78 @@ void main(){
 
   float distTail = u - tailT;
   float distHead = headT - u;
-  float across = abs(vUv.x * 2.0 - 1.0);
-  // Silky razor taper to ZERO width at true endpoints and retracting live tips (zero floating stub!)
-  float tailIsTip = max(capStart, step(0.008, tailT));
-  float headIsTip = max(capEnd, step(headT, 0.992));
-  float tailRamp = mix(1.0, smoothstep(0.0, max(0.025, 0.24 * segLen), distTail), tailIsTip);
-  float headRamp = mix(1.0, smoothstep(0.0, max(0.02, 0.14 * segLen), distHead), headIsTip);
+  float side = vUv.x * 2.0 - 1.0;
+  float across = abs(side);
+  // Use the entire span for taper. Capping the first segment alone would
+  // leave a visible step where a fine chain enters its second segment.
+  float chain = step(.0001, vSpan.x + 1. - vSpan.y);
+  float tailIsTip = max(chain,max(capStart, step(0.008, tailT)));
+  float headIsTip = max(chain,max(capEnd, step(headT, 0.992)));
+  float tailRamp = mix(1.0, smoothstep(0.0, max(0.015, 0.17 * segLen), distTail), tailIsTip);
+  float headRamp = mix(1.0, smoothstep(0.0, max(0.015, 0.11 * segLen), distHead), headIsTip);
   float tipTaper = min(tailRamp, headRamp);
   float widthLimit = sqrt(tipTaper);
 
-  float aa = max(0.022, fwidth(across) * 1.1);
+  float aa = clamp(fwidth(side) * .70,.013,.78);
+  float strake = 0., hot = 0.;
+  if(vEnv.z > .5){
+    // At full flight speed the head is attached to the round. Combustion
+    // runs backwards along the wake, with two independently fraying tips.
+    float wave = 17.*u + 21.*uMotionTime;
+    if(vEnv.z < 1.5){
+      float rag = sin(wave + 1.2*sin(7.*u + 12.*uMotionTime));
+      float broad = sin(8.*u + 11.*uMotionTime);
+      float jet = smoothstep(.02,.84,u)*(.68+.09*rag+.13*broad);
+      side -= (1.-u)*(.23*rag+.21*broad);
+      float crease = abs(side - sign(side)*(.35+.37*u+.13*rag));
+      strake = (1.-smoothstep(.035,.07+aa,crease))*smoothstep(.10,.51,u)*.74;
+      widthLimit *= min(1.,.04+jet+.15*sin(u*3.14));
+      hot = smoothstep(.18,.85,u);
+    }else{
+      // Elliptical compression fronts float along a hot ionised filament.
+      float ripple = sin(wave);
+      float bead = length(vec2((u-.83)*5.3,side*1.14));
+      float bow = abs(length(vec2((u-.72)*7.5,side))-.84);
+      float halo = (1.-smoothstep(.038,.089+aa,bow))*(.73+.21*ripple);
+      float split = abs(side-(.37+.20*u)*ripple);
+      float strand = (1.-smoothstep(.034,.079+aa,split))*smoothstep(.02,.32,u);
+      strake = max(halo,.7*strand) * smoothstep(.12,.46,across);
+      widthLimit *= .13+.18*u+.043*ripple+.59*(1.-smoothstep(.08,1.04,bead));
+      hot = 1.-smoothstep(.11,.65,bead);
+    }
+    across = abs(side);
+  }
   float outerD = across - widthLimit;
   // Proportional ink rim so needle tips pinch cleanly without leaving dark blobs
   float isTip = max(step(distTail, 0.045) * tailIsTip, step(distHead, 0.045) * headIsTip);
   float inkScale = widthLimit * (1.0 + isTip * 0.22);
   float innerLimit = max(0.0, widthLimit - inkW * inkScale);
 
-  if(widthLimit < 0.02 || outerD > aa) discard;
-  float outerAlpha = 1.0 - smoothstep(-aa, aa, outerD);
+  if(widthLimit < 0.02 || (outerD > aa && strake < .02)) discard;
+  float outerAlpha = max(strake, 1.0 - smoothstep(-aa, aa, outerD));
   if(outerAlpha < 0.02) discard;
 
-  float fillMask = 1.0 - smoothstep(-aa, aa, across - innerLimit);
-  float coreLimit = innerLimit * 0.46;
-  float coreMask = (1.0 - smoothstep(-aa, aa, across - coreLimit)) * (0.45 + 0.55 * along);
+  float fillMask = max(min(1.,2.*strake),1.0 - smoothstep(-aa, aa, across - innerLimit));
+  // A travelling highlight, secondary filament and dark return edge give a
+  // wide trail a layered profile. Merge them for subpixel filaments.
+  float wave = 6.2831853 * u - 5.2 * uMotionTime;
+  float crest = smoothstep(.30,.96,cos(wave));
+  float detail = 1.-smoothstep(.17,.61,aa);
+  float strand = side - .125*detail*innerLimit*sin(wave*2. + sin(wave));
+  float coreLimit = innerLimit * (.35 + .21 * crest);
+  float coreMask = 1.0 - smoothstep(-aa,aa,abs(strand)-coreLimit);
+  coreMask *= .51 + .29 * along + .20 * crest;
+  float thread = (1.-smoothstep(.035,.07+aa,abs(strand-.68*innerLimit))) * detail;
+  coreMask = max(coreMask,thread*(.22+.43*crest));
+  coreMask = max(coreMask,hot*(1.-smoothstep(innerLimit*.56,innerLimit+aa,across)));
 
   // Clean razor cutout end fade right at vanishing width
   float tipMask = smoothstep(0.02, 0.14, widthLimit);
 
   float alphaEnv = clamp(vEnv.x, 0.0, 1.0);
   float hdrEnv = clamp(vEnv.y, 0.0, 1.0);
-  vec3 rawFill = mix(vMid, vCore, coreMask) * hdr;
+  float underside = smoothstep(.18,.84,-side) * detail;
+  vec3 rawFill = mix(vMid * (1.-.49*underside), vCore, coreMask) * hdr;
   // B3 Zero-Flash Accessibility: base chroma stays <= 1.0 even at uFlashScale == 0.
   vec3 baseCol = min(rawFill, vec3(1.0));
   vec3 overCol = max(rawFill - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
@@ -168,7 +222,9 @@ interface PersistentRibbonEntry {
   tx0: number; ty0: number; tz0: number;
   tx1: number; ty1: number; tz1: number;
   w0: number; w1: number;
+  u0: number; u1: number;
   orient: RibbonOrient;
+  profile: RibbonProfile;
   capStart: number;
   capEnd: number;
   inkWidth: number;
@@ -231,7 +287,6 @@ export class VfxRibbonPool {
   private readonly facingVec = new T.Vector3(0, 1, 0);
   private readonly mat = new T.Matrix4();
   private readonly upAxis = new T.Vector3(0, 1, 0);
-  private time = 0;
 
   constructor(parent: T.Object3D, emptyPriorityTexture: T.Texture) {
     this.cap = HIGH_CAP;
@@ -239,7 +294,7 @@ export class VfxRibbonPool {
     this.attrWidths = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 2), 2).setUsage(T.DynamicDrawUsage);
     this.attrSpan = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 4), 4).setUsage(T.DynamicDrawUsage);
     this.attrStyle = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 4), 4).setUsage(T.DynamicDrawUsage);
-    this.attrEnv = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 2), 2).setUsage(T.DynamicDrawUsage);
+    this.attrEnv = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     this.attrInk = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     this.attrMid = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     this.attrCore = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
@@ -256,6 +311,7 @@ export class VfxRibbonPool {
         uFlashScale: { value: 1 },
         uHdrCap: { value: 2.2 },
         uInkScale: { value: 1 },
+        uMotionTime: { value: 0 },
       },
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
@@ -266,7 +322,7 @@ export class VfxRibbonPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v5';
+    this.material.customProgramCacheKey = () => 'vfx-ribbon-filaments-v6';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -309,8 +365,14 @@ export class VfxRibbonPool {
     if (existing) {
       existing.tx0 = spec.x0; existing.ty0 = spec.y0; existing.tz0 = spec.z0;
       existing.tx1 = spec.x1; existing.ty1 = spec.y1; existing.tz1 = spec.z1;
+      if (spec.follow) {
+        existing.x0 = spec.x0; existing.y0 = spec.y0; existing.z0 = spec.z0;
+        existing.x1 = spec.x1; existing.y1 = spec.y1; existing.z1 = spec.z1;
+      }
       existing.w0 = spec.w0; existing.w1 = w1;
+      existing.u0 = spec.u0 ?? 0; existing.u1 = spec.u1 ?? 1;
       existing.orient = spec.orient ?? RibbonOrient.CameraFacing;
+      existing.profile = spec.profile ?? RibbonProfile.Stroke;
       existing.capStart = spec.capStart === false ? 0 : 1;
       existing.capEnd = spec.capEnd === false ? 0 : 1;
       existing.inkWidth = spec.inkWidth ?? existing.inkWidth;
@@ -318,7 +380,7 @@ export class VfxRibbonPool {
       existing.inkRgb[0] = ink[0]; existing.inkRgb[1] = ink[1]; existing.inkRgb[2] = ink[2];
       existing.midRgb[0] = mid[0] * mGain; existing.midRgb[1] = mid[1] * mGain; existing.midRgb[2] = mid[2] * mGain;
       existing.coreRgb[0] = core[0] * cGain; existing.coreRgb[1] = core[1] * cGain; existing.coreRgb[2] = core[2] * cGain;
-      if (spec.fadeInSec !== undefined) existing.fadeInSec = Math.max(0.04, spec.fadeInSec);
+      if (spec.fadeInSec !== undefined) existing.fadeInSec = Math.max(0.01, spec.fadeInSec);
       if (spec.fadeOutSec !== undefined) existing.fadeOutSec = Math.max(0.06, spec.fadeOutSec);
       existing.touched = true;
       return;
@@ -331,7 +393,9 @@ export class VfxRibbonPool {
       tx0: spec.x0, ty0: spec.y0, tz0: spec.z0,
       tx1: spec.x1, ty1: spec.y1, tz1: spec.z1,
       w0: spec.w0, w1,
+      u0: spec.u0 ?? 0, u1: spec.u1 ?? 1,
       orient: spec.orient ?? RibbonOrient.CameraFacing,
+      profile: spec.profile ?? RibbonProfile.Stroke,
       capStart: spec.capStart === false ? 0 : 1,
       capEnd: spec.capEnd === false ? 0 : 1,
       inkWidth: spec.inkWidth ?? 0.14,
@@ -340,7 +404,7 @@ export class VfxRibbonPool {
       midRgb: [mid[0] * mGain, mid[1] * mGain, mid[2] * mGain],
       coreRgb: [core[0] * cGain, core[1] * cGain, core[2] * cGain],
       alpha: 0,
-      fadeInSec: Math.max(0.04, spec.fadeInSec ?? 0.10),
+      fadeInSec: Math.max(0.01, spec.fadeInSec ?? 0.10),
       fadeOutSec: Math.max(0.06, spec.fadeOutSec ?? 0.16),
       touched: true,
     });
@@ -361,6 +425,13 @@ export class VfxRibbonPool {
         e.alpha = Math.min(1, e.alpha + step / e.fadeInSec);
         e.touched = false;
       } else {
+        // On impact the round is gone. Shed the hot head immediately
+        // and let only a tapered strand of its wake evaporate.
+        if (e.profile !== RibbonProfile.Stroke) {
+          e.profile = RibbonProfile.Stroke;
+          e.w0 *= .09;
+          e.w1 *= .28;
+        }
         e.alpha = Math.max(0, e.alpha - step / e.fadeOutSec);
         if (e.alpha <= 0.002) {
           this.persistent.delete(key);
@@ -576,7 +647,7 @@ export class VfxRibbonPool {
     if (len < 0.05) return 0;
     const safeLife = Math.max(0.14, life);
     const steps = Math.max(4, Math.min(10, Math.round(len * 1.45)));
-    const phase = this.time * (this.reducedMotion ? 1.5 : 4.2) + seed;
+    const phase = this.material.uniforms.uMotionTime.value * 4.2 + seed;
     // Perpendicular basis
     let px = -dz, pz = dx;
     const pl = Math.hypot(px, pz) || 1;
@@ -707,6 +778,7 @@ export class VfxRibbonPool {
     ir: number, ig: number, ib: number,
     mr: number, mg: number, mb: number,
     cr: number, cg: number, cb: number,
+    profile = RibbonProfile.Stroke,
   ): boolean {
     this.startVec.set(x0, y0, z0);
     this.endVec.set(x1, y1, z1);
@@ -726,14 +798,21 @@ export class VfxRibbonPool {
     this.acrossVec.normalize();
     this.normalVec.crossVectors(this.acrossVec, this.dirVec).normalize();
 
-    this.dirVec.multiplyScalar(len);
+    // Butt-joined quads expose tiny wedges at sharp turns. Overlap only
+    // inner ends, extending UVs in step so the moving tip remains pinned.
+    const startOverlap = capStart ? 0 : Math.min(len * .24, w0 * .32);
+    const endOverlap = capEnd ? 0 : Math.min(len * .24, w1 * .32);
+    const rate = (u1 - u0) / len;
+    this.startVec.addScaledVector(this.dirVec, -startOverlap);
+    this.endVec.addScaledVector(this.dirVec, endOverlap);
+    this.dirVec.multiplyScalar(len + startOverlap + endOverlap);
     this.midVec.addVectors(this.startVec, this.endVec).multiplyScalar(0.5);
     this.mat.makeBasis(this.acrossVec, this.dirVec, this.normalVec).setPosition(this.midVec);
     this.mesh.setMatrixAt(out, this.mat);
     this.attrWidths.setXY(out, w0, w1);
-    this.attrSpan.setXYZW(out, u0, u1, tailT, headT);
+    this.attrSpan.setXYZW(out, Math.max(0, u0 - startOverlap * rate), Math.min(1, u1 + endOverlap * rate), tailT, headT);
     this.attrStyle.setXYZW(out, capStart, capEnd, inkWidth, hdr);
-    this.attrEnv.setXY(out, alphaEnv, hdrEnv);
+    this.attrEnv.setXYZ(out, alphaEnv, hdrEnv, profile);
     this.attrInk.setXYZ(out, ir, ig, ib);
     this.attrMid.setXYZ(out, mr, mg, mb);
     this.attrCore.setXYZ(out, cr, cg, cb);
@@ -745,8 +824,8 @@ export class VfxRibbonPool {
     return k * k * (3 - 2 * k);
   }
 
-  update(dt: number, camera?: T.Camera): void {
-    this.time += dt;
+  update(dt: number, motionTime: number, camera?: T.Camera): void {
+    this.material.uniforms.uMotionTime.value = motionTime;
     if (camera) {
       this.facingVec.setFromMatrixColumn(camera.matrixWorld, 2);
     }
@@ -759,12 +838,13 @@ export class VfxRibbonPool {
       if (this.writeSegment(
         out,
         e.x0, e.y0, e.z0, e.x1, e.y1, e.z1,
-        e.w0, e.w1, 0, 1, 0, 1,
+        e.w0, e.w1, e.u0, e.u1, 0, 1,
         e.orient, e.capStart, e.capEnd, e.inkWidth, e.hdr,
         e.alpha, e.alpha * 0.65,
         e.inkRgb[0], e.inkRgb[1], e.inkRgb[2],
         e.midRgb[0], e.midRgb[1], e.midRgb[2],
         e.coreRgb[0], e.coreRgb[1], e.coreRgb[2],
+        e.profile,
       )) out++;
     }
 
@@ -828,7 +908,7 @@ export class VfxRibbonPool {
       this.attrWidths.setXY(0, 0.05, 0.05);
       this.attrSpan.setXYZW(0, 0, 1, 0, 1);
       this.attrStyle.setXYZW(0, 1, 1, 0.2, 1);
-      this.attrEnv.setXY(0, 1, 1);
+      this.attrEnv.setXYZ(0, 1, 1, RibbonProfile.Stroke);
       this.attrInk.setXYZ(0, 0, 0, 0);
       this.attrMid.setXYZ(0, 1, 1, 1);
       this.attrCore.setXYZ(0, 1, 1, 1);

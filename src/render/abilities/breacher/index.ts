@@ -2,155 +2,116 @@ import type { AbilityEvent } from '../../../game/abilities/contract';
 import type { ElementKit } from '../ElementKit';
 import type { AbilityFrame, AbilityPresentation } from '../types';
 import { UNIT } from '../types';
+import { BRASS, drawFracture, drawShear, kickDust, throwSwarf } from '../../vfx/kineticMotion';
+import { DECK_Y_BURST } from '../../vfx/core/VfxMotion';
 import { StampKind, StampOrient } from '../../vfx/core/VfxStampPool';
-import { ParticleKind } from '../../vfx/core/VfxParticlePool';
-import { DECK_Y_BURST, DECK_Y_DECAL } from '../../vfx/core/VfxMotion';
-import { drawBulwarkWall, drawOrdnanceBurst, drawRailbreakerLance, drawSeismicSlam, upsertBulwarkWall } from '../../vfx/ordnanceFx';
+import { bulwark, upsertBulwarkWall } from './Bulwark';
+import { RailbreakerEffect } from './Railbreaker';
+import { seismicSlam, upsertFaultLine } from './SeismicSlam';
 
 export const BREACHER_LIMITS = Object.freeze({ walls: 8, fragments: 24 });
 
 class BreacherPresentation implements AbilityPresentation {
-  constructor(private readonly kit: ElementKit) {}
+  private ramX = 0;
+  private ramZ = 0;
+  private ramAngle = 0;
+  private ramming = false;
+  private readonly rail: RailbreakerEffect;
+  constructor(private readonly kit: ElementKit) {
+    this.rail = new RailbreakerEffect(kit);
+  }
+
+  hasLiveEffects(): boolean { return this.rail.live; }
 
   event(e: AbilityEvent, x: number, y: number): void {
     const vfx = this.kit.vfx;
-    if (!vfx) return;
+    // These augments emit their own boon event at the authoritative point.
+    if (!vfx || e.augment === 'impact-thruster' || e.augment === 'gravity-anchor') return;
     const wx = x / UNIT, wz = y / UNIT;
-    const r = Math.max(1.2, (e.radius ?? 96) / UNIT);
-    const angle = e.angle ?? 0;
-
-    if (e.ability === 'ram') {
-      if (e.phase === 'dash-start') {
-        const tx = (e.targetX ?? x + Math.cos(angle) * 145) / UNIT;
-        const tz = (e.targetY ?? y + Math.sin(angle) * 145) / UNIT;
-        const fx = Math.cos(angle), fz = Math.sin(angle);
-        vfx.emitDash(wx, wz, tx, tz, 'breacher');
-        // Heavy forward-oriented 3D shock_cone prow riding the ram
-        vfx.meshes.spawn({
-          kind: 'shock_cone', palette: 'breacher',
-          x: wx + fx * 0.65, y: 0.72, z: wz + fz * 0.65,
-          vx: fx * 11, vz: fz * 11, drag: 3.5,
-          scale0: [1.15, 1.1, 1.2], scale1: [1.35, 1.15, 1.45],
-          rotY: Math.atan2(fx, fz),
-          life: 0.28, dissolveStart: 0.62, hdr: 1.10,
-        });
-        const shards = this.kit.low ? 3 : 6;
-        for (let i = 0; i < shards; i++) {
-          const side = (i % 2 === 0 ? 1 : -1) * (0.45 + (i * 0.15));
-          vfx.particles.spawn({
-            kind: ParticleKind.Shard, palette: 'breacher',
-            x: wx - fz * side, y: 0.35, z: wz + fx * side,
-            vx: -fx * 2.5 - fz * side * 2.2, vy: 2.2, vz: -fz * 2.5 + fx * side * 2.2,
-            size: 0.095, life: 0.34, gravity: 11.5, bounce: 0.45,
-          });
-        }
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        drawOrdnanceBurst(vfx, wx, wz, r, angle);
-      }
-      return;
+    switch (e.ability) {
+      case 'bulwark': return bulwark(this.kit, e, wx, wz);
+      case 'railbreaker': return this.rail.event(e, wx, wz);
+      case 'seismic-slam': return seismicSlam(this.kit, e, wx, wz);
+      case 'ram': break;
+      default: return;
     }
 
-    if (e.ability === 'seismic-slam') {
-      if (e.phase === 'cast') {
-        // 220ms anticipation: contracting ground compression ring + implode pinch!
-        vfx.stamps.spawn({
-          kind: StampKind.ShockRing, palette: 'breacher',
-          x: wx, y: DECK_Y_BURST, z: wz,
-          scale0: r * 1.65, scale1: r * 0.35,
-          life: Math.max(0.10, (e.durationMs ?? 220) / 1000),
-          orient: StampOrient.Deck, erodeStart: 0.72, inkWidth: 0.0, hdr: 0.82,
-        });
-        if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.implode?.(wx, wz, r * 1.3, 0.006 * this.kit.flashIntensity, 0.22);
-        }
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        drawSeismicSlam(vfx, wx, wz, Math.max(2.6, r), angle);
-        if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.shockwave?.(wx, wz, r * 1.45, 0.008 * this.kit.flashIntensity, 0.36);
-        }
+    if (e.phase === 'dash-start') {
+      this.ramming = true;
+      this.ramX = wx;
+      this.ramZ = wz;
+      this.ramAngle = e.angle ?? 0;
+      throwSwarf(vfx, wx, .19, wz, this.ramAngle + Math.PI, 11, 6, 1.38);
+      kickDust(vfx, wx, wz, this.ramAngle + Math.PI, 1.58);
+    } else if (e.phase === 'burst') {
+      // A pinned body sheds hot metal, distinct from a normal shoulder check.
+      vfx.emitImpact(wx, .66, wz, this.ramAngle, 'breacher', 'heavy', false);
+      throwSwarf(vfx, wx, .46, wz, this.ramAngle + Math.PI, 8, 8.5, 2.8);
+    } else if (e.phase === 'dash-end') {
+      this.ramming = false;
+      const ex = (e.targetX ?? x) / UNIT, ez = (e.targetY ?? y) / UNIT;
+      const length = Math.hypot(ex - wx, ez - wz);
+      if (length < .12) return;
+      const a = Math.atan2(ez - wz, ex - wx), fx = Math.cos(a), fz = Math.sin(a);
+      for (const side of [-1, 1]) {
+        const ox = -fz * side * .52, oz = fx * side * .52;
+        kickDust(vfx, ex + ox, ez + oz, a + side * 1.76, .93);
+        throwSwarf(vfx, ex + ox, .18, ez + oz, a + side * 1.14, 5, 5.2, 1.02);
+        drawFracture(vfx, wx + ox, wz + oz, a, length, .82, .64);
+        drawShear(vfx, wx + ox, .26, wz + oz, a, length, 1.13, .29);
       }
-      return;
-    }
-
-    if (e.ability === 'bulwark') {
-      const length = Math.max(2.6, (e.length ?? 110) / UNIT);
-      if (e.phase === 'cast' || e.phase === 'impact') {
-        drawBulwarkWall(vfx, wx, wz, angle, length, 0.34, e.transformation === 'reinforced-bulwark');
-        vfx.stamps.spawn({
-          kind: StampKind.ShockCrescent, palette: 'breacher',
-          x: wx, y: DECK_Y_BURST, z: wz,
-          scale0: length * 0.5, scale1: length * 1.05, overshoot: 1.06,
-          rotation: -angle, life: 0.24, orient: StampOrient.Deck, hdr: 1.10,
-        });
-      } else if (e.phase === 'tick') {
-        vfx.stamps.spawn({
-          kind: StampKind.ShockRing, palette: 'breacher',
-          x: wx, y: 0.72, z: wz, scale0: 0.65, scale1: 1.65, life: 0.16, inkWidth: 0.0, hdr: 0.80,
-        });
-      } else if (e.phase === 'burst' || e.phase === 'end') {
-        drawOrdnanceBurst(vfx, wx, wz, Math.max(1.8, length * 0.65), angle);
-      }
-      return;
-    }
-
-    if (e.ability === 'railbreaker') {
-      const length = Math.max(10, (e.length ?? 460) / UNIT);
-      const width = Math.max(0.95, (e.width ?? 44) / UNIT);
-      if (e.phase === 'cast') {
-        // 250ms anticipation: tight linear aim sight ribbon + contracting breech ImpactStar
-        const fx = Math.cos(angle), fz = Math.sin(angle);
-        vfx.ribbons.tracer(wx + fx * 0.35, 0.85, wz + fz * 0.35, wx + fx * length, 0.85, wz + fz * length, 'breacher', 0.12, Math.max(0.14, (e.durationMs ?? 250) / 1000), 1.08);
-        vfx.stamps.spawn({
-          kind: StampKind.ImpactStar, palette: 'breacher',
-          x: wx + fx * 0.4, y: 0.85, z: wz + fz * 0.4,
-          scale0: 1.15, scale1: 0.35, life: Math.max(0.12, (e.durationMs ?? 250) / 1000), hdr: 1.12,
-        });
-        if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.implode?.(wx, wz, 3.4, 0.006 * this.kit.flashIntensity, 0.24);
-        }
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        drawRailbreakerLance(vfx, wx, wz, angle, length, width);
-        if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.shockwave?.(wx + Math.cos(angle) * 2.5, wz + Math.sin(angle) * 2.5, 5.5, 0.009 * this.kit.flashIntensity, 0.34);
-        }
-      }
-      return;
-    }
-
-    if (e.phase === 'cast' || e.phase === 'impact' || e.phase === 'burst') {
-      drawOrdnanceBurst(vfx, wx, wz, r, angle);
+      vfx.stamps.spawn({
+        kind: StampKind.ShockCrescent, palette: 'breacher', orient: StampOrient.Deck,
+        x: ex, y: DECK_Y_BURST, z: ez, rotation: -a, aspect: .68,
+        scale0: 1.08, scale1: 2.82, life: .23, erodeStart: .25, hdr: .88,
+      });
     }
   }
 
   update(frame: AbilityFrame): void {
-    if (!frame.visible || !frame.snapshot || !this.kit.vfx) return;
+    if (!frame.visible || !this.kit.vfx) return;
+    if (this.rail.live) this.rail.update(frame);
+    if (!frame.snapshot) return;
     const vfx = this.kit.vfx;
 
-    // Persistent walls & fissures refreshed every frame via keyed persistent handles (dissolve=0 while live!).
-    for (const d of frame.snapshot.deployables) {
-      if (d.remainingMs <= 0 || d.kind !== 'barrier') continue;
-      upsertBulwarkWall(vfx, `breacher-wall:${d.id}`, d.x / UNIT, d.y / UNIT, d.angle, Math.max(2.4, d.length / UNIT), !!d.reinforced);
-    }
-
-    for (const zone of frame.snapshot.zones) {
-      if (zone.remainingMs <= 0 || zone.purpose !== 'fissure') continue;
-      const x0 = zone.x / UNIT, z0 = zone.y / UNIT;
-      const x1 = zone.x2 / UNIT, z1 = zone.y2 / UNIT;
-      for (let i = 0; i < 3; i++) {
-        const t = i / 2;
-        const px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t;
-        vfx.upsertPersistentStamp(`breacher-fissure-c:${zone.id}:${i}`, {
-          kind: StampKind.ScorchCrack, palette: 'breacher',
-          x: px, y: DECK_Y_DECAL, z: pz,
-          scale: 1.15, orient: StampOrient.Deck, inkWidth: 0.056, hdr: 0.96,
-          fadeInSec: 0.14, fadeOutSec: 0.28,
+    // The prow follows actual dash motion. A blocked dash cannot send
+    // a plate and its wake through a wall to the intended destination.
+    if (this.ramming && frame.snapshot.dashing && frame.game) {
+      const fx = Math.cos(this.ramAngle), fz = Math.sin(this.ramAngle);
+      const x = frame.game.player.x / UNIT, z = frame.game.player.y / UNIT;
+      vfx.upsertPersistentMesh('breacher-ram', {
+        kind: 'shock_cone', palette: 'breacher', follow: true,
+        x: x + fx * .91, y: .79, z: z + fz * .91, rotY: Math.atan2(fx, fz),
+        scale: [1.32, 1.28, 1.54], midRgb: BRASS, hdr: 1.07,
+        fadeInSec: .05, fadeOutSec: .09,
+      });
+      const trail = Math.hypot(x - this.ramX, z - this.ramZ);
+      for (const side of [-1, 1]) {
+        const ox = -fz * side, oz = fx * side;
+        if (trail > .44 && !vfx.isLow) vfx.upsertPersistentStamp('breacher-slip:' + side, {
+          kind: StampKind.RailShear, palette: 'breacher', orient: StampOrient.Deck, follow: true,
+          x: .5 * (x + this.ramX) + ox * .63, y: .37, z: .5 * (z + this.ramZ) + oz * .63,
+          rotation: -this.ramAngle, scale: 1.37, aspect: trail / 1.37,
+          fadeInSec: .065, fadeOutSec: .12, hdr: .89, midRgb: BRASS,
+        });
+        vfx.upsertPersistentRibbon('breacher-wake:' + side, {
+          palette: 'breacher', follow: true, x0: this.ramX + ox * .43, y0: .22, z0: this.ramZ + oz * .43,
+          x1: x + ox * .9 + fx * .73, y1: .74, z1: z + oz * .9 + fz * .73,
+          w0: .028, w1: .26, inkWidth: .09, hdr: 1.12, fadeInSec: .04, fadeOutSec: .23,
         });
       }
     }
+
+    for (const d of frame.snapshot.deployables) {
+      if (d.remainingMs > 0 && d.kind === 'barrier') upsertBulwarkWall(vfx, d);
+    }
+    for (const zone of frame.snapshot.zones) {
+      if (zone.remainingMs > 0 && zone.purpose === 'fissure') upsertFaultLine(vfx, zone);
+    }
   }
 
-  clear(): void {}
-  dispose(): void {}
+  clear(): void { this.ramming = false; this.rail.clear(); }
+  dispose(): void { this.clear(); }
 }
 
 export function createBreacherPresentation(kit: ElementKit): AbilityPresentation {

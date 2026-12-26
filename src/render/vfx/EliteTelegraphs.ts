@@ -136,9 +136,56 @@ export class EliteTelegraphs {
   }
 }
 
-// Warning extents stay fixed. Only the hot front moves. The release collapses
-// in opacity inside those same edges and never draws into the safe centre.
+// The two edges are the authoritative hit shape. Use the space *between*
+// them for the moving pressure front, then tear the band on the 160ms hit.
 export const ELITE_INK = /* glsl */ `
+uniform float warningMotion;
+// Across runs from -1 to 1. Along is a turn for a ring, or the fraction of
+// the locked lane for a lance. Integer frequencies keep the polar seam shut.
+vec4 eliteRelease(float along,float across,float t,float aa,float flash,bool ring){
+  float drift=mix(.28,t,warningMotion);
+  float rip=mix(.02,.36,smoothstep(.18,.95,t));
+  float f=along*6.2831853;
+  float grain=sin(f*13.-drift*4.)+.4*cos(f*21.+drift*7.);
+  float spine,foil,crest,sliver;
+  if(ring){
+    // Two rows of opposed hooked talons grow into the ring. A narrower
+    // split races along their cutting edges as the two rows come apart.
+    float hook=sin(7.*f+2.6*across-3.1*drift+.35*grain);
+    float fold=across-.24*hook-.063*grain;
+    float gap=.26+.36*drift;
+    spine=abs(abs(fold)-gap);
+    foil=.124+.069*hook+.075*sin(f*4.+drift*4.);
+    crest=abs(fold+.165*hook)-.064;
+    sliver=abs(fold)-gap-.22;
+  }else{
+    // A dense cutting core and a splayed barbed wake, both tapering to
+    // the actual wall contact. No light spills beyond the flat end.
+    float width=.90-.49*along+.15*sin(f*2.-6.*drift);
+    float fold=across-.042*grain*width;
+    float tooth=fract(along*6.8+abs(fold)*.32-.76*drift);
+    float barb=tooth*tooth*(1.-smoothstep(.88,1.,tooth));
+    spine=abs(fold);
+    foil=(.19+.38*barb)*width;
+    crest=abs(abs(fold)-(.42+.47*barb)*width)-.053;
+    sliver=abs(fold)-(.77+.21*barb)*width;
+  }
+  float edge=spine-foil+rip*.41;
+  float body=1.-smoothstep(.03,.085+aa,edge);
+  float core=1.-smoothstep(-.132,-.041+aa,edge);
+  float curl=(1.-smoothstep(0.,aa+.06,crest))*(1.-smoothstep(.3,.96,t));
+  float splinter=(1.-smoothstep(.018,.04+aa,abs(sliver)))*smoothstep(.08,.69,grain);
+  float streak=max(curl,splinter);
+  float glow=1.-smoothstep(.01,.46,edge);
+  // Keep the hostile red under the white cut, especially in a fire pool.
+  float key=1.-smoothstep(.078,.122+aa,edge);
+  vec3 c=mix(vec3(.19,.003,.021),vec3(.82,.017,.024),glow);
+  c=mix(c,vec3(.19,.003,.014),key);
+  c=mix(c,vec3(1.,.087,.021),body);
+  c=mix(c,vec3(1.,.55,.18)+flash*vec3(.61,.28,.21),max(core,.83*streak));
+  float opacity=max(max(.61*key,max(.95*body,.83*streak)),(.29+.21*glow)*(.68+.32*flash));
+  return vec4(c,opacity);
+}
 vec4 eliteInk(vec2 p,float frame,vec4 shape,float flash){
   float t=shape.z;
   bool released=shape.w>.5;
@@ -147,7 +194,14 @@ vec4 eliteInk(vec2 p,float frame,vec4 shape,float flash){
     // broken ends recoil from the midpoint without leaving a live strand.
     bool snap=frame>6.5;
     float x=(p.x+1.)*shape.x;
-    float side=abs(p.y);
+    // A travelling charge shows which end supplies the protection. The
+    // cut pulls the light back with the two stumps instead of bridging it.
+    float fromSource=.5+.5*p.x;
+    float pulse=abs(fract(fromSource-t*3.1+.5)-.5);
+    float energy=snap?1.-smoothstep(.018,.16,abs(abs(p.x)-(.09+.94*t))):
+        released?(1.-smoothstep(.012,.13,pulse))*warningMotion:0.;
+    float braid=p.y+.14*warningMotion*sin(x*11.-6.*t)*(1.-abs(p.y));
+    float side=abs(braid);
     float rib=abs(fract(x/.46)-.5);
     float wire=1.-smoothstep(.38,.57,side);
     float cuff=1.-smoothstep(.095,.16,rib);
@@ -156,6 +210,7 @@ vec4 eliteInk(vec2 p,float frame,vec4 shape,float flash){
     float lock=released?1.:1.-smoothstep(t-.03,t+.03,p.x*.5+.5);
     float alpha=snap?1.-t:released?1.:mix(.18,.85,lock)*(1.-smoothstep(.32,.43,rib));
     vec3 copper=mix(vec3(.94,.22,.07),vec3(1.,.72,.35),max(cuff,1.-smoothstep(.02,.24,side)));
+    copper=mix(copper,vec3(1.0,.89,.55)+flash*.27,energy);
     return vec4(mix(vec3(.045,.009,.006),copper,ink),alpha*gap*(1.-smoothstep(.88,1.,side)));
   }
   bool ring=frame>4.5;
@@ -164,22 +219,34 @@ vec4 eliteInk(vec2 p,float frame,vec4 shape,float flash){
   float edge=ring?min(radius-shape.y,shape.x-radius):min(shape.x-abs(q.x),shape.y-abs(q.y));
   float aa=clamp(fwidth(edge),.009,.045);
   if(edge<0.)discard;
+  float along=ring?atan(p.y,p.x)*.15915494:p.x*.5+.5;
+  float across=ring?2.*(radius-shape.y)/(shape.x-shape.y)-1.:p.y;
   float front=ring?radius-mix(shape.y,shape.x,t):q.x-mix(-shape.x,shape.x,t);
   float rim=1.-smoothstep(.044,.044+aa,edge);
   float rail=1.-smoothstep(.095,.095+aa,edge);
   float advance=1.-smoothstep(-.05,.05,front);
   // Opposed teeth on both sides of the band. The lane has forward barbs.
-  float tooth=ring?abs(fract(atan(p.y,p.x)*5.092958+.5)-.5):abs(fract((q.x+abs(q.y)*.65)/.88)-.5);
-  float teeth=1.-smoothstep(.245,.29,edge+tooth*.73);
+  float tooth=ring?abs(fract(along*32.+.5)-.5):abs(fract((q.x+abs(q.y)*.65)/.88)-.5);
+  float height=.255+.073*smoothstep(.5,.91,t);
+  float teeth=1.-smoothstep(height,height+aa,edge+tooth*.73);
+  if(released){
+    float pixel=aa/(ring?.5*(shape.x-shape.y):shape.y);
+    vec4 strike=eliteRelease(along,across,t,pixel,flash,ring);
+    float edgeLight=max(.75*teeth,rim);
+    strike.rgb=mix(strike.rgb,vec3(1.,.25,.04),edgeLight);
+    strike.a=max(strike.a,edgeLight)*(1.-smoothstep(.25,1.,t));
+    return strike;
+  }
   float sweep=1.-smoothstep(.032,.032+aa,abs(front));
-  float hot=released?1.-t:sweep;
+  float pressure=1.-smoothstep(.035,.38,abs(front+.06));
   float ink=max(rim,teeth);
-  vec3 ember=mix(vec3(.84,.055,.024),vec3(1.,.30,.065),released?1.:advance);
+  float bevel=teeth*smoothstep(.095,.21,edge);
+  vec3 ember=mix(vec3(.84,.055,.024),vec3(1.,.30,.065),advance);
+  ember=mix(ember,vec3(1.,.64,.25),bevel*(.56+.39*advance));
   vec3 color=mix(vec3(.56,.044,.022),vec3(.014,.006,.003),rail);
   color=mix(color,ember,ink);
-  color=mix(color,vec3(1.35,.76,.38),hot*(.46+.54*flash));
-  float alpha=max(.115+.12*advance,max(.8*rail,.94*ink));
-  alpha=max(alpha,hot*(released?.34+.48*flash:.82));
-  return vec4(color,alpha*(released?1.-smoothstep(.18,1.,t):1.));
+  color=mix(color,vec3(1.,.63,.24)+flash*vec3(.35,.13,.14),.36*pressure+.64*sweep);
+  float alpha=max(.115+.095*advance+.17*pressure,max(.8*rail,.94*ink));
+  return vec4(color,max(alpha,.82*sweep));
 }
 `;

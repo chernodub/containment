@@ -1,13 +1,20 @@
+import type { BoonVisualMeta } from '../../game/roguelike/boonMeta';
 import type { VfxEngine } from './core/VfxEngine';
 import { StampKind, StampOrient } from './core/VfxStampPool';
 import { RibbonOrient } from './core/VfxRibbonPool';
 import { ParticleKind } from './core/VfxParticlePool';
-import { DECK_Y_BURST, DECK_Y_DECAL, DECK_Y_ZONE, hash1 } from './core/VfxMotion';
+import { DECK_Y_BURST, DECK_Y_DECAL, hash1, hash2 } from './core/VfxMotion';
 import { emitCastPulse } from '../lighting/CastPulse';
 import { VFX_PALETTE } from './core/VfxPalette';
 import type { EscalationProfile } from './BoonEscalation';
+import { corona, drawArcBolt } from './ArcCurrent';
 
-let arcSeed = 37;
+export { drawArcBolt, upsertArcWire } from './ArcCurrent';
+
+const ARC = VFX_PALETTE.arc;
+const COIL_MID = [.052, .028, .128] as const;
+const COIL_EDGE = [.38, .25, .66] as const;
+const TAU = Math.PI * 2;
 
 export function isArcProtocolId(id?: string): boolean {
   return !!id && (
@@ -19,6 +26,11 @@ export function isArcProtocolId(id?: string): boolean {
     id === 'lightning-rod' ||
     id === 'storm-network' ||
     id === 'hive-mind' ||
+    id === 'mirror-self' ||
+    id === 'ghost-gun' ||
+    id === 'crossfire' ||
+    id === 'pilgrim-pylon' ||
+    id === 'twin-pylon' ||
     id === 'thunderhead' ||
     id === 'live-wire' ||
     id === 'weapon-circuit' ||
@@ -28,413 +40,345 @@ export function isArcProtocolId(id?: string): boolean {
   );
 }
 
-function upsertArcRing(
-  vfx: VfxEngine,
-  key: string,
-  cx: number, y: number, cz: number,
-  radius: number,
-  startAngle: number,
-  sweep: number,
-  palette: 'arc' | 'cryo' | 'pyro' | 'breacher',
-  width: number,
-  hdr: number,
-  segs = 6,
-): void {
-  const n = vfx.isLow ? Math.min(4, segs) : segs;
-  for (let i = 0; i < n; i++) {
-    const a0 = startAngle + (sweep * i) / n;
-    const a1 = startAngle + (sweep * (i + 1)) / n;
-    vfx.upsertPersistentRibbon(`${key}:r${i}`, {
-      palette,
-      x0: cx + Math.cos(a0) * radius, y0: y, z0: cz + Math.sin(a0) * radius,
-      x1: cx + Math.cos(a1) * radius, y1: y, z1: cz + Math.sin(a1) * radius,
-      w0: width, w1: width,
-      orient: RibbonOrient.DeckAligned,
-      capStart: i === 0,
-      capEnd: i === n - 1,
-      inkWidth: 0.14,
-      hdr,
-      fadeInSec: 0.12,
-      fadeOutSec: 0.20,
-    });
-  }
-}
-
+/** Localized flash and a slower spray of violet sparks. Every hop can delay
+ * its own contact so the light lands when the leader reaches the target. */
 export function drawArcBurst(
-  vfx: VfxEngine,
-  x: number,
-  z: number,
-  radius = 1.4,
-  esc?: EscalationProfile,
+  vfx: VfxEngine, x: number, z: number, radius = 1.4, esc?: EscalationProfile,
+  delay = 0, height = .79,
 ): void {
-  const sc = esc?.scale ?? 1;
+  const size = Math.min(2.5, radius * (esc?.scale ?? 1));
   const hdr = Math.min(1.16, esc?.hdr ?? 1.12);
-  const r = radius * sc;
+  const seed = hash2(x + vfx.motionTime, z) * 55;
+  const angle = seed * TAU;
   vfx.stamps.spawn({
-    kind: StampKind.ElectricBurst,
-    palette: 'arc',
-    x, y: 0.58, z,
-    scale0: r * 0.48, scale1: r * 1.14,
-    life: 0.20 * (esc?.linger ?? 1), overshoot: 1.06, erodeStart: 0.34, inkWidth: 0.068, hdr,
+    kind: StampKind.ElectricBurst, palette: 'arc', x, y: height, z,
+    scale0: size * .43, scale1: size * 1.06, rotation: angle, spin: .74,
+    life: .225 * (esc?.linger ?? 1), delay, erodeStart: .34, inkWidth: .026, hdr,
   });
-  vfx.particles.spawn({
-    kind: ParticleKind.StarGlint,
-    palette: 'arc',
-    x, y: 0.62, z, vx: 0, vy: 0.28, vz: 0,
-    size: 0.22 + r * 0.05, life: 0.18, hdr: Math.min(1.16, hdr * 1.02),
+  vfx.stamps.spawn({
+    kind: StampKind.ImpactStar, palette: 'arc', x, y: height + .075, z,
+    scale0: size * .56, scale1: size * 1.28, rotation: angle + .74, spin: -.86,
+    aspect: 1.65, life: .29, delay, midRgb: ARC.accent, inkWidth: .012, hdr,
   });
-  const baseSparks = 4;
-  const sparks = vfx.isLow ? 2 : Math.min(8, Math.max(2, Math.round(baseSparks * (esc?.density ?? 1))));
-  for (let i = 0; i < sparks; i++) {
-    const a = (i / sparks) * Math.PI * 2 + hash1(arcSeed++) * 0.6;
-    const spd = 3.2 + hash1(arcSeed++) * 3.0;
+  const sparse = vfx.isLow || vfx.isReducedMotion;
+  const count = sparse ? 3 : Math.min(11, Math.round((4 + size * 2) * (esc?.density ?? 1)));
+  for (let i = 0; i < count; i++) {
+    const a = angle + (i / count) * TAU + hash1(seed + i) * .68;
+    const speed = (2.9 + hash1(seed + i * 1.7) * 4.5) * Math.min(1.45, size);
+    const linger = hash1(seed + 11 + i);
     vfx.particles.spawn({
-      kind: ParticleKind.Spark,
-      palette: 'arc',
-      x, y: 0.55, z,
-      vx: Math.cos(a) * spd, vy: 1.2 + hash1(arcSeed++) * 1.4, vz: Math.sin(a) * spd,
-      size: 0.068, life: 0.18, drag: 3.0, stretch: 2.5, hdr: Math.min(1.14, hdr),
+      kind: i % 4 === 3 ? ParticleKind.StarGlint : ParticleKind.Spark, palette: 'arc',
+      x, y: height, z, vx: Math.cos(a) * speed, vy: .42 + linger * 2.8, vz: Math.sin(a) * speed,
+      size: i % 4 === 3 ? .19 : .08 + .064 * linger,
+      stretch: i % 4 === 3 ? 1 : 2.4 + linger * 1.8, life: .25 + .22 * linger, delay: delay + i * .006,
+      gravity: 8.5, drag: 3.4, midRgb: i % 3 ? ARC.mid : ARC.accent, hdr,
     });
   }
 }
 
-export function drawArcBolt(
-  vfx: VfxEngine,
-  x0: number, y0: number, z0: number,
-  x1: number, y1: number, z1: number,
-  seed = 1,
-  delay = 0,
-  width = 0.18,
+export function drawBoonBolt(
+  vfx: VfxEngine, x: number, z: number, tx: number, tz: number,
+  seed: number, id: string | undefined, esc: EscalationProfile, stacks = 0,
 ): void {
-  vfx.ribbons.lightningBolt(x0, y0, z0, x1, y1, z1, 'arc', width, 0.20, seed, 1, delay, 1.14);
+  const jump = id === 'storm-network' ? Math.min(.18, Math.max(0, stacks) * .032) : 0;
+  const boosted = id === 'overclock';
+  const width = boosted ? .20 : .128 + .027 * esc.step;
+  drawArcBolt(vfx, x, .89, z, tx, .94, tz, seed, jump, width, boosted ? ARC.accent : undefined);
+  drawArcBurst(vfx, tx, tz, boosted ? 1.16 : .89, esc, jump + .025, 1.01);
+  if (id === 'crossfire') drawArcBurst(vfx, x, z, .82, esc, 0, 1.01);
+  if (id !== 'arc-filament' || esc.step < 2 || vfx.isLow || vfx.isReducedMotion) return;
+  // A resonant Lightning Rod throws an extra filament past the charged
+  // side of the beam. The point of contact stays fixed at the actual hit.
+  const dx = tx - x, dz = tz - z, len = Math.hypot(dx, dz) || 1;
+  const bend = Math.min(1.47, len * .40) * (seed % 2 ? 1 : -1);
+  vfx.ribbons.bezierWhip(x, .89, z,
+    x + dx * .51 - dz / len * bend, 1.62, z + dz * .51 + dx / len * bend,
+    tx, .94, tz, 'arc', .028, .129, .34, 8, 1.03, RibbonOrient.CameraFacing, .017);
 }
 
-/** Smooth Overload chain hopping across targets with at most ONE midpoint CastPulse. */
 export function drawArcChain(
-  vfx: VfxEngine,
-  startX: number, startZ: number,
-  targets: readonly { readonly x: number; readonly z: number }[],
-  seedBase = 1,
+  vfx: VfxEngine, startX: number, startZ: number,
+  targets: readonly { readonly x: number; readonly z: number }[], seedBase = 1,
 ): void {
-  if (!targets.length) return;
   let px = startX, pz = startZ;
-  let sumX = 0, sumZ = 0;
   for (let i = 0; i < targets.length; i++) {
     const tx = targets[i].x, tz = targets[i].z;
-    sumX += tx; sumZ += tz;
-    const delay = i * 0.028;
-    drawArcBolt(vfx, px, 0.78, pz, tx, 0.78, tz, seedBase + i * 7.3, delay, i === 0 ? 0.20 : 0.16);
-    vfx.stamps.spawn({
-      kind: StampKind.ElectricBurst,
-      palette: 'arc',
-      x: tx, y: 0.65, z: tz,
-      scale0: 0.58, scale1: 1.18, overshoot: 1.06,
-      life: 0.20, delay, erodeStart: 0.34, inkWidth: 0.064, hdr: 1.12,
-    });
+    const delay = Math.min(.18, i * .028);
+    drawArcBolt(vfx, px, .86, pz, tx, .86, tz, seedBase + i * 7.3, delay, i === 0 ? .235 : .16);
+    drawArcBurst(vfx, tx, tz, i === 0 ? 1.35 : .94, undefined, delay + .024);
     px = tx; pz = tz;
   }
-  const midX = sumX / targets.length;
-  const midZ = sumZ / targets.length;
-  emitCastPulse(midX, midZ, 3.2, VFX_PALETTE.arc.lightHex, 0.36 * vfx.currentFlashScale, 0.22, vfx.isLow);
 }
 
-/** Minimum-spanning-tree lightning network (max 6 smooth arcs, zero 21-bolt clique strobe!). */
-export function drawArcStormNetwork(
-  vfx: VfxEngine,
-  nodes: readonly { readonly x: number; readonly z: number }[],
-  seedBase = 1,
+/** Draw the pylon once at its fitted position. The dark collars catch the
+ * moving windings, while the corona remains readable over the enemy pack. */
+export function upsertTeslaPylon(
+  vfx: VfxEngine, key: string, x: number, z: number, radius = 3.2,
+  height = 1.42, seed = .7, ageMs?: number,
 ): void {
-  const count = Math.min(nodes.length, vfx.isLow ? 4 : 7);
-  if (count === 0) return;
-  for (let i = 0; i < count; i++) {
-    drawArcBurst(vfx, nodes[i].x, nodes[i].z, 0.85);
-  }
-  if (count < 2) return;
-  const visited = new Uint8Array(count);
-  visited[0] = 1;
-  let edges = 0;
-  const maxEdges = Math.min(6, count - 1);
-  while (edges < maxEdges) {
-    let bestFrom = -1, bestTo = -1, bestDist = 8.5;
-    for (let i = 0; i < count; i++) {
-      if (!visited[i]) continue;
-      for (let j = 0; j < count; j++) {
-        if (visited[j]) continue;
-        const d = Math.hypot(nodes[j].x - nodes[i].x, nodes[j].z - nodes[i].z);
-        if (d < bestDist) {
-          bestDist = d;
-          bestFrom = i;
-          bestTo = j;
-        }
-      }
-    }
-    if (bestFrom < 0 || bestTo < 0) break;
-    visited[bestTo] = 1;
-    const a = nodes[bestFrom], b = nodes[bestTo];
-    drawArcBolt(vfx, a.x, 0.78, a.z, b.x, 0.78, b.z, seedBase + bestFrom * 11 + bestTo * 3, 0, 0.14);
-    edges++;
-  }
-}
-
-/** Persistent standing Tesla Pylon: calm keyed 3D tesla_coil + steady zone perimeter (zero respawn blink!). */
-export function upsertTeslaPylon(vfx: VfxEngine, key: string, x: number, z: number, radius = 3.2): void {
+  const phase = vfx.motionTime + seed;
+  // The lens widens toward each half-second discharge. Keep its changing
+  // silhouette separate from emission and avoid pulsing the whole scene.
+  const wave = vfx.isReducedMotion || ageMs === undefined ? Math.sin(phase * 5.3) : Math.cos(ageMs * TAU / 500);
+  const charge = .5 + .5 * wave;
+  const footprint = height * .76;
   vfx.upsertPersistentMesh(`${key}:coil`, {
-    kind: 'tesla_coil',
-    palette: 'arc',
-    x, y: 0, z,
-    scale: [1.15, 1.42, 1.15],
-    hdr: 1.08,
-    fadeInSec: 0.16,
-    fadeOutSec: 0.24,
+    kind: 'tesla_coil', palette: 'arc', follow: true, x, y: 0, z,
+    scale: [footprint, height, footprint], emissive: .25, midRgb: COIL_MID, coreRgb: COIL_EDGE,
+    fadeInSec: .16, fadeOutSec: .23,
   });
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
-    palette: 'arc',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * 1.92,
-    orient: StampOrient.Deck,
-    inkWidth: 0.0,
-    hdr: 0.76,
-    fadeInSec: 0.16,
-    fadeOutSec: 0.24,
+  vfx.upsertPersistentStamp(`${key}:contact`, {
+    kind: StampKind.ScorchCrack, palette: 'arc', follow: true,
+    x, y: DECK_Y_DECAL, z, scale: Math.min(2.35, radius * .77),
+    orient: StampOrient.Deck, midRgb: ARC.shadow, coreRgb: ARC.mid,
+    hdr: .80 + charge * .10, inkWidth: .014, fadeInSec: .22, fadeOutSec: .26,
   });
-}
-
-/** Standing Tesla Pylon / turret one-shot cast signature. */
-export function drawTeslaPylon(vfx: VfxEngine, x: number, z: number, radius = 3.2, life = 0.24, spark = true): void {
-  vfx.meshes.spawn({
-    kind: 'tesla_coil',
-    palette: 'arc',
-    x, y: 0, z,
-    scale0: [1.15, 1.42, 1.15],
-    scale1: [1.15, 1.42, 1.15],
-    life,
-    dissolveStart: 0.85,
-    hdr: 1.10,
+  vfx.upsertPersistentStamp(`${key}:spark`, {
+    kind: StampKind.ImpactStar, palette: 'arc', follow: true,
+    x, y: height + .05, z, scale: .50 + charge * .37, rotation: phase * .72,
+    orient: StampOrient.Billboard, midRgb: ARC.accent, inkWidth: .01, hdr: 1.10,
+    fadeInSec: .125, fadeOutSec: .13,
   });
-  vfx.stamps.spawn({
-    kind: StampKind.TacticalZone,
-    palette: 'arc',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.88, scale1: radius * 1.96,
-    life: life * 1.15, orient: StampOrient.Deck,
-    erodeStart: 0.5, inkWidth: 0.0, hdr: 0.78,
-  });
-  if (spark) {
-    vfx.stamps.spawn({
-      kind: StampKind.ElectricBurst,
-      palette: 'arc',
-      x, y: 1.48, z,
-      scale0: 0.48, scale1: 0.86, overshoot: 1.06,
-      life: 0.20, erodeStart: 0.34, inkWidth: 0.064, hdr: 1.12,
-    });
+  corona(vfx, `${key}:coil-arc`, x, .19, z, footprint * .435, height * .79, phase * 1.85, 5.28, .105, false, 12);
+  if (!vfx.isLow) {
+    corona(vfx, `${key}:corona`, x, height * .80, z, .32 + charge * .09, .28, -phase * 2.2, -3.60, .064, true);
   }
 }
 
-/** Persistent sculpted 3D ion_orb for Ball Lightning Form A/B orb sites. */
+/** A tendril from the hand touches the fitted site during the 100 ms cast. */
+export function drawPylonSeed(vfx: VfxEngine, x: number, z: number, tx: number, tz: number, seed: number): void {
+  drawArcBolt(vfx, x, 1, z, tx, .08, tz, seed, 0, .13);
+  vfx.stamps.spawn({
+    kind: StampKind.ImpactStar, palette: 'arc', x: tx, y: DECK_Y_BURST, z: tz,
+    scale0: 1.95, scale1: .38, rotation: seed, life: .18, orient: StampOrient.Deck,
+    erodeStart: .64, inkWidth: .014, hdr: 1.04,
+  });
+}
+
+export function drawPylonDischarge(vfx: VfxEngine, x: number, z: number, ending: boolean, seed: number): void {
+  const height = 1.42;
+  drawArcBolt(vfx, x, ending ? height : .08, z, x, ending ? .08 : height, z, seed, 0, .20);
+  drawArcBurst(vfx, x, z, ending ? 1.15 : 1.4, undefined, .045, ending ? .18 : height);
+  if (!ending) emitCastPulse(x, z, 3.2, ARC.lightHex, .31 * vfx.currentFlashScale, .32, vfx.isLow);
+}
+
+/** Short-lived turret signature. Ability pylons are owned by the snapshot. */
+export function drawTeslaPylon(vfx: VfxEngine, x: number, z: number, radius = 3.2, life = .24, spark = true): void {
+  vfx.meshes.spawn({
+    kind: 'tesla_coil', palette: 'arc', x, y: 0, z,
+    scale0: [.82, .42, .82], scale1: [1.08, 1.42, 1.08],
+    midRgb: COIL_MID, coreRgb: COIL_EDGE, emissive: .25,
+    life, dissolveStart: .82, overshoot: 1.04,
+  });
+  if (spark) drawArcBurst(vfx, x, z, Math.min(1.25, radius * .54), undefined, .04, 1.40);
+}
+
+/** Ball Lightning has a floating indigo core and offset currents. The two
+ * forms use opposite rotation and a different polarity on the outer strand. */
 export function upsertArcOrb(vfx: VfxEngine, key: string, x: number, z: number, radius = 1.0, form?: 'a' | 'b', phase = 0): void {
-  const isB = form === 'b';
+  const inverted = form === 'b';
+  const size = Math.min(1.12, Math.max(.58, radius * .45));
+  const height = .88 + Math.sin(phase * 2.35) * .105;
+  const angle = phase * (inverted ? -1.86 : 1.54);
   vfx.upsertPersistentMesh(`${key}:orb`, {
-    kind: 'ion_orb',
-    palette: 'arc',
-    x, y: 0.85 + Math.sin(phase * 2.2) * 0.06, z,
-    scale: Math.max(0.45, radius * 0.52),
-    rotY: phase * (isB ? 1.8 : 1.2),
-    rotX: Math.sin(phase * 1.1) * 0.25,
-    hdr: 1.10,
-    emissive: 0.82,
-    fadeInSec: 0.14,
-    fadeOutSec: 0.22,
+    kind: 'ion_orb', palette: 'arc', follow: true, x, y: height, z,
+    scale: size, rotY: angle, rotX: Math.sin(phase * 1.1) * .36,
+    midRgb: ARC.shadow, coreRgb: inverted ? ARC.accent : ARC.mid, hdr: 1.12, emissive: .64,
+    fadeInSec: .14, fadeOutSec: .22,
   });
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
-    palette: 'arc',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * 1.92,
-    rotation: phase * (isB ? -0.55 : 0.40),
-    orient: StampOrient.Deck,
-    inkWidth: 0.0,
-    hdr: 0.72,
-    fadeInSec: 0.14,
-    fadeOutSec: 0.22,
-  });
-  upsertArcRing(vfx, `${key}:halo`, x, 0.85, z, Math.max(0.55, radius * 0.58), phase * 1.6, Math.PI * 1.15, 'arc', 0.10, 1.08, 4);
+  corona(vfx, `${key}:outer`, x, height - size * .32, z, size * .86, size * .5, angle, 4.15, .12, inverted, 9);
+  if (!vfx.isLow) {
+    corona(vfx, `${key}:inner`, x, height + size * .34, z, size * .69, -size * .72, -angle, -2.96, .08, !inverted);
+  }
 }
 
-/** Sculpted 3D ion_orb one-shot burst for Ball Lightning Form A/B. */
 export function drawArcOrb(vfx: VfxEngine, x: number, z: number, radius = 1.0, liveSite = false, form?: 'a' | 'b', phase = 0): void {
-  const isB = form === 'b';
-  vfx.meshes.spawn({
-    kind: 'ion_orb',
-    palette: 'arc',
-    x, y: 0.85 + Math.sin(phase * 2.2) * 0.06, z,
-    scale0: Math.max(0.45, radius * 0.52), scale1: Math.max(0.50, radius * 0.56),
-    spinY: isB ? 2.4 : 1.8, spinX: 0.8,
-    life: liveSite ? 0.26 : 0.34, dissolveStart: liveSite ? 0.85 : 0.58, hdr: 1.12, emissive: 0.82,
+  const size = Math.min(1.12, Math.max(.58, radius * .45));
+  if (!liveSite) vfx.meshes.spawn({
+    kind: 'ion_orb', palette: 'arc', x, y: .85 + Math.sin(phase * 2.2) * .06, z,
+    scale0: size * .63, scale1: size, spinY: form === 'b' ? -2.4 : 1.8, spinX: .8,
+    life: .34, dissolveStart: .58, hdr: 1.12, emissive: .68,
+    midRgb: ARC.shadow, coreRgb: form === 'b' ? ARC.accent : ARC.mid,
   });
-  vfx.stamps.spawn({
-    kind: StampKind.ElectricBurst,
-    palette: 'arc',
-    x, y: 0.85, z,
-    scale0: Math.max(0.70, radius * 0.90), scale1: Math.max(0.96, radius * (isB ? 1.28 : 1.15)),
-    rotation: phase * 1.8, life: 0.20, erodeStart: 0.34, inkWidth: 0.064, hdr: 1.12,
-  });
-  if (!liveSite) {
-    drawArcBurst(vfx, x, z, radius * 1.05);
+  if (!liveSite) drawArcBurst(vfx, x, z, radius * 1.05, undefined, .065);
+  vfx.ribbons.arcSlash(x, .85, z, size * .84, phase, 4.05, 'arc', .095, .32, 9, 1.08);
+}
+
+export function drawArcWire(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, seed = 1, delay = 0): void {
+  drawArcBolt(vfx, x0, .72, z0, x1, .72, z1, seed, delay, .19);
+  drawArcBurst(vfx, x1, z1, .82, undefined, delay + .035);
+}
+
+export function drawArcPulseHit(
+  vfx: VfxEngine, x: number, z: number, tx: number, tz: number, seed: number, meta?: BoonVisualMeta,
+): void {
+  switch (meta?.id) {
+    case 'mirror-self':
+      drawArcEcho(vfx, x, z, tx, tz, seed, meta.stacks === 1);
+      return;
+    case 'ghost-gun': {
+      const dx = tx - x, dz = tz - z, len = Math.hypot(dx, dz) || 1;
+      const muzzle = Math.min(.77, len * .52) / len;
+      const sx = x + dx * muzzle, sz = z + dz * muzzle;
+      drawArcBolt(vfx, sx, .77, sz, tx, .94, tz, seed, 0, .14, ARC.accent);
+      drawArcBurst(vfx, sx, sz, .75);
+      drawArcBurst(vfx, tx, tz, .84, undefined, .026, .94);
+      return;
+    }
+    case 'hive-mind':
+    case 'hive-mind-recruit': {
+      // The recruited contact carries the stronger cyan leader. Existing
+      // neighbours only need a quick current across the standing network.
+      const recruit = meta.id === 'hive-mind-recruit';
+      drawArcBolt(vfx, x, .87, z, tx, .87, tz, seed, 0, recruit ? .197 : .112,
+        recruit ? ARC.accent : undefined, recruit ? 'recruit' : 'relay');
+      drawArcBurst(vfx, tx, tz, recruit ? 1.22 : .72, undefined, .025, .86);
+      return;
+    }
+    case 'weapon-fork':
+      drawArcBolt(vfx, x, .84, z, tx, .86, tz, seed, 0, .21, ARC.accent);
+      drawArcBurst(vfx, tx, tz, .93, undefined, .03);
+      return;
+    default:
+      drawArcWire(vfx, x, z, tx, tz, seed, meta?.id === 'thunderhead' ? Math.min(.18, (meta.stacks ?? 0) * .032) : 0);
   }
 }
 
-/** Persistent live-wire tether (wire signature / pylon link). */
-export function upsertArcWire(vfx: VfxEngine, key: string, x0: number, z0: number, x1: number, z1: number, y0 = 0.72, y1 = 0.72, width = 0.14): void {
-  vfx.upsertPersistentRibbon(`${key}:main`, {
-    palette: 'arc',
-    x0, y0, z0, x1, y1, z1,
-    w0: width, w1: width * 0.88,
-    orient: RibbonOrient.CameraFacing,
-    inkWidth: 0.16,
-    hdr: 1.10,
-    fadeInSec: 0.08,
-    fadeOutSec: 0.18,
-  });
-}
-
-/** Crackling twin-strand live-wire tether one-shot. */
-export function drawArcWire(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, seed = 1): void {
-  drawArcBolt(vfx, x0, 0.72, z0, x1, 0.72, z1, seed, 0, 0.16);
-  if (!vfx.isLow) {
-    drawArcBolt(vfx, x0, 0.86, z0, x1, 0.86, z1, seed + 17.3, 0.02, 0.10);
-  }
-}
-
-/** Radial Arc pulse (pulse signature). */
-export function drawArcPulse(vfx: VfxEngine, x: number, z: number, radius = 2.0, seed = 1): void {
-  vfx.stamps.spawn({
-    kind: StampKind.ShockRing, palette: 'arc',
-    x, y: DECK_Y_BURST, z,
-    scale0: radius * 0.28, scale1: radius * 1.85,
-    life: 0.28, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.0, hdr: 0.88,
-  });
-  drawArcBurst(vfx, x, z, Math.max(1.2, radius * 0.62));
-  void seed;
-}
-
-/** Vertical sky-to-deck Thunderhead strike (thunder signature). */
-export function drawArcThunder(vfx: VfxEngine, x: number, z: number, radius = 2.6, seed = 1): void {
-  drawArcBolt(vfx, x + (hash1(seed) - 0.5) * 0.45, 6.4, z + (hash1(seed + 1) - 0.5) * 0.45, x, 0.12, z, seed, 0, 0.30);
-  if (!vfx.isLow) {
-    drawArcBolt(vfx, x - 0.35, 5.2, z + 0.25, x, 0.12, z, seed + 9.2, 0.02, 0.16);
-  }
-  vfx.stamps.spawn({
-    kind: StampKind.ElectricBurst, palette: 'arc',
-    x, y: 0.62, z,
-    scale0: radius * 0.52, scale1: radius * 1.25, overshoot: 1.06,
-    life: 0.24, erodeStart: 0.32, inkWidth: 0.068, hdr: 1.16,
-  });
-  vfx.stamps.spawn({
-    kind: StampKind.ShockRing, palette: 'arc',
-    x, y: DECK_Y_BURST, z,
-    scale0: radius * 0.35, scale1: radius * 1.95,
-    life: 0.30, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.0, hdr: 0.86,
-  });
-  vfx.stamps.spawn({
-    kind: StampKind.ScorchCrack, palette: 'smoke',
-    x, y: DECK_Y_DECAL, z,
-    scale0: radius * 0.72, scale1: radius * 1.28,
-    life: 0.58, orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.056, hdr: 0.94,
-  });
-  emitCastPulse(x, z, radius * 2.4, VFX_PALETTE.arc.lightHex, 0.42 * vfx.currentFlashScale, 0.28, vfx.isLow);
-}
-
-/** High-energy violet-cyan rail beam (rail signature). */
-export function drawArcRail(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, width = 0.55): void {
-  vfx.ribbons.kineticLance(x0, 0.82, z0, x1, 0.82, z1, 'arc', Math.max(0.38, width), 0.26);
-  const steps = vfx.isLow ? 2 : 3;
-  for (let i = 0; i < steps; i++) {
-    const t = (i + 0.5) / steps;
-    vfx.stamps.spawn({
-      kind: StampKind.ElectricBurst, palette: 'arc',
-      x: x0 + (x1 - x0) * t, y: 0.82, z: z0 + (z1 - z0) * t,
-      scale0: 0.45, scale1: 0.98, life: 0.20, delay: i * 0.025, hdr: 1.12,
+// A blade opens from its root and spreads radially along a curling path.
+// Its width and altitude swell in the middle, unlike a uniform floor ring.
+function arcBlade(
+  vfx: VfxEngine, x: number, z: number, y: number, radius: number, angle: number,
+  sweep: number, width: number, delay: number, cyan: boolean,
+): void {
+  const n = vfx.isLow || vfx.isReducedMotion ? 6 : 14;
+  let ax = x + Math.cos(angle) * radius * .22, az = z + Math.sin(angle) * radius * .22;
+  let ay = y, last = .018;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, a = angle + sweep * t;
+    const env = Math.sin(t * Math.PI);
+    const dist = radius * (.22 + .78 * t + env * .115);
+    const bx = x + Math.cos(a) * dist, bz = z + Math.sin(a) * dist;
+    const by = y + env * .4 + (t - t * t) * Math.sin(a * 2.6);
+    const next = width * env * (.38 + t);
+    vfx.ribbons.segment({
+      palette: 'arc', x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
+      w0: last, w1: next, u0: (i - 1) / n, u1: t, capStart: i === 1, capEnd: i === n,
+      midRgb: ARC.shadow, coreRgb: cyan ? ARC.accent : ARC.mid,
+      life: .42, delay, headDurationFrac: .28, tailStartFrac: .32, hdr: 1.10, inkWidth: .045,
     });
+    ax = bx; ay = by; az = bz; last = next;
   }
 }
 
-/** Persistent Circuit Anchor pylon. */
+/** Ground discharge that branches out from a charged object. */
+export function drawArcPulse(vfx: VfxEngine, x: number, z: number, radius = 2.0, seed = 1, form?: 'a' | 'b'): void {
+  const sparse = vfx.isLow || vfx.isReducedMotion;
+  drawArcBurst(vfx, x, z, Math.max(1.2, radius * .49));
+  if (form === 'b') {
+    // Dash Relay kicks bodies away, with the largest sweep on the deck.
+    arcBlade(vfx, x, z, .10, radius * .92, seed, -1.60, .25, .038, false);
+    if (!sparse) arcBlade(vfx, x, z, .12, radius * .84, seed + Math.PI, -2.05, .14, .061, true);
+  } else if (form === 'a') {
+    // Shot Relay first pinches in toward the orb, then jumps to its victim.
+    vfx.ribbons.arcSlash(x, .92, z, .88, seed, 4.2, 'arc', .11, .26, sparse ? 5 : 9);
+  }
+  const count = sparse ? 3 : form === 'b' ? 4 : 5;
+  for (let i = 0; i < count; i++) {
+    const a = seed + TAU * (i + hash1(seed + i) * .6) / count;
+    const reach = radius * (.57 + hash1(seed - i) * .36);
+    drawArcBolt(vfx, x, .65, z, x + Math.cos(a) * reach, .09, z + Math.sin(a) * reach, seed + i, i * .012, .12);
+  }
+}
+
+/** Thunderhead's crooked descending leader grounds into an expanding
+ * fracture. The current recoils along the same path before the char fades. */
+export function drawArcThunder(vfx: VfxEngine, x: number, z: number, radius = 2.6, seed = 1): void {
+  const drift = (hash1(seed) - .5) * 1.55;
+  drawArcBolt(vfx, x + drift, 6.4, z - .24, x, .12, z, seed, 0, .32);
+  drawArcBurst(vfx, x, z, radius * .78, undefined, .045, .43);
+  if (!vfx.isLow) arcBlade(vfx, x, z, .08, radius * .94, seed, 2.47, .24, .061, true);
+  vfx.stamps.spawn({
+    kind: StampKind.ScorchCrack, palette: 'arc', x, y: DECK_Y_DECAL, z,
+    scale0: radius * .51, scale1: radius * 1.82, life: .74, delay: .028,
+    orient: StampOrient.Deck, erodeStart: .48, inkWidth: .028, hdr: .96,
+  });
+  emitCastPulse(x, z, radius * 2.4, ARC.lightHex, .42 * vfx.currentFlashScale, .28, vfx.isLow);
+}
+
+/** A straight violet cutting edge with ionized hairs peeling off the rail. */
+export function drawArcRail(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, width = .55): void {
+  const size = Math.max(.38, width);
+  const dx = x1 - x0, dz = z1 - z0, length = Math.hypot(dx, dz) || 1;
+  vfx.ribbons.kineticLance(x0, .82, z0, x1, .82, z1, 'arc', size, .26);
+  if (!vfx.isLow) {
+    for (let i = 0; i < 3; i++) {
+      const t = .16 + .28 * i, side = i === 1 ? -1 : 1;
+      const offset = side * size * (.56 + .25 * i);
+      const tx = x0 + dx * t, tz = z0 + dz * t;
+      vfx.ribbons.bezierWhip(tx, .82, tz,
+        tx + dx * .12 - dz / length * offset, .98, tz + dz * .12 + dx / length * offset,
+        tx + dx * .22, .82, tz + dz * .22, 'arc', .092, .021, .24, 6, 1.12, RibbonOrient.CameraFacing, t * .068);
+    }
+  }
+  drawArcBurst(vfx, x1, z1, size * 1.5, undefined, .045);
+}
+
 export function upsertArcCircuitAnchor(vfx: VfxEngine, key: string, x: number, z: number, radius = 2.2, phase = 0): void {
-  vfx.upsertPersistentMesh(`${key}:coil`, {
-    kind: 'tesla_coil', palette: 'arc',
-    x, y: 0, z,
-    scale: [0.95, 1.18, 0.95],
-    hdr: 1.08,
-    fadeInSec: 0.14,
-    fadeOutSec: 0.24,
-  });
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone, palette: 'arc',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * 1.92,
-    rotation: phase * 0.45,
-    orient: StampOrient.Deck,
-    inkWidth: 0.0,
-    hdr: 0.76,
-    fadeInSec: 0.14,
-    fadeOutSec: 0.24,
-  });
+  // This is a mark on a living enemy, never a deployable on its head.
+  const extent = Math.min(.84, radius * .44);
+  corona(vfx, `${key}:field`, x, .52, z, extent, .48, phase * 2.35, 3.8, .108, true);
+  if (!vfx.isLow) corona(vfx, `${key}:counter`, x, 1.08, z, extent * .86, -.34, -phase * 1.7, -2.63, .065, false);
 }
 
-/** Circuit Anchor / Lightning Rod pylon anchor (one-shot). */
 export function drawArcCircuitAnchor(vfx: VfxEngine, x: number, z: number, radius = 2.2, phase = 0): void {
-  vfx.meshes.spawn({
-    kind: 'tesla_coil', palette: 'arc',
-    x, y: 0, z,
-    scale0: [0.95, 1.18, 0.95], scale1: [0.95, 1.18, 0.95],
-    life: 0.24, dissolveStart: 0.85, hdr: 1.10,
-  });
-  vfx.stamps.spawn({
-    kind: StampKind.TacticalZone, palette: 'arc',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.85, scale1: radius * 1.96,
-    rotation: phase * 0.45, life: 0.24, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.0, hdr: 0.76,
-  });
+  vfx.ribbons.arcSlash(x, .92, z, Math.min(.86, radius * .5), phase, 3.87, 'arc', .11, .33, vfx.isLow ? 4 : 9);
+  drawArcBurst(vfx, x, z, .76);
 }
 
-/** Persistent Lightning Rod marker attached to an enemy body (violet ribbon halo, no floor reticle). */
 export function upsertArcRodAnchor(vfx: VfxEngine, key: string, x: number, z: number, phase = 0): void {
-  upsertArcRing(vfx, `${key}:ring`, x, 1.08, z, 0.55, phase * 1.8, Math.PI * 1.3, 'arc', 0.08, 1.08, 4);
+  corona(vfx, key, x, .90, z, .58, .42, phase * 1.8, 3.78, .096, false, 6);
 }
 
-/** Lightning Rod live state one-shot. */
-export function drawArcRodAnchor(vfx: VfxEngine, x: number, z: number, phase = 0): void {
-  vfx.stamps.spawn({
-    kind: StampKind.ElectricBurst, palette: 'arc',
-    x, y: 1.12, z,
-    scale0: 0.52, scale1: 0.88, rotation: phase * 1.8, life: 0.20, hdr: 1.14,
-  });
+/** A primed Thunderhead climbs off the pauldrons. The lower, cool strand
+ * travels by the boots and belongs to Shock Carrier. */
+export function upsertArcCharge(vfx: VfxEngine, x: number, z: number, thunder: boolean): void {
+  const phase = vfx.motionTime;
+  if (thunder) {
+    corona(vfx, 'boon-thunderhead', x, .84, z, .68, .68, phase * 2.4, 3.78, .115, false, 8);
+  } else {
+    corona(vfx, 'boon-shock-carrier', x, .16, z, .83, .21, -phase * 2.1, -3.27, .104, true, 7);
+  }
 }
 
-/** Arc Echo legend snap ribbon + diamond glint (echo signature). */
-export function drawArcEcho(vfx: VfxEngine, x: number, z: number, endX: number, endZ: number, seed = 1): void {
-  vfx.ribbons.tracer(x, 0.78, z, endX, 0.78, endZ, 'arc', 0.22, 0.20, 1.14);
+export function drawArcEcho(vfx: VfxEngine, x: number, z: number, endX: number, endZ: number, seed = 1, boosted = false): void {
+  if (x === endX && z === endZ) {
+    // The summon has no victim. Draw its opening splice at the actual site.
+    drawArcBolt(vfx, x, .08, z, x, 1.68, z, seed, 0, .115);
+    vfx.ribbons.arcSlash(x, .31, z, .67, seed, 4.6, 'arc', .13, .36, vfx.isLow ? 5 : 10);
+    return;
+  }
+  // An ability may echo into a whole pack at once. Stagger the fork
+  // tips slightly and keep the pale ghost's discharge cooler than the suit.
+  const delay = (seed % 4) * .009;
+  drawArcBolt(vfx, x, 1.03, z, endX, .87, endZ, seed, delay, boosted ? .197 : .137, ARC.accent);
   vfx.particles.spawn({
-    kind: ParticleKind.StarGlint, palette: 'arc',
-    x: endX, y: 0.82, z: endZ, vx: 0, vy: 0.2, vz: 0,
-    size: 0.28, life: 0.22, hdr: 1.14,
+    kind: ParticleKind.StarGlint, palette: 'arc', x: endX, y: .82, z: endZ, vx: 0, vy: .2, vz: 0,
+    size: boosted ? .57 : .43, life: .28, delay: delay + .024, midRgb: ARC.accent, hdr: 1.14,
   });
-  void seed;
 }
 
-/** Persistent orbiting smooth Arc halo (halo signature). */
 export function upsertArcHalo(vfx: VfxEngine, key: string, x: number, z: number, radius = 1.6, phase = 0): void {
-  upsertArcRing(vfx, `${key}:a`, x, 0.95, z, radius, phase * 1.9, Math.PI * 0.92, 'arc', 0.16, 1.10, 5);
-  if (!vfx.isLow) {
-    upsertArcRing(vfx, `${key}:b`, x, 0.95, z, radius, phase * 1.9 + Math.PI, Math.PI * 0.92, 'arc', 0.14, 1.06, 5);
-  }
+  corona(vfx, `${key}:a`, x, .71, z, radius, .36, phase * 1.9, Math.PI * .92, .16, false, 10);
+  if (!vfx.isLow) corona(vfx, `${key}:b`, x, 1.1, z, radius, -.38, phase * 1.9 + Math.PI, Math.PI * .69, .1, true);
 }
 
-/** Orbiting crackling Arc halo (one-shot). */
-export function drawArcHalo(vfx: VfxEngine, x: number, z: number, radius = 1.6, phase = 0): void {
-  vfx.ribbons.arcSlash(x, 0.95, z, radius, phase * 1.9, Math.PI * 0.92, 'arc', 0.20, 0.24, 8, 1.12, RibbonOrient.DeckAligned);
-  if (!vfx.isLow) {
-    vfx.ribbons.arcSlash(x, 0.95, z, radius, phase * 1.9 + Math.PI, Math.PI * 0.92, 'arc', 0.16, 0.24, 8, 1.08, RibbonOrient.DeckAligned);
+export function drawArcHalo(vfx: VfxEngine, x: number, z: number, radius = 1.6, phase = 0, second = false): void {
+  // Halo emits two back-to-back pulses. The second cuts against the first.
+  const angle = phase * 1.9 + (second ? Math.PI : 0), direction = second ? -1 : 1;
+  arcBlade(vfx, x, z, .29, radius, angle, 2.88 * direction, .255, 0, second);
+  if (!vfx.isLow && !vfx.isReducedMotion) {
+    arcBlade(vfx, x, z, .73, radius * .89, angle + Math.PI, 2.16 * direction, .16, .032, !second);
   }
+  vfx.ribbons.arcSlash(x, .36, z, radius, angle + 1.47 * direction, direction * 1.68, 'arc',
+    .105, .29, vfx.isLow ? 5 : 9, 1.08, RibbonOrient.DeckAligned, .06);
 }

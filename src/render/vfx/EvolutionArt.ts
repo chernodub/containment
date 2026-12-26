@@ -2,11 +2,14 @@ import type { GameEffect } from '../../DepthGame';
 import type { Signature } from '../../game/roguelike/EvolutionRuntime';
 import type { BoonVisualMeta } from '../../game/roguelike/boonMeta';
 import type { VfxEngine } from './core/VfxEngine';
+import { upsertGhostGun, upsertHiveNode } from './ArcSignatures';
+import { upsertPyroPhoenix, upsertWhirlDraft } from './pyroFields';
 import { StampKind, StampOrient } from './core/VfxStampPool';
 import type { VfxPaletteId } from './core/VfxPalette';
 import { DECK_Y_BURST } from './core/VfxMotion';
 import {
-  drawPyroBurst,
+  drawPyroFuse,
+  drawPyroSignature,
   drawPyroMeteor,
   drawPyroPhoenix,
   drawPyroSteam,
@@ -29,6 +32,7 @@ import {
   drawArcEcho,
   drawArcHalo,
   drawArcPulse,
+  drawArcPulseHit,
   drawArcRail,
   drawArcThunder,
   drawArcWire,
@@ -42,7 +46,6 @@ import {
   drawOrdnanceCrack,
   drawOrdnanceDrive,
   drawOrdnanceFracture,
-  drawOrdnanceMine,
   drawOrdnanceOrbit,
   drawOrdnanceVault,
   upsertOrdnanceMine,
@@ -152,21 +155,26 @@ export class EvolutionArt {
         return;
       case 'twister':
         upsertPyroTwister(vfx, key, x, z, Math.max(1.6, r), phase);
+        if (ex !== undefined && ez !== undefined) upsertWhirlDraft(vfx, key, x, z, endX, endZ, phase);
+        return;
+      case 'phoenix':
+        upsertPyroPhoenix(vfx, x, z, endX, endZ, r, phase, _meta?.stacks === 1);
         return;
       case 'well':
-        upsertCryoWell(vfx, key, x, z, r, phase);
+        upsertCryoWell(vfx, key, x, z, r);
         return;
       case 'orbit':
-        upsertOrdnanceOrbit(vfx, key, x, z, Math.max(1.8, r), phase);
+        upsertOrdnanceOrbit(vfx, key, x, z, endX, endZ);
         return;
       case 'turret':
-        upsertTeslaPylon(vfx, key, x, z, Math.max(1.8, r));
+        if (_meta?.id === 'ghost-gun') upsertGhostGun(vfx, key, x, z, endX, endZ);
+        else upsertTeslaPylon(vfx, key, x, z, Math.max(1.8, r));
         return;
       case 'halo':
         upsertArcHalo(vfx, key, x, z, Math.max(1.4, r), phase);
         return;
       case 'vault':
-        upsertOrdnanceVault(vfx, key, x, z, Math.max(1.8, r), phase);
+        upsertOrdnanceVault(vfx, key, x, z, _meta?.stacks ?? radius);
         return;
       case 'steam':
         upsertPyroSteam(vfx, key, x, z, Math.max(1.8, r), phase);
@@ -175,24 +183,24 @@ export class EvolutionArt {
         upsertArcCircuitAnchor(vfx, key, x, z, Math.max(1.8, r), phase);
         return;
       case 'wire':
-        upsertArcWire(vfx, key, x, z, endX, endZ);
+        if (_meta?.id === 'hive-mind') {
+          upsertHiveNode(vfx, key, x, z, ex === undefined ? undefined : endX, ez === undefined ? undefined : endZ, _meta.stacks === 1);
+        } else if (ex !== undefined && ez !== undefined) upsertArcWire(vfx, key, x, z, endX, endZ);
         return;
       case 'debt':
         upsertCryoDebt(vfx, key, x, z, Math.max(1.4, r), durationMs);
         return;
       case 'fuse':
-        upsertOrdnanceMine(vfx, key, x, z, Math.max(1.2, r), 0, durationMs, true);
+        upsertOrdnanceMine(vfx, key, x, z, Math.max(1.2, r), 0, durationMs, 'fuse');
         return;
       default: {
-        // One-shot event signatures: fire ONCE on entry/transition, keyed by stable slot/kind
-        // (NEVER by moving world position, which re-triggered moving phoenix wings every 0.5m!).
-        const oneShotKey = kind === 'phoenix' ? 'phoenix' : key;
-        this.seenOneShots.add(oneShotKey);
-        if (this.triggeredOneShots.has(oneShotKey)) return;
+        // One-shot signatures fire once per stable slot, regardless of movement.
+        this.seenOneShots.add(key);
+        if (this.triggeredOneShots.has(key)) return;
         if (this.triggeredOneShots.size >= MAX_TRIGGERED_SIGNATURES) {
           this.triggeredOneShots.clear();
         }
-        this.triggeredOneShots.add(oneShotKey);
+        this.triggeredOneShots.add(key);
         this.signature(kind, ax, az, radius, durationMs, ex, ez, _meta, phase, implode);
       }
     }
@@ -218,19 +226,19 @@ export class EvolutionArt {
 
     switch (kind) {
       case 'well':
-        drawCryoWell(vfx, x, z, r, false, phase, implode);
+        drawCryoWell(vfx, x, z, r, durationMs, false, _meta?.id, implode);
         break;
       case 'collapse':
-        drawCryoWell(vfx, x, z, r, true, phase, implode);
+        drawCryoWell(vfx, x, z, r, durationMs, true, _meta?.id, implode);
         break;
       case 'orbit':
-        drawOrdnanceOrbit(vfx, x, z, Math.max(1.8, r), phase);
+        drawOrdnanceOrbit(vfx, x, z, endX, endZ);
         break;
       case 'icicle':
-        drawCryoIcicle(vfx, x, z, endX, endZ, r);
+        drawCryoIcicle(vfx, x, z, endX, endZ, r, durationMs);
         break;
       case 'wave':
-        drawCryoWave(vfx, x, z, endX, endZ, Math.max(1.6, r));
+        drawCryoWave(vfx, x, z, r, durationMs);
         break;
       case 'sun':
         drawPyroSun(vfx, x, z, Math.max(2.0, r), phase);
@@ -245,7 +253,7 @@ export class EvolutionArt {
         drawPyroPhoenix(vfx, x, z, Math.max(2.4, r), phase);
         break;
       case 'echo':
-        drawArcEcho(vfx, x, z, endX, endZ, this.seed++);
+        drawArcEcho(vfx, x, z, ex === undefined ? x : endX, ez === undefined ? z : endZ, this.seed++);
         break;
       case 'fracture':
         drawOrdnanceFracture(vfx, x, z, endX, endZ, Math.max(1.4, r));
@@ -254,7 +262,9 @@ export class EvolutionArt {
         drawArcWire(vfx, x, z, endX, endZ, this.seed++);
         break;
       case 'pulse':
-        drawArcPulse(vfx, x, z, Math.max(1.4, r), this.seed++);
+        if (ex !== undefined && ez !== undefined) {
+          drawArcPulseHit(vfx, x, z, endX, endZ, this.seed++, _meta);
+        } else drawArcPulse(vfx, x, z, Math.max(1.4, r), this.seed++);
         break;
       case 'turret':
         drawTeslaPylon(vfx, x, z, Math.max(1.8, r), 0.22, true);
@@ -269,28 +279,28 @@ export class EvolutionArt {
         drawOrdnanceDrive(vfx, x, z, endX, endZ, Math.max(0.55, r * 0.5));
         break;
       case 'fuse':
-        drawOrdnanceMine(vfx, x, z, Math.max(1.2, r), 0, durationMs, true);
+        drawPyroFuse(vfx, x, z, r, durationMs, _meta?.id);
         break;
       case 'fire':
-        drawPyroBurst(vfx, x, z, Math.max(1.4, r), phase, true);
+        drawPyroSignature(vfx, x, z, r, phase, _meta?.id);
         break;
       case 'crack':
         drawOrdnanceCrack(vfx, x, z, Math.max(1.5, r), phase);
         break;
       case 'halo':
-        drawArcHalo(vfx, x, z, Math.max(1.4, r), phase);
+        drawArcHalo(vfx, x, z, Math.max(1.4, r), phase, _meta?.stacks === 2);
         break;
       case 'debt':
-        drawCryoDebt(vfx, x, z, Math.max(1.4, r), durationMs, false);
+        drawCryoDebt(vfx, x, z, Math.max(1.4, r), false);
         break;
       case 'paid':
-        drawCryoDebt(vfx, x, z, Math.max(1.6, r), 0, true);
+        drawCryoDebt(vfx, x, z, Math.max(1.6, r), true);
         break;
       case 'vault':
         drawOrdnanceVault(vfx, x, z, Math.max(1.8, r), phase);
         break;
       case 'steam':
-        drawPyroSteam(vfx, x, z, Math.max(1.8, r), phase);
+        drawPyroSteam(vfx, x, z, Math.max(1.8, r), phase, durationMs, _meta?.id === 'cryo-pyro');
         break;
       case 'circuit-anchor':
         drawArcCircuitAnchor(vfx, x, z, Math.max(1.8, r), phase);

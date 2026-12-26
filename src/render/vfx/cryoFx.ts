@@ -28,38 +28,6 @@ export function isCryoProtocolId(id?: string): boolean {
   );
 }
 
-function upsertCryoRing(
-  vfx: VfxEngine,
-  key: string,
-  cx: number, y: number, cz: number,
-  radius: number,
-  startAngle: number,
-  sweep: number,
-  palette: 'cryo' | 'arc',
-  width: number,
-  hdr: number,
-  segs = 5,
-): void {
-  const n = vfx.isLow ? Math.min(4, segs) : segs;
-  for (let i = 0; i < n; i++) {
-    const a0 = startAngle + (sweep * i) / n;
-    const a1 = startAngle + (sweep * (i + 1)) / n;
-    vfx.upsertPersistentRibbon(`${key}:r${i}`, {
-      palette,
-      x0: cx + Math.cos(a0) * radius, y0: y, z0: cz + Math.sin(a0) * radius,
-      x1: cx + Math.cos(a1) * radius, y1: y, z1: cz + Math.sin(a1) * radius,
-      w0: width, w1: width,
-      orient: RibbonOrient.DeckAligned,
-      capStart: i === 0,
-      capEnd: i === n - 1,
-      inkWidth: 0.14,
-      hdr,
-      fadeInSec: 0.14,
-      fadeOutSec: 0.24,
-    });
-  }
-}
-
 export function drawCryoBurst(
   vfx: VfxEngine,
   x: number,
@@ -67,12 +35,13 @@ export function drawCryoBurst(
   radius = 1.6,
   angle = 0,
   esc?: EscalationProfile,
+  coverRow = 0,
 ): void {
   const sc = esc?.scale ?? 1;
   const hdr = Math.min(1.15, esc?.hdr ?? 1.10);
   const r = radius * sc;
   vfx.stamps.spawn({
-    kind: StampKind.FrostHex,
+    kind: StampKind.FrostHex, coverRow,
     palette: 'cryo',
     x, y: DECK_Y_BURST, z,
     scale0: r * 0.42, scale1: r * 1.20,
@@ -143,426 +112,401 @@ export function drawCryoImpact(
   }
 }
 
-/** Cryo Nova: diamond ImpactStar + FrostHex + ring of 3D crystal_spires with overshoot thrust + frost-blade arcSlash. */
+/** Whiteout opens in a spiral of blown ice. Its sustained weather has its own
+ * draw, so neither the damage ticks nor the follow-up shatters recast it. */
+export function drawWhiteoutOpening(vfx: VfxEngine, x: number, z: number, radius: number): void {
+  const count = vfx.isLow ? 26 : 58;
+  for (let i = 0; i < count; i++) {
+    const seed = hash1(cryoSeed++);
+    const a = i * 2.4 + seed * .39;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const dist = radius * (.09 + .38 * seed);
+    const speed = radius * (.92 + .62 * hash1(cryoSeed++));
+    vfx.particles.spawn({
+      kind: i % 4 === 1 ? ParticleKind.StarGlint : ParticleKind.SpeedLine,
+      palette: 'cryo', x: x + dx * dist, y: .18 + .75 * seed, z: z + dz * dist,
+      vx: (dx * .72 - dz * .68) * speed, vy: 1.8 + seed * 2.1, vz: (dz * .72 + dx * .68) * speed,
+      size: i % 4 === 1 ? .17 + .17 * seed : .065 + .048 * seed,
+      delay: .12 * seed, life: .42 + .23 * seed, drag: 1.1, gravity: 5.3, hdr: 1.08,
+    });
+  }
+  // Dense chips travel in the lee of three gusts. Keep them close to the
+  // deck so their contact shadows stay short as they spin away.
+  const chips = vfx.isLow ? 5 : 12;
+  for (let i = 0; i < chips; i++) {
+    const s = hash1(cryoSeed++), k = hash1(cryoSeed++);
+    const a = (i%3)*2.12 + .38 + .49*s;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const dist = radius * (.15+.27*k);
+    const speed = radius * (.61+.57*s);
+    const size = .53+.66*k;
+    vfx.meshes.spawn({
+      kind: 'ice_shard', palette: 'cryo', x: x + dx*dist, y: .18, z: z + dz*dist,
+      vx: (dx*.62 - dz*.83)*speed, vy: 1.28+2.3*s, vz: (dz*.62 + dx*.83)*speed,
+      scale0: [.82*size,.42*size,.7*size], scale1: [1.32*size,(.46+.76*s)*size,1.16*size],
+      rotY: -a+k, rotZ: -.39-1.6*s, spinX: 4.2-9*s, spinZ: 5.2-11*k,
+      delay: .12*k, gravity: 13.4, drag: 1.1, life: .43+.27*s, dissolveStart: .44, hdr: 1.1,
+    });
+  }
+}
+
+/** A short rush under the ice, then three irregular banks of ice thrust
+ * outwards. Open gaps between the banks keep the actors' feet readable. */
 export function drawCryoNovaSpireRing(vfx: VfxEngine, x: number, z: number, radius = 3.2, seedOffset = 0): void {
   const s = hash1(cryoSeed++ + seedOffset);
+  const coverRow = vfx.casterVisibility.burst(x, z, radius, vfx.elapsedTime);
   vfx.stamps.spawn({
-    kind: StampKind.ImpactStar,
-    palette: 'cryo',
-    x, y: 0.62, z,
-    scale0: 0.80, scale1: radius * 0.78, overshoot: 1.06,
-    rotation: 0, life: 0.22, erodeStart: 0.30, inkWidth: 0.064, seed: 0.22, hdr: 1.14,
+    kind: StampKind.ImpactStar, palette: 'cryo', x, y: .62, z,
+    scale0: .90, scale1: radius * .9, rotation: s * Math.PI,
+    life: .22, erodeStart: .22, inkWidth: .012, seed: .22, hdr: 1.14,
   });
   vfx.stamps.spawn({
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_BURST, z,
-    scale0: radius * 0.45, scale1: radius * 1.98, overshoot: 1.06,
-    rotation: s * Math.PI, life: 0.46, orient: StampOrient.Deck,
-    erodeStart: 0.48, inkWidth: 0.062, hdr: 1.08,
+    kind: StampKind.GlacialRift, palette: 'cryo', coverRow, x, y: DECK_Y_BURST, z,
+    scale0: radius * 2.21, scale1: radius * 2.21,
+    rotation: -s * Math.PI * 2, life: .84, orient: StampOrient.Deck, erodeStart: .41, hdr: 1.06,
   });
   vfx.stamps.spawn({
-    kind: StampKind.ShockRing,
-    palette: 'cryo',
-    x, y: DECK_Y_BURST + 0.005, z,
-    scale0: radius * 0.28, scale1: radius * 2.1,
-    life: 0.32, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.0, hdr: 0.86,
+    kind: StampKind.ShockRing, palette: 'cryo', coverRow, x, y: DECK_Y_BURST + .005, z,
+    scale0: radius * .28, scale1: radius * 2.53,
+    life: .39, orient: StampOrient.Deck, erodeStart: .46, inkWidth: 0, hdr: .94,
   });
 
-  const spires = vfx.isLow ? 4 : 8;
-  for (let i = 0; i < spires; i++) {
-    const a = (i / spires) * Math.PI * 2 + s * 0.6;
-    const dist = radius * (0.58 + (i % 2) * 0.18);
-    const h = 1.35 + (i % 2) * 0.48;
+  const clusters = vfx.isLow ? 6 : 9;
+  const scale = Math.min(1.48, radius * .30);
+  for (let i = 0; i < clusters; i++) {
+    const seed = hash1(cryoSeed++);
+    const bank = i % 3, rank = Math.floor(i / 3);
+    const a = s * 6.28 + bank * 2.0944 + (rank === 0 ? 0 : rank === 1 ? .42 : -.39) + seed * .25;
+    const dist = radius * (.46 + seed * .27 + rank * .04);
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const px = x + dist * dx, pz = z + dist * dz;
+    if (!vfx.casterVisibility.contains(coverRow, px + .37*dx, pz + .37*dz)) continue;
+    const size = scale * (.76 + .42 * hash1(cryoSeed++));
+    const height = size * (rank === 0 ? 2.43 : rank === 1 ? 1.64 : .92);
+    const delay = .012 + .082 * seed + rank * .018;
     vfx.meshes.spawn({
-      kind: 'crystal_spire',
-      palette: 'cryo',
-      x: x + Math.cos(a) * dist,
-      y: 0,
-      z: z + Math.sin(a) * dist,
-      scale0: [1.05, 0.25, 1.05],
-      scale1: [1.12, h, 1.12],
-      rotY: -a,
-      rotX: 0.22,
-      overshoot: 1.06,
-      delay: i * 0.018,
-      life: 0.50,
-      dissolveStart: 0.50,
-      hdr: 1.10,
+      kind: 'crystal_spire', palette: 'cryo', x: px, y: -.13, z: pz,
+      scale0: [size,.11,size * .84], scale1: [size * 1.02,height,size * 1.12],
+      rotY: -a + .48 * seed, rotZ: -.36 - seed * .45 - rank * .13, overshoot: 1.08,
+      delay, life: .55 + seed * .21, dissolveStart: .45, hdr: 1.07,
     });
-  }
-
-  vfx.ribbons.arcSlash(x, 0.56, z, radius * 0.85, s * Math.PI * 2, Math.PI * 1.4, 'cryo', 0.32, 0.30, 12, 1.12, RibbonOrient.DeckAligned);
-  if (!vfx.isLow) {
-    vfx.ribbons.arcSlash(x, 0.72, z, radius * 0.62, s * Math.PI * 2 + Math.PI, -Math.PI * 1.3, 'cryo', 0.24, 0.28, 10, 1.10, RibbonOrient.DeckAligned, 0.03);
-  }
-
-  const shards = vfx.isLow ? 5 : 12;
-  for (let i = 0; i < shards; i++) {
-    const a = (i / shards) * Math.PI * 2 + hash1(cryoSeed++) * 0.35;
-    const spd = 3.0 + hash1(cryoSeed++) * 4.2;
-    const isGlint = i % 3 === 0;
-    vfx.particles.spawn({
-      kind: isGlint ? ParticleKind.StarGlint : ParticleKind.Shard,
-      palette: 'cryo',
-      x: x + Math.cos(a) * 0.35, y: 0.45, z: z + Math.sin(a) * 0.35,
-      vx: Math.cos(a) * spd, vy: (isGlint ? 1.4 : 2.4) + hash1(cryoSeed++) * 2.0, vz: Math.sin(a) * spd,
-      size: isGlint ? 0.18 : 0.105, life: 0.38 + hash1(cryoSeed++) * 0.16,
-      gravity: isGlint ? 1.2 : 9.8, drag: 1.4, bounce: 0.4, hdr: isGlint ? 1.14 : 1.08,
-    });
-  }
-
-  emitCastPulse(x, z, radius * 2.1, VFX_PALETTE.cryo.lightHex, 0.38 * vfx.currentFlashScale, 0.28, vfx.isLow);
-}
-
-/** Persistent standing Glacier ice wall: keyed 3D ice_wall + flanking crystal_spires (dissolve=0 while live!). */
-export function upsertCryoGlacierWall(vfx: VfxEngine, key: string, x: number, z: number, angle: number, length = 3.2): void {
-  const tx = -Math.sin(angle), tz = Math.cos(angle);
-  const segments = vfx.isLow ? 2 : Math.max(3, Math.min(5, Math.round(length / 0.9)));
-  for (let i = 0; i < segments; i++) {
-    const f = segments === 1 ? 0 : (i / (segments - 1)) - 0.5;
-    const sx = x + tx * f * length;
-    const sz = z + tz * f * length;
-    const isEnd = i === 0 || i === segments - 1;
-    vfx.upsertPersistentMesh(`${key}:s${i}`, {
-      kind: isEnd ? 'crystal_spire' : 'ice_wall',
-      palette: 'cryo',
-      x: sx, y: 0, z: sz,
-      scale: isEnd ? [1.25, 1.55, 1.25] : [1.05, 1.35, 1.05],
-      rotY: -angle + (isEnd ? 0.3 : 0),
-      hdr: 1.06,
-      fadeInSec: 0.14,
-      fadeOutSec: 0.26,
-    });
-  }
-  vfx.upsertPersistentStamp(`${key}:base`, {
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale: length * 0.64,
-    rotation: angle,
-    orient: StampOrient.Deck,
-    inkWidth: 0.058,
-    hdr: 1.02,
-    fadeInSec: 0.14,
-    fadeOutSec: 0.26,
-  });
-}
-
-/** Standing Glacier ice wall: row of faceted 3D ice_wall + flanking crystal_spires + FrostHex base. */
-export function drawCryoGlacierWall(vfx: VfxEngine, x: number, z: number, angle: number, length = 3.2, life = 0.24): void {
-  const tx = -Math.sin(angle), tz = Math.cos(angle);
-  const segments = vfx.isLow ? 2 : Math.max(3, Math.min(5, Math.round(length / 0.9)));
-  for (let i = 0; i < segments; i++) {
-    const f = segments === 1 ? 0 : (i / (segments - 1)) - 0.5;
-    const sx = x + tx * f * length;
-    const sz = z + tz * f * length;
-    const isEnd = i === 0 || i === segments - 1;
-    vfx.meshes.spawn({
-      kind: isEnd ? 'crystal_spire' : 'ice_wall',
-      palette: 'cryo',
-      x: sx, y: 0, z: sz,
-      scale0: isEnd ? [1.25, 1.55, 1.25] : [1.05, 1.35, 1.05],
-      scale1: isEnd ? [1.25, 1.55, 1.25] : [1.05, 1.35, 1.05],
-      rotY: -angle + (isEnd ? 0.3 : 0),
-      life,
-      dissolveStart: 0.92,
-      hdr: 1.18,
-    });
-  }
-  vfx.stamps.spawn({
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale0: length * 0.62, scale1: length * 0.66,
-    rotation: angle, life, orient: StampOrient.Deck,
-    erodeStart: 0.65, inkWidth: 0.068,
-  });
-}
-
-/** Glacier shatter: ImpactStar + ShockRing + explosive tumbling 3D ice_shard chunks + Shard/StarGlint spray. */
-export function drawCryoGlacierShatter(vfx: VfxEngine, x: number, z: number, radius = 2.6, angle = 0): void {
-  vfx.emitExplosion(x, 0.62, z, radius, angle, 'cryo', { decal: true, chunks: true, distortion: true, flameLicks: 3 });
-  const shards = vfx.isLow ? 3 : 7;
-  for (let i = 0; i < shards; i++) {
-    const a = angle + (i / shards) * Math.PI * 2 + (hash1(cryoSeed++) - 0.5) * 0.4;
-    const spd = 3.2 + hash1(cryoSeed++) * 4.4;
-    vfx.meshes.spawn({
-      kind: 'ice_shard',
-      palette: 'cryo',
-      x: x + Math.cos(a) * 0.35, y: 0.58, z: z + Math.sin(a) * 0.35,
-      vx: Math.cos(a) * spd, vy: 3.8 + hash1(cryoSeed++) * 3.0, vz: Math.sin(a) * spd,
-      gravity: 12.2, drag: 1.0,
-      scale0: 1.15, scale1: 0.9,
-      spinX: (hash1(cryoSeed++) - 0.5) * 14,
-      spinY: (hash1(cryoSeed++) - 0.5) * 10,
-      spinZ: (hash1(cryoSeed++) - 0.5) * 14,
-      life: 0.54, dissolveStart: 0.55, hdr: 1.10,
-    });
-  }
-}
-
-/** Persistent Whiteout blizzard rime (organic frost crystal whisper, no geometric boxes!). */
-export function upsertCryoBlizzardZone(vfx: VfxEngine, key: string, x: number, z: number, radius: number, phase: number): void {
-  vfx.upsertPersistentStamp(`${key}:rime`, {
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * 1.88,
-    rotation: -phase * 0.14,
-    orient: StampOrient.Deck,
-    inkWidth: 0.014,
-    hdr: 0.72,
-    fadeInSec: 0.18,
-    fadeOutSec: 0.28,
-  });
-  upsertCryoRing(vfx, `${key}:a`, x, 0.58, z, radius * 0.90, phase * 0.95, Math.PI * 0.85, 'cryo', 0.20, 1.04, 5);
-  if (!vfx.isLow) {
-    upsertCryoRing(vfx, `${key}:b`, x, 0.82, z, radius * 0.68, phase * 0.95 + Math.PI, Math.PI * 0.72, 'cryo', 0.16, 1.02, 5);
-  }
-}
-
-/** Whiteout blizzard rime one-shot. */
-export function drawCryoBlizzardZone(vfx: VfxEngine, x: number, z: number, radius: number, phase: number): void {
-  vfx.stamps.spawn({
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.80, scale1: radius * 1.94,
-    rotation: -phase * 0.14, life: 0.32, orient: StampOrient.Deck,
-    erodeStart: 0.48, inkWidth: 0.014, hdr: 0.74,
-  });
-  vfx.ribbons.arcSlash(x, 0.58, z, radius * 0.90, phase * 0.95, Math.PI * 0.85, 'cryo', 0.24, 0.28, 10, 1.08, RibbonOrient.DeckAligned);
-  if (!vfx.isLow) {
-    vfx.ribbons.arcSlash(x, 0.82, z, radius * 0.68, phase * 0.95 + Math.PI, Math.PI * 0.72, 'cryo', 0.18, 0.26, 8, 1.06, RibbonOrient.DeckAligned);
-  }
-  const gusts = vfx.isLow ? 2 : 5;
-  for (let i = 0; i < gusts; i++) {
-    const a = phase * 1.1 + (i / gusts) * Math.PI * 2;
-    const dist = radius * (0.45 + hash1(cryoSeed++) * 0.45);
-    vfx.particles.spawn({
-      kind: i % 2 === 0 ? ParticleKind.StarGlint : ParticleKind.Shard,
-      palette: 'cryo',
-      x: x + Math.cos(a) * dist, y: 0.45 + hash1(cryoSeed++) * 0.75, z: z + Math.sin(a) * dist,
-      vx: -Math.sin(a) * 3.2, vy: 0.2, vz: Math.cos(a) * 3.2,
-      size: i % 2 === 0 ? 0.12 : 0.085, life: 0.28, stretch: i % 2 === 0 ? 1 : 2.0, hdr: 1.08,
-    });
-  }
-}
-
-/** Persistent frost-trail / ice-road hexagonal deck tiles along strip zone. */
-export function upsertCryoStripTiles(vfx: VfxEngine, key: string, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
-  const dx = x1 - x0, dz = z1 - z0;
-  const len = Math.hypot(dx, dz);
-  if (len < 0.2) return;
-  const steps = Math.max(2, Math.min(vfx.isLow ? 3 : 5, Math.ceil(len / 1.4)));
-  const ang = Math.atan2(dz, dx);
-  for (let i = 0; i < steps; i++) {
-    const t = steps === 1 ? 0.5 : i / (steps - 1);
-    const px = x0 + dx * t, pz = z0 + dz * t;
-    vfx.upsertPersistentStamp(`${key}:t${i}`, {
-      kind: StampKind.FrostHex,
-      palette: 'cryo',
-      x: px, y: DECK_Y_ZONE, z: pz,
-      scale: Math.max(0.88, width * 0.96),
-      rotation: ang,
-      orient: StampOrient.Deck,
-      inkWidth: 0.058,
-      hdr: 1.02,
-      fadeInSec: 0.14,
-      fadeOutSec: 0.24,
-    });
-  }
-  if (iceRoad) {
-    vfx.upsertPersistentRibbon(`${key}:road`, {
-      palette: 'cryo',
-      x0, y0: DECK_Y_ZONE + 0.02, z0,
-      x1, y1: DECK_Y_ZONE + 0.02, z1,
-      w0: 0.16, w1: 0.16,
-      orient: RibbonOrient.DeckAligned,
-      inkWidth: 0.12,
-      hdr: 1.08,
-      fadeInSec: 0.14,
-      fadeOutSec: 0.24,
-    });
-  }
-}
-
-/** Frost-trail / ice-road hexagonal deck tiles along strip zone. */
-export function drawCryoStripTiles(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
-  const dx = x1 - x0, dz = z1 - z0;
-  const len = Math.hypot(dx, dz);
-  if (len < 0.2) return;
-  const steps = Math.max(2, Math.min(vfx.isLow ? 3 : 5, Math.ceil(len / 1.4)));
-  const ang = Math.atan2(dz, dx);
-  for (let i = 0; i < steps; i++) {
-    const t = steps === 1 ? 0.5 : i / (steps - 1);
-    const px = x0 + dx * t, pz = z0 + dz * t;
-    vfx.stamps.spawn({
-      kind: StampKind.FrostHex,
-      palette: 'cryo',
-      x: px, y: DECK_Y_ZONE, z: pz,
-      scale0: Math.max(0.85, width * 0.95), scale1: Math.max(0.92, width * 1.02),
-      rotation: ang, life: 0.28, orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.068,
-    });
-    if (iceRoad && i % 2 === 0) {
-      vfx.particles.spawn({
-        kind: ParticleKind.StarGlint, palette: 'cryo',
-        x: px, y: 0.22, z: pz, vx: Math.cos(ang) * 2.2, vy: 0.4, vz: Math.sin(ang) * 2.2,
-        size: 0.14, life: 0.24, hdr: 1.12,
+    // Broad, flatter wedges at the root drive out of the same crevice.
+    // Change the fan angle and delay, so the two silhouettes don't track.
+    const count = vfx.isLow ? 1 : rank === 0 ? 3 : 2;
+    for (let j = 0; j < count; j++) {
+      const side = j === 1 ? -1 : 1;
+      const roll = hash1(cryoSeed++);
+      const spread = size * (j === 2 ? .72 : .34) * side;
+      const back = size * (.06 + .36 * roll);
+      vfx.meshes.spawn({
+        kind: 'crystal_spire', palette: 'cryo',
+        x: px - dz * spread - dx * back, y: -.14, z: pz + dx * spread - dz * back,
+        scale0: [.29,.08,.28], scale1: [size * (.59 + .46*roll),height * (.54+.28*roll),size * .72],
+        rotY: -a - side * (.55 + .67*roll), rotZ: -.66 - .5*roll,
+        delay: delay + .041*j, life: .42 + .17*roll, dissolveStart: .46, hdr: .94,
       });
     }
+    if (rank === 0 || !vfx.isLow) vfx.stamps.spawn({
+      kind: StampKind.SmokePuff, palette: 'cryo', coverRow,
+      x: px - dx * .43, y: .32, z: pz - dz * .43,
+      vx: dx * 1.94, vy: .59 + .68 * seed, vz: dz * 1.94,
+      scale0: .6 * size, scale1: 1.86 * size, aspect: 1.37,
+      rotation: -.23*dx, delay, life: .52, erodeStart: .35, hdr: 1.06,
+      inkRgb: [.026,.18,.51], midRgb: [.35,.78,.99],
+    });
+    vfx.particles.spawn({
+      kind: ParticleKind.StarGlint, palette: 'cryo', x: px, y: .36, z: pz,
+      vx: dx * 1.3, vy: 1.62, vz: dz * 1.3, delay: delay + .08,
+      size: .24 + seed * .33, life: .42, hdr: 1.12,
+    });
+  }
+
+  const spray = vfx.isLow ? 15 : 39;
+  for (let i = 0; i < spray; i++) {
+    const a = (i + hash1(cryoSeed++)) * Math.PI * 2 / spray;
+    const speed = radius * (1.63 + hash1(cryoSeed++) * 1.48);
+    const splinter = i % 3 === 0;
+    vfx.particles.spawn({
+      kind: splinter ? ParticleKind.Shard : ParticleKind.SpeedLine, palette: 'cryo',
+      x: x + Math.cos(a) * .54, y: .30, z: z + Math.sin(a) * .54,
+      vx: Math.cos(a) * speed, vy: 1.4 + hash1(cryoSeed++) * 2.4, vz: Math.sin(a) * speed,
+      size: splinter ? .16 : .085, stretch: splinter ? 1.8 : 2.7, spin: 6 * Math.sin(a),
+      life: .42 + hash1(cryoSeed++) * .21, delay: hash1(cryoSeed++) * .07,
+      gravity: 10, drag: 2.7, bounce: .34, hdr: 1.12,
+    });
+  }
+}
+
+/** The clustered GLB has a 1.12m plinth on local X. Socket adjacent bases
+ * along the fitted collider and use smaller leaning blades to break its ridge. */
+export function upsertCryoGlacierWall(vfx: VfxEngine, key: string, x: number, z: number, angle: number, length: number, health: number): void {
+  const tx = -Math.sin(angle), tz = Math.cos(angle);
+  const count = Math.max(2, Math.ceil(length / (vfx.isLow ? 1.28 : .95)));
+  const spacing = length / count;
+  const facing = -angle - Math.PI / 2;
+  for (let i = 0; i < count; i++) {
+    const along = (i + .5) * spacing - length * .5;
+    const seed = hash1(i + 13.);
+    const px = x + tx * along, pz = z + tz * along;
+    const tall = 1.18 + .48 * seed + .28 * (1 - Math.abs(2 * along / length));
+    const shine = .91 + .095 * Math.sin(vfx.motionTime * 2.55 + i * .72);
+    vfx.upsertPersistentMesh(`${key}:plinth${i}`, {
+      kind: 'ice_wall', palette: 'cryo', x: px, y: -.046, z: pz,
+      scale: [spacing * 1.14, tall * (.82 + .18 * health), .87],
+      rotY: facing + (seed - .5) * .17, rotZ: (seed - .5) * .27, hdr: shine,
+      fadeInSec: .09 + .11 * Math.abs(2 * along / length), fadeOutSec: .16,
+    });
+    if (i % 2 === 0 || !vfx.isLow) vfx.upsertPersistentMesh(`${key}:cleave${i}`, {
+      kind: 'crystal_spire', palette: 'cryo',
+      x: px + tz * .12 + tx * spacing * .33, y: -.06, z: pz - tx * .12 + tz * spacing * .33,
+      scale: [.87, (.82 + seed * .66) * tall, .84], rotY: facing - .29, rotZ: -.11 - .21 * seed,
+      hdr: shine + .12, fadeInSec: .10 + seed * .12, fadeOutSec: .14,
+    });
+  }
+  const width = 1.64;
+  vfx.upsertPersistentStamp(`${key}:base`, {
+    kind: StampKind.FrostLane, palette: 'cryo', x, y: DECK_Y_ZONE, z,
+    scale: width, aspect: (length + .62) / width, rotation: facing, orient: StampOrient.Deck,
+    hdr: .82, fadeInSec: .085, fadeOutSec: .34,
+  });
+}
+
+/** Dust and fractured chips erupt once at deployment. The wall is owned by the live snapshot. */
+export function drawCryoGlacierWall(vfx: VfxEngine, x: number, z: number, angle: number, length: number): void {
+  const tx = -Math.sin(angle), tz = Math.cos(angle);
+  const count = vfx.isLow ? 14 : 32;
+  for (let i = 0; i < count; i++) {
+    const along = (hash1(cryoSeed++) - .5) * length;
+    const seed = hash1(cryoSeed++);
+    const normal = (i % 2 ? 1 : -1) * (.62 + seed * 2.6);
+    vfx.particles.spawn({
+      kind: i % 3 ? ParticleKind.Shard : ParticleKind.StarGlint, palette: 'cryo',
+      x: x + along * tx, y: .19, z: z + along * tz,
+      vx: tz * normal, vy: 3.2 + 3.8 * seed, vz: -tx * normal,
+      gravity: 14.5, drag: 1.1, life: .46 + .25 * seed, spin: normal * 3.6,
+      size: .09 + .16 * seed, delay: .18 * Math.abs(along) / length, stretch: 1.42, hdr: 1.1,
+    });
+  }
+  emitCastPulse(x, z, length * .98, VFX_PALETTE.cryo.lightHex, .33 * vfx.currentFlashScale, .32, vfx.isLow);
+}
+
+/** Shatter along the entire old wall. A frozen kill instead fractures locally. */
+export function drawCryoGlacierShatter(
+  vfx: VfxEngine, x: number, z: number, radius: number, angle: number,
+  length = 0, deliberate = false,
+): void {
+  const wall = length > 0;
+  const count = wall ? vfx.isLow ? 7 : 15 : vfx.isLow ? 2 : 5;
+  const coverRow = vfx.casterVisibility.burst(x, z, radius, vfx.elapsedTime);
+  drawCryoBurst(vfx, x, z, radius * (wall ? 1.48 : 1.18), angle, undefined, coverRow);
+  vfx.stamps.spawn({
+    kind: StampKind.ShockRing, palette: 'cryo', coverRow, x, y: DECK_Y_BURST + .007, z,
+    scale0: radius * .54, scale1: radius * 2.42, life: wall ? .37 : .26, orient: StampOrient.Deck,
+    erodeStart: .45, hdr: deliberate ? 1.16 : .91,
+  });
+  for (let i = 0; i < count; i++) {
+    const seed = hash1(cryoSeed++);
+    const along = length * (seed - .5);
+    const a = wall ? angle + (i % 2 ? Math.PI : 0) + (hash1(cryoSeed++) - .5) * 1.52 : i * 2.4;
+    const speed = (deliberate ? 7.4 : 4.2) + hash1(cryoSeed++) * 4.4;
+    const scale = (wall ? 1.12 : .73) * (.63 + hash1(cryoSeed++) * .78);
+    vfx.meshes.spawn({
+      kind: 'ice_shard', palette: 'cryo',
+      x: x - Math.sin(angle) * along, y: .46 + .72 * seed, z: z + Math.cos(angle) * along,
+      vx: Math.cos(a) * speed, vy: 1.6 + hash1(cryoSeed++) * 3.7, vz: Math.sin(a) * speed,
+      gravity: 14, drag: 1.7, scale0: scale, scale1: scale * .72,
+      spinX: (seed - .5) * 16, spinZ: (hash1(cryoSeed++) - .5) * 13, rotY: -a,
+      life: .56 + seed * .19, dissolveStart: .48, hdr: 1.14,
+    });
+  }
+  if (wall) emitCastPulse(x, z, radius * 1.4, VFX_PALETTE.cryo.lightHex, (deliberate ? .38 : .21) * vfx.currentFlashScale, .34, vfx.isLow);
+}
+
+/** One continuous strip, along the actual clipped endpoints, with a bright
+ * sheen travelling down the broader Ice Road. */
+export function upsertCryoStripTiles(vfx: VfxEngine, key: string, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
+  const length = Math.hypot(x1-x0,z1-z0);
+  if (length < .1 || width <= 0) return;
+  const breadth = width * 1.18;
+  vfx.upsertPersistentStamp(key, {
+    kind: StampKind.FrostLane, palette: 'cryo', x: (x0+x1)*.5, y: DECK_Y_ZONE, z: (z0+z1)*.5,
+    scale: breadth, aspect: (length + .48 * width) / breadth, orient: StampOrient.Deck,
+    rotation: -Math.atan2(z1-z0,x1-x0), hdr: iceRoad ? 1.14 : .98, fadeInSec: .10, fadeOutSec: .32,
+  });
+}
+
+/** Cold spray peels away from the newly frozen lane and settles behind the dash. */
+export function drawCryoStripTiles(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
+  const dx = x1 - x0, dz = z1 - z0;
+  const len = Math.hypot(dx,dz);
+  if (len < .12) return;
+  const count = vfx.isLow ? 10 : 24;
+  const nx = -dz / len, nz = dx / len;
+  for (let i = 0; i < count; i++) {
+    const t = hash1(cryoSeed++);
+    const side = i % 2 ? -1 : 1;
+    const offset = side * width * (.27 + .15 * hash1(cryoSeed++));
+    const seed = hash1(cryoSeed++);
+    vfx.particles.spawn({
+      kind: i % 5 === 0 ? ParticleKind.StarGlint : ParticleKind.Shard, palette: 'cryo',
+      x: x0 + t * dx + nx * offset, y: .10, z: z0 + t * dz + nz * offset,
+      vx: side * nx * 1.24 + dx / len, vy: .68 + 2.3 * seed, vz: side * nz * 1.24 + dz / len,
+      size: .08 + .12 * seed, life: .42 + seed * .31, gravity: 8.3, spin: side * 4.2,
+      delay: .16 * t, stretch: 1.31, hdr: 1.07,
+    });
   }
   if (iceRoad) {
-    vfx.ribbons.tracer(x0, DECK_Y_ZONE + 0.02, z0, x1, DECK_Y_ZONE + 0.02, z1, 'cryo', 0.18, 0.24, 1.25);
+    vfx.stamps.spawn({
+      kind: StampKind.FrostLane, palette: 'cryo',
+      x: (x0 + x1) * .5, y: DECK_Y_BURST, z: (z0 + z1) * .5, orient: StampOrient.Deck,
+      scale0: width * .76, scale1: width * 1.24, aspect: len / width, life: .44,
+      rotation: -Math.atan2(dz,dx), erodeStart: .38, hdr: 1.06,
+    });
   }
 }
 
-/** Persistent live Cryo ice field site (pure crystalline rime, zero diagram ring). */
-export function upsertCryoIceZone(vfx: VfxEngine, key: string, x: number, z: number, radius: number, phase = 0, form?: 'a' | 'b'): void {
-  const isB = form === 'b';
-  vfx.upsertPersistentStamp(`${key}:hex`, {
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * (isB ? 1.88 : 1.78),
-    rotation: phase * (isB ? 0.20 : 0.10),
-    orient: StampOrient.Deck,
-    inkWidth: 0.015,
-    hdr: isB ? 0.88 : 0.78,
-    fadeInSec: 0.16,
-    fadeOutSec: 0.26,
+/** The substrate stays still. Air and specular highlights move over the site. */
+export function upsertCryoIceZone(vfx: VfxEngine, key: string, x: number, z: number, radius: number, form?: 'a' | 'b'): void {
+  vfx.upsertPersistentStamp(key, {
+    kind: StampKind.IceWave, palette: 'cryo', x, y: DECK_Y_ZONE, z,
+    scale: radius * 2.26, orient: StampOrient.Deck, hdr: form === 'b' ? 1.08 : .90,
+    fadeInSec: .16, fadeOutSec: .31,
   });
 }
 
-/** Live Cryo ice field site one-shot. */
-export function drawCryoIceZone(vfx: VfxEngine, x: number, z: number, radius: number, phase = 0, form?: 'a' | 'b'): void {
-  const isB = form === 'b';
-  vfx.stamps.spawn({
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.72, scale1: radius * (isB ? 1.88 : 1.80),
-    rotation: phase * (isB ? 0.20 : 0.10), life: 0.30, orient: StampOrient.Deck,
-    erodeStart: 0.52, inkWidth: 0.015, hdr: isB ? 0.90 : 0.80,
-  });
-}
-
-/** Icicle Lance (icicle signature): flying 3D ice_shard + zipping ribbon + StarGlint trail. */
-export function drawCryoIcicle(vfx: VfxEngine, x: number, z: number, endX: number, endZ: number, radius = 0.8): void {
+/** The authored spindle runs along local Y. Match the wake and point of
+ * contact to the actual shard endpoints, even for short ricochets. */
+export function drawCryoIcicle(
+  vfx: VfxEngine, x: number, z: number, endX: number, endZ: number,
+  radius = .8, durationMs = 205,
+): void {
   const dx = endX - x, dz = endZ - z;
-  const ang = Math.atan2(dz, dx);
-  vfx.ribbons.tracer(x, 0.72, z, endX, 0.72, endZ, 'cryo', Math.max(0.20, radius * 0.32), 0.20, 1.12);
-  vfx.meshes.spawn({
-    kind: 'ice_shard',
-    palette: 'cryo',
-    x, y: 0.72, z,
-    vx: dx * 3.8, vy: 0, vz: dz * 3.8,
-    scale0: [0.85, 0.85, 1.65], scale1: [0.65, 0.65, 1.35],
-    rotY: Math.atan2(dx, dz),
-    life: 0.28, dissolveStart: 0.58, hdr: 1.10,
+  const length = Math.hypot(dx,dz);
+  if (length < .08) { drawCryoBurst(vfx, x, z, .92); return; }
+  const angle = Math.atan2(dz,dx);
+  const life = Math.max(.085,Math.min(.24,durationMs * .00078));
+  const size = Math.min(1.3, .50 + .39 * radius);
+  const reach = Math.min(2.2, length * .53);
+  if (!vfx.isReducedMotion) vfx.meshes.spawn({
+    kind: 'ice_shard', palette: 'cryo', x, y: .81, z,
+    vx: dx/life, vz: dz/life, scale0: [.68*size,reach,.62*size], scale1: [size,reach*.81,size],
+    rotY: -angle, rotZ: -Math.PI/2, life, dissolveStart: .87, hdr: 1.15,
   });
-  vfx.particles.spawn({
-    kind: ParticleKind.StarGlint, palette: 'cryo',
-    x: endX, y: 0.72, z: endZ, vx: Math.cos(ang) * 1.4, vy: 0.3, vz: Math.sin(ang) * 1.4,
-    size: 0.20, life: 0.22, hdr: 1.12,
-  });
-}
-
-/** Glacial Wave (wave signature): sweeping ShockCrescent + FrostHex trail + arcSlash crest. */
-export function drawCryoWave(vfx: VfxEngine, x: number, z: number, endX: number, endZ: number, radius = 2.0): void {
-  const ang = Math.atan2(endZ - z, endX - x);
+  const sides = vfx.isLow || vfx.isReducedMotion || length < 1.4 ? 1 : 3;
+  for (let i = 0; i < sides; i++) {
+    const bend = i === 0 ? 0 : (i === 1 ? 1 : -1) * Math.min(.38,length*.06);
+    vfx.ribbons.bezierWhip(
+      x,.81,z,(x+endX)*.5-dz/length*bend,.81+bend,(z+endZ)*.5+dx/length*bend,
+      endX,.81,endZ,'cryo',.013,i === 0 ? .24*size : .064,life*1.35,
+      i ? 5 : 2, i ? .91 : 1.14, RibbonOrient.CameraFacing,i*.009,.76,.10,
+    );
+  }
   vfx.stamps.spawn({
-    kind: StampKind.ShockCrescent,
-    palette: 'cryo',
-    x, y: DECK_Y_BURST, z,
-    vx: Math.cos(ang) * 4.2, vz: Math.sin(ang) * 4.2,
-    scale0: radius * 0.95, scale1: radius * 1.58, overshoot: 1.06,
-    rotation: -ang, life: 0.30, orient: StampOrient.Deck, erodeStart: 0.34, inkWidth: 0.062, hdr: 1.10,
+    kind: StampKind.ImpactStar, palette: 'cryo', x: endX,y: .82,z: endZ, rotation: -angle,
+    scale0: .44, scale1: size * 1.6, delay: life*.86, life: .20, hdr: 1.16,
   });
-  vfx.ribbons.arcSlash(x, 0.62, z, radius * 0.95, ang - 0.8, 1.6, 'cryo', 0.28, 0.28, 10, 1.12, RibbonOrient.DeckAligned);
-  drawCryoStripTiles(vfx, x, z, endX, endZ, Math.max(0.95, radius * 0.55), true);
+  const count = vfx.isLow ? 2 : 5;
+  for (let i = 0; i < count; i++) {
+    const t = hash1(cryoSeed++);
+    vfx.particles.spawn({
+      kind: i % 2 ? ParticleKind.StarGlint : ParticleKind.Shard, palette: 'cryo',
+      x: x + t*dx, y: .81, z: z + t*dz, vx: -dz/length, vz: dx/length, vy: .73 + t,
+      size: .09 + .13*t, spin: i*1.7, life: .22+.18*t, delay: t*life, gravity: 3.8, hdr: 1.08,
+    });
+  }
 }
 
-/** Persistent Time Debt frost mark while ticking. */
-export function upsertCryoDebt(vfx: VfxEngine, key: string, x: number, z: number, radius = 1.6, remainingMs = 0): void {
-  const k = Math.max(0.25, Math.min(1, remainingMs / 1800));
-  vfx.upsertPersistentStamp(`${key}:frost`, {
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * (0.85 + k * 0.42),
-    rotation: (1 - k) * Math.PI * 0.35,
-    orient: StampOrient.Deck,
-    inkWidth: 0.015,
-    hdr: 0.80,
-    fadeInSec: 0.14,
-    fadeOutSec: 0.22,
+/** Ice Age advances in six equal steps. Radial fusions use their shorter
+ * native duration and meet the follow-up steam or launch at the rim. */
+export function drawCryoWave(vfx: VfxEngine, x: number, z: number, radius: number, durationMs: number): void {
+  const life = Math.max(.13, Math.min(.65, durationMs / 1000));
+  const seed = hash1(cryoSeed++);
+  vfx.stamps.spawn({
+    kind: StampKind.IceWave, palette: 'cryo', x, y: DECK_Y_BURST, z,
+    scale0: radius * 2.26, scale1: radius * 2.26, life: life*1.52, seed,
+    orient: StampOrient.Deck, hdr: 1.08,
+  });
+  const count = vfx.isLow ? 9 : 26;
+  for (let i = 0; i < count; i++) {
+    const k = hash1(cryoSeed++), t = (1 + (i % 6))/6;
+    const a = i * 2.4 + seed*6.28, dx = Math.cos(a), dz = Math.sin(a);
+    const dist = radius * t * (.88+.10*k);
+    vfx.particles.spawn({
+      kind: i % 3 ? ParticleKind.Shard : ParticleKind.StarGlint, palette: 'cryo',
+      x: x + dx * dist, y: .14, z: z + dz * dist, vx: dx * 1.8, vz: dz * 1.8, vy: .68+2.3*k,
+      size: .13+.17*k, spin: -6+i%13, gravity: 7.6, delay: life*t, life: .25+.25*k, hdr: 1.09,
+    });
+  }
+}
+
+/** The native last-chance window starts at 3200 ms and follows the marine. */
+export function upsertCryoDebt(vfx: VfxEngine, key: string, x: number, z: number, radius: number, remainingMs: number): void {
+  const progress = 1 - Math.min(1,remainingMs / 3200);
+  vfx.upsertPersistentStamp(key, {
+    kind: StampKind.TimeDebt, palette: 'cryo', follow: true, x, y: DECK_Y_ZONE, z,
+    scale: radius * (1.90 - .42*progress), progress,
+    orient: StampOrient.Deck, hdr: 1.06, fadeInSec: .12, fadeOutSec: .15,
   });
 }
 
-/** Time Debt one-shot / shatter when paid. */
-export function drawCryoDebt(vfx: VfxEngine, x: number, z: number, radius = 1.6, remainingMs = 0, paid = false): void {
+export function drawCryoDebt(vfx: VfxEngine, x: number, z: number, radius: number, paid: boolean): void {
   if (paid) {
-    drawCryoGlacierShatter(vfx, x, z, Math.max(1.8, radius), 0);
-    return;
-  }
-  const k = Math.max(0.25, Math.min(1, remainingMs / 1800));
-  vfx.stamps.spawn({
-    kind: StampKind.FrostHex,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * (0.88 + k * 0.46), scale1: radius * (0.78 + k * 0.38),
-    rotation: (1 - k) * Math.PI * 0.35, life: 0.24, orient: StampOrient.Deck,
-    erodeStart: 0.58, inkWidth: 0.015, hdr: 0.82,
+    drawCryoGlacierShatter(vfx, x, z, radius, 0);
+    vfx.stamps.spawn({
+      kind: StampKind.HealPulse, palette: 'vitality', x, y: 1.79, z, vy: 1.4,
+      scale0: .54, scale1: 1.36, life: .53, delay: .13, hdr: 1.12,
+    });
+  } else drawCryoWave(vfx,x,z,radius,340);
+}
+
+export function upsertCryoWell(vfx: VfxEngine, key: string, x: number, z: number, radius: number): void {
+  vfx.upsertPersistentStamp(key, {
+    kind: StampKind.GravityVortex, palette: 'cryo', x, y: DECK_Y_ZONE, z,
+    scale: radius * 2.12, orient: StampOrient.Deck, hdr: 1.11, fadeInSec: .12, fadeOutSec: .18,
   });
 }
 
-/** Persistent Cryo-Gravity Black Hole (well legend). */
-export function upsertCryoWell(vfx: VfxEngine, key: string, x: number, z: number, radius = 3.2, phase = 0): void {
-  vfx.upsertPersistentStamp(`${key}:vortex`, {
-    kind: StampKind.GravityVortex,
-    palette: 'cryo',
-    x, y: DECK_Y_BURST, z,
-    scale: radius * 1.72,
-    rotation: phase * 1.15,
-    orient: StampOrient.Deck,
-    inkWidth: 0.064,
-    hdr: 1.08,
-    fadeInSec: 0.16,
-    fadeOutSec: 0.26,
-  });
-  upsertCryoRing(vfx, `${key}:c1`, x, 0.55, z, radius * 0.72, phase * 1.4, Math.PI * 1.15, 'cryo', 0.22, 1.08, 5);
-  if (!vfx.isLow) {
-    upsertCryoRing(vfx, `${key}:c2`, x, 0.78, z, radius * 0.45, -phase * 1.6, Math.PI * 0.95, 'arc', 0.18, 1.06, 5);
-  }
-}
-
-/** Cryo-Gravity Black Hole one-shot / collapse eruption. */
+/** Black Hole, Gravity and the furnace fusion each have a different delay
+ * before collapse. Keep the inward stream visible until the blast arrives. */
 export function drawCryoWell(
-  vfx: VfxEngine,
-  x: number,
-  z: number,
-  radius = 3.2,
-  collapsing = false,
-  phase = 0,
+  vfx: VfxEngine, x: number, z: number, radius: number, durationMs: number,
+  collapsing: boolean, source?: string,
   implode?: (x: number, z: number, r: number, s: number, d: number) => void,
 ): void {
+  const furnace = source === 'breacher-pyro';
+  const pl = furnace ? 'pyro' : 'cryo';
   if (collapsing) {
-    implode?.(x, z, radius * 1.45, 0.008 * vfx.currentFlashScale, 0.28);
-    drawCryoNovaSpireRing(vfx, x, z, Math.max(2.6, radius * 0.95), phase);
+    if (!vfx.isReducedMotion) implode?.(x, z, radius * 1.22, .008 * vfx.currentFlashScale, .28);
+    drawCryoGlacierShatter(vfx, x, z, radius, .45);
+    vfx.stamps.spawn({
+      kind: StampKind.ImpactStar, palette: 'arc', x, y: .70, z,
+      scale0: radius * .42, scale1: radius * 1.67, life: .25, hdr: 1.13, aspect: 1.37,
+    });
     return;
   }
+  const life = Math.max(.26, Math.min(1.2,durationMs/1000));
+  const seed = hash1(cryoSeed++);
   vfx.stamps.spawn({
-    kind: StampKind.GravityVortex,
-    palette: 'cryo',
-    x, y: DECK_Y_BURST, z,
-    scale0: radius * 1.65, scale1: radius * 1.76,
-    rotation: phase * 1.15, life: 0.28, orient: StampOrient.Deck,
-    erodeStart: 0.5, inkWidth: 0.064, hdr: 1.10,
+    kind: StampKind.GravityVortex, palette: pl, x, y: DECK_Y_BURST, z,
+    scale0: radius * 2.15, scale1: radius * 2.04, rotation: seed * 6.28,
+    spin: -.43, life: life * 1.22, orient: StampOrient.Deck, erodeStart: .74, hdr: 1.12,
   });
-  vfx.ribbons.arcSlash(x, 0.55, z, radius * 0.72, phase * 1.4, Math.PI * 1.15, 'cryo', 0.22, 0.26, 10, 1.10, RibbonOrient.DeckAligned);
-  if (!vfx.isLow) {
-    vfx.ribbons.arcSlash(x, 0.78, z, radius * 0.45, -phase * 1.6, Math.PI * 0.95, 'arc', 0.18, 0.24, 8, 1.06, RibbonOrient.DeckAligned);
+  const count = vfx.isLow || vfx.isReducedMotion ? 4 : 9;
+  for (let i = 0; i < count; i++) {
+    const k = hash1(cryoSeed++), a = i*2.4 + seed*6.28;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const d = radius * (.66+.29*k);
+    const span = life * (.48+.42*k);
+    const delay = life * (i/count) * .44;
+    vfx.ribbons.bezierWhip(
+      x+dx*d,.12,z+dz*d, x+(dx*.33-dz*.49)*d, .72+1.14*k, z+(dz*.33+dx*.49)*d,
+      x,.32,z, i%3 || furnace ? pl : 'arc', .015,.14,span,vfx.isLow ? 5 : 9,1.04,
+      RibbonOrient.CameraFacing,delay,.87,.22,
+    );
+    vfx.particles.spawn({
+      kind: furnace ? ParticleKind.Ember : ParticleKind.Shard, palette: pl, x: x+dx*d,y: .56,z: z+dz*d,
+      vx: -dx*d/span, vy: 1.02, vz: -dz*d/span, size: .12+k*.17, stretch: 1.5,
+      spin: 3.8, life: span, delay, hdr: 1.04,
+    });
   }
 }

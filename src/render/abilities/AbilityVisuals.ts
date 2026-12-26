@@ -17,10 +17,6 @@ import type { AbilityFrame, AbilityPresentation, PresentationFactory } from './t
 import { UNIT } from './types';
 import type { VfxEngine } from '../vfx/core/VfxEngine';
 import type { VfxPaletteId } from '../vfx/core/VfxPalette';
-import { StampKind, StampOrient } from '../vfx/core/VfxStampPool';
-import { ParticleKind } from '../vfx/core/VfxParticlePool';
-import { DECK_Y_BURST } from '../vfx/core/VfxMotion';
-import { drawOrdnanceGravityGrenade } from '../vfx/ordnanceFx';
 
 function rigToPalette(rig: RigId): VfxPaletteId {
   switch (rig) {
@@ -37,6 +33,8 @@ function rigToPalette(rig: RigId): VfxPaletteId {
  */
 export class AbilityVisuals {
   readonly root = new T.Group();
+  /** Static field buffers need one real draw alongside the effect pools. */
+  readonly warmupMeshes: T.Mesh[] = [];
   readonly kit: ElementKit;
   readonly priorityMask = new AbilityPriorityMask();
   readonly placementPreview: PlacementPreview;
@@ -48,9 +46,6 @@ export class AbilityVisuals {
   private readonly active = new Set<RigId>();
   private dead = false;
   private wasVisible = true;
-  private lastMarineX = 0;
-  private lastMarineZ = 0;
-  private hasLastMarine = false;
 
   constructor(scene: T.Object3D) {
     this.root.name = 'ability-visuals';
@@ -64,10 +59,13 @@ export class AbilityVisuals {
     this.registerSystem(createSystemPresentation);
     this.root.traverse(node => {
       if (!(node instanceof T.Mesh)) return;
+      this.warmupMeshes.push(node);
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       for (const material of materials) {
         if (material instanceof T.ShaderMaterial) {
-          bindPriorityMask(material, this.priorityMask.texture, true, 1);
+          // Weather, placement and time fields pass behind both teams.
+          // Enemy contact sparks live in the separate VfxEngine pools.
+          bindPriorityMask(material, this.priorityMask.texture);
         }
       }
     });
@@ -114,22 +112,11 @@ export class AbilityVisuals {
     if (this.dead || !Number.isFinite(x) || !Number.isFinite(y)) return;
     startCastPulse(event, x, y, this.kit.flashIntensity);
     if (event.ability === 'evade') {
-      const tx = (event.targetX ?? x + Math.cos(event.angle ?? 0) * 140) / UNIT;
-      const tz = (event.targetY ?? y + Math.sin(event.angle ?? 0) * 140) / UNIT;
-      const wx = x / UNIT, wz = y / UNIT;
-      const vfx = this.kit.vfx;
-      vfx?.emitDash(wx, wz, tx, tz, rigToPalette(event.rig));
-      if (vfx && event.augment === 'gravity-anchor') {
-        drawOrdnanceGravityGrenade(vfx, wx, wz, Math.max(2.4, (event.radius ?? 160) / UNIT), this.kit.time, this.kit.services?.distortion?.implode?.bind(this.kit.services.distortion));
-      } else if (vfx && event.augment === 'blitz-reset') {
-        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'logistics', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.45, scale1: 2.0, life: 0.24, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.88 });
-        const count = this.kit.low ? 3 : 6;
-        for (let i = 0; i < count; i++) {
-          const a = (i / count) * Math.PI * 2;
-          vfx.particles.spawn({ kind: ParticleKind.SpeedLine, palette: 'logistics', x: wx, y: 0.65, z: wz, vx: Math.cos(a) * 9, vy: 0.4, vz: Math.sin(a) * 9, size: 0.1, life: 0.18, stretch: 3.4, hdr: 1.12 });
-        }
+      // The confirmed dash owns the streak. Denials, charge refunds,
+      // and the unrelated augments already have their own feedback.
+      if (event.phase === 'dash-start' && event.targetX !== undefined && event.targetY !== undefined) {
+        this.kit.vfx?.emitDash(x / UNIT, y / UNIT, event.targetX / UNIT, event.targetY / UNIT, rigToPalette(event.rig));
       }
-      // Note: 'impact-thruster' is owned exclusively by logisticsFx.drawLogisticsEvent (single ownership).
     } else {
       this.kit.contact(event, x, y);
       this.registry.get(event.rig)?.event(event, x, y);
@@ -156,6 +143,7 @@ export class AbilityVisuals {
     if (game && (game.status === 'dead' || game.status === 'complete' || game.status === 'menu')) visible = false;
     if (!visible && this.wasVisible) this.clear();
     this.wasVisible = visible;
+    this.kit.vfx?.casterVisibility.setRoom(visible ? game?.geometry : undefined);
     this.active.clear();
     if (visible) {
       for (const slot of ABILITY_SLOTS) {
@@ -163,7 +151,13 @@ export class AbilityVisuals {
         if (division) this.active.add(division);
       }
       if (snapshot) {
-        for (const zone of snapshot.zones) if (zone.remainingMs > 0) this.includeAbility(zone.ability);
+        for (const zone of snapshot.zones) {
+          if (zone.remainingMs <= 0) continue;
+          this.includeAbility(zone.ability);
+          if (zone.ability === 'whiteout' || zone.ability === 'meltdown') {
+            this.kit.vfx?.casterVisibility.update(zone.x, zone.y, zone.radius);
+          }
+        }
         for (const deployable of snapshot.deployables) if (deployable.remainingMs > 0) this.includeAbility(deployable.ability);
         for (const link of snapshot.links ?? []) this.includeAbility(link.ability);
       }
@@ -171,15 +165,7 @@ export class AbilityVisuals {
         if (!this.active.has(division) && presentation.hasLiveEffects?.()) this.active.add(division);
       }
       if (game?.reflection) this.active.add('arc');
-      if (game) {
-        this.lastMarineX = game.player.x / UNIT;
-        this.lastMarineZ = game.player.y / UNIT;
-        this.hasLastMarine = true;
-      }
     }
-    void this.lastMarineX;
-    void this.lastMarineZ;
-    void this.hasLastMarine;
     dt = visible && Number.isFinite(dt) ? Math.max(0, dt) : 0;
     advanceCastPulse(dt);
     this.kit.begin(dt);
@@ -209,7 +195,6 @@ export class AbilityVisuals {
     this.kit?.clear();
     for (const p of this.registry.values()) p.clear();
     this.system?.clear();
-    this.hasLastMarine = false;
   }
 
   dispose(): void {
@@ -220,6 +205,7 @@ export class AbilityVisuals {
     this.placementPreview.dispose();
     this.kit.dispose();
     this.priorityMask.dispose();
+    this.warmupMeshes.length = 0;
     this.root.removeFromParent();
   }
 }
