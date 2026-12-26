@@ -956,15 +956,26 @@ export class AudioSystem implements GameAudioDirector {
     const length = sfx?.duration ?? recipe.duration;
     const stretch = windup ? Math.max(.88, Math.min(1.09, length / windup)) : 1;
     const pitch = route.baseRate * variation * stretch;
+    // Let the first jaw lock on either side cut through. When a pack keeps
+    // advancing, the following calls on that flank should not push the
+    // rifle and score back continuously. Preserve the actual strike clock.
+    const key = family + ':' + phase;
+    const pack = !elite && phase !== 'death' && (swarm || family === 'stalker');
+    const flank = pack ? key + (pan < 0 ? ':left' : ':right') : '';
+    const repeat = pack && (this.context?.currentTime ?? 0) - (this.lastPlayed.get(flank) ?? -Infinity)
+      < (swarm ? .58 : 1.18);
+    const level = repeat ? route.level * (warning ? (swarm ? .55 : .66) : .74) : route.level;
     // The source is measured in buffer seconds. Hostile time then stretches
     // both this envelope and the enemy's warning, including mid-windup changes.
-    return this.playSfx(route.clipId, {
-      bus: route.bus, level: route.level, priority: route.priority, pan, distance,
-      group: swarm ? 'swarm' : family + ':' + phase, stealOldest: warning,
+    const voice = this.playSfx(route.clipId, {
+      bus: route.bus, level, priority: route.priority, pan, distance, duckOnDanger: !repeat,
+      group: swarm ? 'swarm' : key, stealOldest: warning,
       rate: pitch * (warning ? this.hostileTimeScale : Math.sqrt(this.hostileTimeScale)),
       duration: windup ? windup * pitch : undefined,
       minDistanceGain: warning ? .58 : undefined,
-    }, family + ':' + phase, route.interval, false, recipe);
+    }, elite ? key + ':elite' : key, route.interval, false, recipe);
+    if (voice && pack) this.lastPlayed.set(flank, voice.start);
+    return voice;
   }
   private handleAbility(event: AbilityEvent, pan: number, distance: number, panTo?: number): void {
     const { phase, ability, entityId, slot } = event;

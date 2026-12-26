@@ -34,6 +34,8 @@ export type VoiceOptions = {
   bus: AudioBus; level?: number; priority?: number; pan?: number; distance?: number;
   /** Optional movement across the stereo field over the length of a one-shot. */
   panTo?: number;
+  /** Repeated calls from the same flank retain warning priority without renewing the duck. */
+  duckOnDanger?: boolean;
   rate?: number; delay?: number; offset?: number; duration?: number; loop?: boolean;
   loopStart?: number; loopEnd?: number;
   fadeIn?: number; group?: string;
@@ -224,7 +226,7 @@ export class MixEngine {
     this.voices.add(voice); this.admitted++; this.highWater = Math.max(this.highWater, this.voices.size);
     source.addEventListener('ended', () => this.release(voice), { once: true });
     if (source.loop) source.start(start, offset); else source.start(start, offset, duration);
-    if (voice.bus === 'danger') this.duckForDanger(voice.start);
+    if (voice.bus === 'danger' && options.duckOnDanger !== false) this.duckForDanger(voice.start);
     return voice;
   }
   private duckForDanger(start: number): void {

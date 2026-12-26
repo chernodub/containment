@@ -79,6 +79,11 @@ def score():
     # the pulse. Cut the long dance break to leave room for attacks.
     x = join(cut(wall, 6, 60), cut(wall, 72, 93))
     x = .61*x + .39*filt(x, 5350, rate=R)
+    # Keep the struck wood audible between pack calls without adding bass
+    # under the explosions. Filter both ways to align the parallel attacks.
+    wood = band(band(x, 220, 1050)[::-1], 220, 1050)[::-1]
+    sub = filt(filt(x, 97, rate=R)[::-1], 97, rate=R)[::-1]
+    x += .39*wood - .31*sub
     ride(x, (0,1.8), (17,1.8), (18,0), (39,0), (42,-5), (65,-5.3), (66,0), (75,0))
     finish('breach', 'In the Wall', x, ['in-the-wall'])
 
