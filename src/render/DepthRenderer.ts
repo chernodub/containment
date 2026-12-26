@@ -145,6 +145,11 @@ export class DepthRenderer {
  private surveyPostMarker=new SurveyPostMarker(this.scene);
  private stationMarkers=new StationMarkers(this.scene);
  private settlementMarks=new SettlementMarks(this.scene);
+ private stationViewRevision=-1;
+ private padView?:DepthGame['flightDeckSite'];
+ private postView?:DepthGame['surveyPostSite'];
+ private spotterView?:DepthGame['gunneryView'];
+ private riposteView?:DepthGame['supportRiposteMarks'];
  private actors=new Map<number,ActorModel>();
  private nests=new Map<number,T.Group>();
  private queen:ActorModel|null=null;
@@ -2107,8 +2112,18 @@ export class DepthRenderer {
    const postKick=this.cameraRig.getPostKick(reducedMotion?0:this.options.screenShake);
    this.post.setImpactKickFallback(postKick.x,postKick.y);
    const activeSupport=!menu&&!scene&&(game.status==='playing'||game.status==='paused');
-   this.flightDeckMarker.update(activeSupport?game.flightDeckSite:undefined,UNIT,reducedMotion);
-   this.surveyPostMarker.update(activeSupport?game.surveyPostSite:undefined,UNIT,reducedMotion);
+   // Pause suppresses placement sites and discharge readiness in the live
+   // getters. Redraw the last usable snapshot against the current camera
+   // on resize or recovery, without changing the predictions on screen.
+   if(!activeSupport||game.status!=='paused'||this.stationViewRevision!==game.roomRevision){
+    this.stationViewRevision=game.roomRevision;
+    this.padView=activeSupport?game.flightDeckSite:undefined;
+    this.postView=activeSupport?game.surveyPostSite:undefined;
+    this.spotterView=activeSupport?game.gunneryView:undefined;
+    this.riposteView=activeSupport?game.supportRiposteMarks:undefined;
+   }
+   this.flightDeckMarker.update(this.padView,UNIT,reducedMotion);
+   this.surveyPostMarker.update(this.postView,UNIT,reducedMotion);
    const stationAnchor=(id:number)=>{
     // The legacy boss and its nests use the same presentation as ordinary
     // targets. Their contact radii live on the targeting snapshot.
@@ -2127,7 +2142,7 @@ export class DepthRenderer {
      height:actor.height,radius:enemy.radius,spotter:actor.spotter,
     }:undefined;
    };
-   this.stationMarkers.update(activeSupport?game.gunneryView:undefined,stationAnchor,UNIT,this.camera,reducedMotion);
+   this.stationMarkers.update(this.spotterView,stationAnchor,UNIT,this.camera,reducedMotion);
    this.settlementMarks.update(activeSupport?game.elapsed:undefined,stationAnchor,UNIT,this.camera,reducedMotion);
    this.post.render(dt, hidden || !reveal ? undefined : () => {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
@@ -2137,10 +2152,10 @@ export class DepthRenderer {
    const mark=activeSupport?game.supportReturnMark:undefined;
    const markedId=mark&&mark.remainingMs>0?mark.id:undefined;
    const returnTarget=markedId!==undefined?stationAnchor(markedId):undefined;
-   const reply=activeSupport?game.supportRiposteMarks.flatMap(m=>{
+   const reply=this.riposteView?.flatMap(m=>{
     const actor=stationAnchor(m.id);
     return actor?[{...actor,fireNow:m.fireNow}]:[];
-   }):undefined;
+   });
    const alignment=activeSupport?game.supportCarryAlignment:undefined;
    const front=alignment&&stationAnchor(alignment.front),rear=alignment&&stationAnchor(alignment.rear);
    const primerView=activeSupport?game.supportCrossBorePrimer:undefined;

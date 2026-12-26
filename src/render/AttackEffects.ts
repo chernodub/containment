@@ -160,7 +160,14 @@ else{
    boundary=max(boundary,sin(clamp(abs(angle)-sz.z,-1.5708,1.5708))*radial);
   }
   if(boundary>.08)continue;
-  if(tm.z<0.){queuedInk=max(queuedInk,.18*(1.-smoothstep(.008,.028,abs(boundary))));continue;}
+  if(tm.z<0.){
+   // A queued claw leaves a faint nick at its reach, never a second
+   // full attack silhouette over the committed swing.
+   float nick=sz.w>1.5 ? smoothstep(.08,.27,sz.x+boundary-radial) : 0.;
+   float width=sz.w>1.5 ? .042+.052*(1.-abs(clamp(swing,-1.,1.))) : .028;
+   queuedInk=max(queuedInk,.18*(1.-.81*nick)*(1.-smoothstep(.008,width,abs(boundary))));
+   continue;
+  }
   // Only inked pixels need the stationary deck grain. Overlapping
   // silhouettes share that surface and one readable edge.
   if(!painted){
@@ -235,6 +242,45 @@ else{
    sweepInk=max(sweepInk,inside*focus*max(.72*filings+.22*glow,.61*wake*shoulder)*warningFillScale);
    core=max(core,stroke*(.72+.28*abs(side))*(primary ? .68+.21*urgent : .41));
    pulseInk=max(pulseInk,stroke*pulse);
+  }else if(sz.w>1.5){
+   // Strike from the heel of a curved talon to the tip. Feather the
+   // sides back to the foot. The native distance still clips every mark.
+   float depth=sz.x-radial;
+   float u=clamp(.5+.5*swing,0.,1.);
+   float arch=4.*u*(1.-u);
+   float head=phase*1.14-.07;
+   float whip=1.-smoothstep(.018,.28,abs(u-head));
+   float after=smoothstep(-.05,.17,head-u)*(1.-smoothstep(.2,.7,head-u));
+   float drag=sin(q.y*8.6+q.x*3.1+phase*3.8);
+   float tooth=smoothstep(-.58,.81,.62*grain+.54*drag);
+   float wet=.012*drag+.016*grain;
+   float depthScale=min(1.,.51*sz.x);
+   float shoulder=arch*(1.17-.53*u);
+   float brush=depthScale*shoulder*(.12+.14*whip+.083*after+.09*tooth);
+   float blade=1.-smoothstep(.01,.048+brush,depth+wet);
+   float tip=1.-smoothstep(.004,.027+.036*whip,abs(depth-.016+wet*.59));
+   // Splinter the broad shoulder into two uneven, curved undercuts.
+   float hook=depthScale*(.065+.41*arch+.44*(1.-u)*(1.-u));
+   float split=abs(depth-hook+.036*grain-.045*drag);
+   float spur=1.-smoothstep(.005,.014+.089*shoulder,split);
+   float tine=1.-smoothstep(.006,.056,abs(depth-1.42*hook+.036*drag));
+   float rake=(.73*spur+.49*tine)*arch*(.46+.33*tooth+.55*after+.42*whip);
+   // Leave a scorched, soft edge down the flanks, with only short
+   // trailing streaks in the direction of the blow.
+   float side=(1.-abs(swing))*radial*sz.z;
+   float feather=smoothstep(-.004,.126+.25*(1.-tooth),side);
+   float flank=1.-smoothstep(.013,.16+.27*tooth,abs(side-.16-.16*drag-.15*grain));
+   float ember=flank*tooth*(.11+.42*advance);
+   float front=sz.x*(.10+.90*phase);
+   float wash=1.-smoothstep(.026,.22,abs(radial-front+.081*grain+.046*drag));
+   float heat=max(ember,max(rake,blade*(.50+.32*tooth+.17*after)))*feather;
+   float soot=1.-smoothstep(.032,.128+brush,abs(depth));
+   key=max(key,focus*soot*(.55+.18*charge)*feather*(1.-smoothstep(.0,.061,boundary)));
+   sweepInk=max(sweepInk,inside*focus*max(heat,wash*(.08+.29*tooth)*feather)*warningFillScale);
+   float bevel=(1.-smoothstep(.003,.023,boundary))*tip*(.29+.76*arch);
+   core=max(core,focus*bevel*(.54+.19*urgent+.08*pulse));
+   crest=max(crest,inside*focus*whip*blade*(.39+.32*tooth+.13*pulse)*feather);
+   pulseInk=max(pulseInk,max(bevel*pulse,inside*whip*blade*focus*.63));
   }else{
    float edge=abs(boundary);
    float limit=1.-smoothstep(.003,.032,boundary);
@@ -242,32 +288,14 @@ else{
    float curl=sin(q.y*11.7+q.x*3.3+phase*4.1);
    float chips=smoothstep(-.41,.84,.43*curl+.87*grain);
    float sweep=1.-smoothstep(.009,.17,abs(radial-front+.064*grain+.039*curl));
-   // Weight the leading arc like the edge of a swinging claw. The side
-   // cuts taper back to the attacking foot, with no change to the hit area.
-   float depth=sz.x-radial;
-   float leading=1.-smoothstep(.012,.14,max(0.,depth+boundary));
-   float taper=mix(.19,.62,advance)+.21*chips;
-   float force=mix(taper,1.,leading);
-   float stroke=limit*(1.-smoothstep(.008+.005*pulse,.028+.006*pulse,edge))*force;
+   float stroke=limit*(1.-smoothstep(.008+.005*pulse,.028+.006*pulse,edge));
    float dark=1.-smoothstep(.029,.083+.049*chips,edge);
-   key=max(key,(primary?.72:.42)*dark*force);
+   key=max(key,(primary?.72:.42)*dark);
    float lip=1.-smoothstep(.019,.083+.26*chips,edge);
    float rake=sin(21.*q.y+1.5*curl-1.6*q.x*q.x+.4*grain);
    float scratch=smoothstep(.64,.99,rake)*smoothstep(.23,.82,advance+.21*grain);
    float streak=(.061+.22*chips)*scratch*(.4+.6*charge);
-   float fire=lip*force*(.16+.45*chips)+sweep*(.083+.3*chips);
-   if(sz.w>1.5){
-    float width=1.-smoothstep(.45,1.,abs(swing));
-    float whip=1.-smoothstep(.04,.67,abs(swing+1.-1.83*phase));
-    float bevel=.034+width*(.036+.071*whip);
-    float cut=depth-.025*grain-.013*curl;
-    float blade=1.-smoothstep(.024,bevel+.027,cut);
-    float sliver=abs(cut-.094-.21*width*(.41+.58*phase)-.13*(swing+.19)*(swing+.19));
-    float split=(1.-smoothstep(.006,.036,sliver))*smoothstep(-.61,.64,swing+grain*.29);
-    float slash=max(blade*(.53+.31*whip),split*(.32+.44*whip))*width;
-    fire=max(fire,slash);
-    pulseInk=max(pulseInk,inside*whip*blade*focus*.63);
-   }
+   float fire=lip*(.16+.45*chips)+sweep*(.083+.3*chips);
    sweepInk=max(sweepInk,inside*focus*max(streak,fire)*warningFillScale);
    core=max(core,stroke*(primary?.58+.19*urgent+.08*pulse:.36));
    pulseInk=max(pulseInk,stroke*pulse);
