@@ -127,7 +127,7 @@ vec4 pressure(vec2 p, float t, float seed, float erode, bool slash){
   float breakUp = smoothstep(.21,.76,.44*wave + .35*grain + .31*spray);
   float blade = stroke(d+.56*w,w*(.42+.4*breakUp),aa);
   float lip = stroke(d-.10*w,.006+.13*w,aa);
-  float inside = stroke(d+(slash ? 1.25 : 1.07+.99*spray)*w,.005+.075*w,aa) * breakUp;
+  float inside = stroke(d+(slash ? 1.25 : 1.07+.64*grain+.31*spray)*w,.005+.075*w,aa) * breakUp;
   float spit = stroke(d-.034-.029*grain,.005+.009*spray,aa)*smoothstep(.42,.82,grain);
   float wash = (1.-smoothstep(.0,.052,d))*smoothstep(-2.2*w-.076,.0,d);
   float loft = max(spit,max(inside,lip));

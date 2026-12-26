@@ -108,9 +108,14 @@ void main(){
      trace=max(face,ends*(.37*feather+tip*(.58+.42*hot)));
      trace=max(trace,lip*breakage*shoulder*.57);
    }else{
+     // Uncommitted napalm sheds embers while the pylon leaks sparks.
+     // Space the tips at varying depths so they don't describe a dashed rim.
      float breath=.5+.5*sin(p.x*8.6+p.y*5.4+1.6*wave-time*.75);
-     float broken=smoothstep(.33,.86,.54*breath+.61*grain);
-     trace=max(wash,max(lip*.8,edge*.65)*broken);
+     float fleck=smoothstep(.47,.91,.46*breath+.49*grain+.21*glint);
+     float sweep=depth-4.9-2.65*chisel-2.12*wave;
+     float curl=band(sweep,data.z<3.5?1.+1.47*hot:.86);
+     float spark=band(sweep-2.6+1.44*wave,.73)*glint;
+     trace=max(max(curl,spark)*fleck,wash*(.09+.38*fleck));
    }
    if(trace<.025)discard;
    gl_FragColor=vec4(mix(color,vec3(1.,.94,.83),.54*hot),trace*data.w);
