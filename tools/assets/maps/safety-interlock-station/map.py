@@ -1,5 +1,6 @@
 """Interlocks. Oiled green enamel against a worn brown magnesium deck."""
 FINISHES = {
+    'sightglass': ('glass', 0xC2D3BF),
     'cord': ('soft', 0x746A54, 0xB49D72),
     'file': ('paint', 0x3B655C, 0x9EAE88),
     'kraft': ('soft', 0xAE8755, 0xD5B57F),

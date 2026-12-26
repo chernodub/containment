@@ -3,7 +3,7 @@ import type {MapBuilder,MapFrame} from './contract';
 import {articulate,pivot,pose} from './hardware';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
-import {cameraSwivel,loadMapModel,shine} from './model';
+import {cameraSwivel,glazedDeck,loadMapModel,shine} from './model';
 import {litByMap} from './light';
 
 const U=32;
@@ -218,7 +218,10 @@ export const safetyInterlockStation:MapBuilder=plan=>{
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   const floor=model.getObjectByName('archive-deck');
-  if(floor instanceof T.Mesh)floor.material=floorFinish();
+  if(floor instanceof T.Mesh){
+   floor.material=floorFinish();
+   glazedDeck(model,floor,.11,.29);
+  }
   door=slidingDoor(model,62/U,'z');
   shine(model,'eye',2.2);
   swivel=witness(model);

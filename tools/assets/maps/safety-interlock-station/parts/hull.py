@@ -136,6 +136,10 @@ def well(k, width, depth, role):
     # below the worn tread, separate from the oil drain's sloping basket.
     w, d = width/32, depth/32
     block(k, 'slate', 0, 0, w+.04, d+.04, -.46, -.371, 0)
+    # A sealed sight glass lets the operator inspect the hydraulics under
+    # the cross-web. Its edges slot into the frame below the tread.
+    k.plate(rect(w+.012,d+.012,.117), .037, at=(0,0,-.070), edge=.004,
+            finish='sightglass', group='guards')
     k.plate(rect(w+.244,d+.244,.164), .104, holes=[rect(w-.09,d-.09,.116)],
             finish='iron', at=(0,0,-.093), edge=.015, wear=.97)
     for s in (-1, 1):

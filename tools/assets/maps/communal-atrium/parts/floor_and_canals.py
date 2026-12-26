@@ -811,6 +811,13 @@ def _build_rotunda_deck(kit, pits_ccw):
     ])
     assert abs(signed_area(floor_loop)) > abs(signed_area(BOUNDARY)), "floor boundary must expand outward"
 
+    # Brass and stone use separately quantized meshes. A continuous mortar
+    # bed inside the paving carries point contacts at their hairline joints.
+    # Recess it from all four canal walls and the outer edge of the deck.
+    kit.plate(outline(offset(BOUNDARY, -.06), 0), .024,
+              holes=[outline(offset(pit, .06), 0) for pit in pits_ccw],
+              at=(0, 0, -.064), edge=0, finish='curb')
+
     net = Net()
     net.poly(floor_loop, step=1.25, keep=True)
 

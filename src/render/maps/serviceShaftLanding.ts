@@ -1,11 +1,10 @@
 import * as T from 'three';
 import {crankAngle,liftTravel,rimPitch} from '../campaign/LiftDrive';
-import {setStaticColliderParts} from '../StaticColliderParts';
 import type {MapBuilder,MapFrame} from './contract';
 import {articulate,hardware,pivot,pose} from './hardware';
 import {slidingDoor} from './door';
 import {litByMap,setMapWashes} from './light';
-import {loadMapModel,shine} from './model';
+import {glazedDeck,loadMapModel,shine} from './model';
 import {hatchGlow,type HatchOutlet} from './hatches';
 
 const U=32;
@@ -206,20 +205,7 @@ export const serviceShaftLanding:MapBuilder=plan=>{
   const stock=model.getObjectByName('stock');
   if(stock instanceof T.Mesh){
    stock.material=runningSurface();
-   // A resting body can span several bars while the final support ray
-   // lands between them. The deck carries the transparent inserts too.
-   const guards=model.getObjectByName('guards');
-   if(guards instanceof T.Mesh){
-    const glass=guards.material as T.MeshStandardMaterial;
-    glass.side=T.FrontSide;
-    glass.opacity=.085;
-    glass.roughness=.4;
-    guards.userData.ragdollCollision=false;
-    setStaticColliderParts(stock,[
-     {geometry:stock.geometry,matrix:new T.Matrix4(),name:stock.name},
-     {geometry:guards.geometry,matrix:stock.matrixWorld.clone().invert().multiply(guards.matrixWorld),name:guards.name},
-    ]);
-   }
+   glazedDeck(model,stock,.085,.4);
   }
   shine(model,'socket',2.2);
   model.getObjectByName('socket')?.traverse(o=>{o.userData.ragdollCollision=false;});

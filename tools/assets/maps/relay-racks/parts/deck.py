@@ -39,6 +39,7 @@ def loop(points):
 
 def build(k):
     k.finishes.update({
+        'laminate': ('glass', 0xA8DBDC),
         'treadCore': ('paint', 0x223332, 0x727D7F),
         'treadLip': ('paint', 0x586B6E, 0xACBABA),
         'returnLoom': ('paint', 0x40B59A, 0x7FE7CB),
@@ -227,6 +228,10 @@ def build(k):
         wide = b-a > s-n
         w, d = (s-n,b-a) if wide else (b-a,s-n)
         with k.placed(at=((a+b)/64,-(n+s)/64,0),turn=90 if wide else 0):
+            # The sealed insert spans every opening between the tread bars.
+            # Seat its edges in the side rails and both end plates.
+            k.plate(rect((w-8)/32, (d-11)/32, 0), .037,
+                    at=(0,0,-.056), edge=.004, finish='laminate', group='guards')
             for u in (-1,1):
                 block('dust' if a == 560 else 'iron',u*(w/2-3),0,6,d,-.48,.006,.02)
                 block('chase',0,u*(d/2-4),w-10,8,-.49,-.008)

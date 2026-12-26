@@ -23,6 +23,9 @@ def build(k):
     wire('bus',.134,(944,91,.38),(944,100,.38),(944,100,-.21),
          (944,376,-.21),(944,376,.18))
     wire('dark',.075,(950,93,-.175),(950,374,-.175))
+    # A clear strip seals the cable run between the removable covers.
+    k.plate(rect(19/32,264/32), .037, at=pos(944,228,-.056),
+            edge=.004, finish='laminate', group='guards')
     for y,end in ((98,114),(128,167),(191,218),(242,286),(327,358)):
         block('slate',944,(y+end)/2,-.132,19,end-y,.015,0)
         block('dark',944,y+5,-.05,11,3,.029,0)

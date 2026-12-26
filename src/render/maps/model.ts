@@ -2,6 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {litByMap} from './light';
+import {getStaticColliderParts,setStaticColliderParts} from '../StaticColliderParts';
 
 /** How strongly lamps and life lights outshine a lit surface, so they bloom. */
 const GLOW=2.35;
@@ -25,6 +26,24 @@ function prepare(material:T.Material){
   else if(material.roughness>0.68)material.roughness=Math.max(0.46,material.roughness-0.10);
  }
  return litByMap(material);
+}
+
+/**
+ * Clear inserts under tread bars support bodies even where a single settling
+ * ray slips through the gaps. Borrow the authored glazing for deck collision
+ * since the normal static pass skips transparent materials.
+ */
+export function glazedDeck(model:T.Group,deck:T.Mesh,opacity:number,roughness:number){
+ const guards=model.getObjectByName('guards');
+ if(!(guards instanceof T.Mesh))return;
+ const glass=guards.material as T.MeshStandardMaterial;
+ glass.side=T.FrontSide;
+ glass.opacity=opacity;
+ glass.roughness=roughness;
+ guards.userData.ragdollCollision=false;
+ const panels=getStaticColliderParts(deck)??[{geometry:deck.geometry,matrix:new T.Matrix4(),name:deck.name}];
+ const matrix=deck.matrixWorld.clone().invert().multiply(guards.matrixWorld);
+ setStaticColliderParts(deck,[...panels,{geometry:guards.geometry,matrix,name:guards.name}]);
 }
 
 /** Let the glowing parts of one named group outshine the rest, such as the one lamp that marks the way. */

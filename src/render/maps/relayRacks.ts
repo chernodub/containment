@@ -5,7 +5,7 @@ import type {MapBuilder,MapLight} from './contract';
 import {litByMap} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
-import {cameraSwivel,loadMapModel,shine} from './model';
+import {cameraSwivel,glazedDeck,loadMapModel,shine} from './model';
 
 const U=32;
 const LIGHT:MapLight={
@@ -64,6 +64,7 @@ function finishDeck(model:T.Group){
  };
  material.customProgramCacheKey=()=>key+':relay-graphite';
  deck.material=material;
+ glazedDeck(model,deck,.12,.32);
 }
 
 export const relayRacks:MapBuilder=plan=>{

@@ -1,10 +1,9 @@
 import * as T from 'three';
-import {setStaticColliderParts} from '../StaticColliderParts';
 import type {MapBuilder} from './contract';
 import {litByMap} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
-import {loadMapModel} from './model';
+import {glazedDeck,loadMapModel} from './model';
 import {copyingMill} from './copyingMill';
 
 const U=32;
@@ -92,19 +91,10 @@ export const infestedWorkshop:MapBuilder=plan=>{
  let mill:ReturnType<typeof copyingMill>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
-  const floor=model.getObjectByName('stock'),guards=model.getObjectByName('guards');
-  if(floor instanceof T.Mesh&&guards instanceof T.Mesh){
+  const floor=model.getObjectByName('stock');
+  if(floor instanceof T.Mesh){
    floor.material=millFloor();
-   const glass=guards.material as T.MeshStandardMaterial;
-   glass.side=T.FrontSide;
-   glass.opacity=.175;
-   glass.roughness=.38;
-   // Transparent covers still support a body between the retainer bars.
-   guards.userData.ragdollCollision=false;
-   setStaticColliderParts(floor,[
-    {geometry:floor.geometry,matrix:new T.Matrix4(),name:floor.name},
-    {geometry:guards.geometry,matrix:floor.matrixWorld.clone().invert().multiply(guards.matrixWorld),name:guards.name},
-   ]);
+   glazedDeck(model,floor,.175,.38);
   }
   const tissue=model.getObjectByName('tissue');
   if(tissue instanceof T.Mesh){
