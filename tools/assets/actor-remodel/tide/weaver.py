@@ -102,18 +102,40 @@ for s, suffix in sides:
         a, b = outer(1.37 + 0.65 * i, 0), inner(1.148 + 0.487 * i, 0)
         rib(harp, [a, a.lerp(b, 0.39) - up * 0.119, a.lerp(b, 0.68) - up * 0.169, b], 0.087, "rift", 7)
     if elite:
-        fang(
+        # A second, much wider bow seats in the old ivory rebate. The
+        # counter-woven strands flex with it, never across the shot socket.
+        arch = sweep(
             harp,
-            outer(1.92, 0.14),
-            outer(2.84, 0.113) + y * 3.71,
-            outer(3.82, 0.319) + y * 3.4 + up * 2.82,
-            0.578,
+            [
+                (*outer(1.11, 0.1), 0.581, 0.693),
+                (2.833, 6.158 * s, 10.981, 0.863, 0.719),
+                (2.935, 9.688 * s, 12.813, 0.667, 0.765),
+                (4.726, 10.237 * s, 15.123, 0.526, 0.614),
+                (6.797, 8.675 * s, 16.63, 0.454, 0.437),
+                (8.79, 4.89 * s, 16.194, 0.309, 0.254),
+                (9.469, 2.533 * s, 14.908, 0.084, 0.093),
+            ],
             "amber",
             6,
             up,
-            1.1,
-            11,
+            13,
+            3,
+            0.44,
+            0.157,
         )
+        rib(harp, [arch(0.214 + 0.233 * i, 0.61 * s) for i in range(25)], 0.154, "pitch")
+        for i in range(6):
+            a = arch(1.184 + 0.681 * i, 0)
+            b = outer(3.968 - 0.467 * i, 0.32)
+            rib(
+                harp,
+                [a, a.lerp(b, 0.55) - up * (0.882 + 0.136 * i), b],
+                0.104,
+                "pearl" if i % 2 else "rift",
+                7,
+                up,
+                7,
+            )
     # Spindle-sized forelimbs fold in the shadow of the two great harps.
     # An ivory shuttle with a cut-back barb passes between the two threads.
     needle, joint, region = arm(s, suffix, colour, 0.561)

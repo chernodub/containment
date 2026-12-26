@@ -21,7 +21,7 @@ export function deckGuides(id, joints, names, matrices) {
     // A palm transfers load to the heel of the hand. Its lowest pad is
     // different on each sculpture, even with compatible forearm motion.
     const heel = {
-      brute:    [[2.932, 2.91*s, .658], [2.446, 3.75*s, .67]],
+      brute:    [[2.932, 2.91*s, .658], [2.446, 3.75*s, .67], [3.144, 3.108*s, .658]],
       ram:      [[2.521, 2.91*s, .648], [2, 2.91*s, .648], [3.31, 3.418*s, .682]],
       mauler:   [[2.645, 2.98*s, .673], [3.156, 3.006*s, .729]],
       bastion:  [[2.57, 3*s, .658], [3.532, 4.183*s, .659], [1.815, 2.93*s, .682]],
@@ -30,9 +30,9 @@ export function deckGuides(id, joints, names, matrices) {
       const arm = suffix.toLowerCase();
       guide('forearm' + arm, 'claw' + arm, ...heel).plant = .205;
     }
-    if (id === 'ram') {
-      // A wall can arrest a bound at any phase. Register the middle
-      // nail, both outer nails and heel through the inertia of the hock.
+    if (id === 'ram' || id === 'brute') {
+      // A bound or downward strike can tip either heel. Register the
+      // middle nail and both outer nails as the hock rolls across them.
       const foot = 'foot.back' + suffix.toLowerCase();
       guide(foot, foot, [-.965,2.53*s,.052], [-1.10,2.147*s,.053],
         [-.965,1.764*s,.052], [-2.538,2.141*s,.082]);
@@ -59,8 +59,13 @@ export function deckGuides(id, joints, names, matrices) {
     if (id === 'harrier') guide(wrist, wrist, [.576, .927*s, 1.471], [.282, 1.12*s, 1.257]);
     if (id === 'leech') {
       const rear = s < 0 ? 'leg2_lower' : 'leg3_lower';
-      guide(rear, rear, [-.791, .346*s, .018]);
+      guide(rear, rear, [-.791, .346*s, .018], [-.791, .5*s, .017]);
       guide(fore, fore, [.739, .378*s, .015], [.736, .556*s, .011]);
+    }
+    if (id === 'blister') {
+      const rear = s < 0 ? 'leg2_lower' : 'leg3_lower';
+      guide(rear, rear, [-.84, .646*s, .016]);
+      guide(fore, fore, [.725, .731*s, .016]);
     }
     if (id === 'skate') {
       const rear = s < 0 ? 'leg2_lower' : 'leg3_lower';
@@ -70,6 +75,14 @@ export function deckGuides(id, joints, names, matrices) {
     if (id === 'spitter' || id === 'mortar' || id === 'quillback' || id === 'siren') {
       // The wrist rolls onto the inner corner as it catches a short bite.
       guide('hand1' + suffix, 'hand2' + suffix, [3.28, 1.917*s, .044], [3.28, 1.49*s, .042]);
+    }
+    // The rear toes flex under the shooter's weight in recoil.
+    if (id === 'spitter') {
+      guide('leg_b5' + suffix, 'leg_b6' + suffix, [-2.772, 1.987*s, .013], [-3.09, 2.36*s, .039]);
+    }
+    if (id === 'weaver' || id === 'bell' || id === 'choir') {
+      guide('leg_back.003' + suffix, 'leg_back.004' + suffix, [-5.19, 5.289*s, .058]);
+      guide('leg_middle.003' + suffix, 'leg_middle.004' + suffix, [-.813, 6.741*s, .059]);
     }
     if (id === 'matron') {
       guide('skull', 'mandible_' + s, [.341*s,.407,1.671], [.427*s,.387,1.462]);
@@ -98,7 +111,8 @@ export function deckGuides(id, joints, names, matrices) {
   if (id === 'harrier') guide('sting', 'sting', [-2.68, 0, 1.308]);
   if (id === 'leech') {
     guide('crop', 'crop', [-.855, -.064, .194]);
-    guide('crop', 'fluke', [-1.277, .032, .278], [-1.054, -.062, .212]);
+    guide('crop', 'fluke', [-1.277, .032, .278], [-1.054, -.062, .212],
+      [-1.524, -.77, .624], [-1.524, .77, .624]);
   }
   if (id === 'matron') guide('skull', 'skull', [0, .322, 1.271], [0, .35, 1.426], [.08,.342,1.128], [-.08,.342,1.128]);
 }

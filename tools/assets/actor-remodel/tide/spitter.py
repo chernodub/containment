@@ -62,6 +62,64 @@ for i in range(5):
                 "shell",
                 9,
             )
+if elite:
+    # Paired rear reservoirs taper to a pair of dry lips surrounding the
+    # main sac. Keep an open notch between the two horn-shaped lobes.
+    for s, suffix in sides:
+        y = side * s
+        lobe = sweep(
+            "bum",
+            [
+                (-0.77, 0.67 * s, 3.32, 0.37, 0.45),
+                (-1.84, 1.38 * s, 3.54, 0.61, 0.69),
+                (-2.67, 1.68 * s, 3.79, 0.65, 0.76),
+                (-3.82, 1.81 * s, 4.19, 0.47, 0.59),
+                (-4.65, 2.23 * s, 4.51, 0.19, 0.28),
+                (-5.21, 2.62 * s, 4.59, 0.015, 0.022),
+            ],
+            "acid",
+            7,
+            (up + y * 0.39).normalized(),
+            16,
+            2,
+            0.14,
+            0.08,
+        )
+        for k in range(4):
+            q = 1.22 + 0.672 * k
+            a = lobe(q, 0)
+            rib(
+                "bum",
+                [lobe(q + 0.045 * j, -0.97 + 0.19 * j) for j in range(11)],
+                0.127 - 0.014 * k,
+                "bronze",
+                6,
+                y,
+                8,
+            )
+            hood(
+                "bum",
+                a + front * 0.35 - up * 0.19,
+                a - front * 0.91 + y * 0.23 + up * 0.17,
+                0.43 - 0.069 * k,
+                0.23,
+                "jade",
+                up,
+                0.37,
+                6,
+                12,
+            )
+        fang(
+            "bum",
+            lobe(3.08, 0.23),
+            lobe(4.08, 0.24) + up * 0.14,
+            (-5.41, 2.71 * s, 4.79),
+            0.252,
+            "ivory",
+            6,
+            up,
+            n=10,
+        )
 for i, b in enumerate(["spine", "spine1", "spine2"]):
     x = 0.421 + i * 0.725
     hood(
@@ -106,11 +164,23 @@ for s, suffix in sides:
     for i in range(7):
         a = -0.669 + i * 0.337
         d = y * cos(a) + up * sin(a)
-        r = (2.419 if elite else 2.013) * (1 + 0.131 * cos(5.283 * i))
+        # The lower lappet folds back above the wrist. The three cheeks
+        # open beyond the abdomen, especially on the adult's serrated fan.
+        r = (
+            [2.23, 3.54, 4.76, 4.24, 4.33, 3.19, 2.77]
+            if elite
+            else [1.85, 2.46, 3.10, 3.18, 2.88, 2.35, 2.23]
+        )[i]
         base = V((2.72, 0, 3.169)) + d * 0.452
         end = V((1.399 + 0.312 * sin(a), 0, 3.196)) + d * r
         g = (front + d * 0.34).normalized()
-        leaf = hood(fan, base, end, 0.561, 0.191, "web" if elite else "acid", g, 0.671, 7, 14)
+        leaf = hood(
+            fan, base, end, max(0.52, 0.202 * r), 0.191, "web" if elite else "acid", g, 0.671, 7, 14
+        )
+        if elite and i in (1, 2, 3, 4, 5):
+            # Two ribs in each broad leaf. The darker lower lip rolls back
+            # into the crease so that the tissue catches light in strips.
+            rib(fan, [leaf(1.13 + 0.28 * j, -0.58 * s) for j in range(13)], 0.079, "claw", 6, g, 7)
         rib(
             fan,
             [leaf(0.027 + 0.44 * j, 0.261 * s) for j in range(12)],
@@ -125,7 +195,7 @@ for s, suffix in sides:
             6,
             leaf(2, 0),
             leaf(4, 0) + g * 0.154,
-            end + d * 0.39 - front * 0.282,
+            end + d * (0.65 if elite and i in (2, 4) else 0.39) - front * 0.282,
             0.139,
             "ivory" if i % 2 else colour,
             8,

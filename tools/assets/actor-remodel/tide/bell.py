@@ -115,6 +115,30 @@ for i in range(12):
             8,
         )
     if elite and i % 2 == 0:
+        # The second mantle forms six recurved eaves, hinged to the
+        # corresponding chime. Lift them clear of the legs at compression.
+        brim = sweep(
+            j,
+            [
+                (*(c + d * 4.85 + up * 2.88), 0.51, 0.63),
+                (*(c + d * 6.49 + up * 1.21), 1.64, 0.77),
+                (*(c + d * 7.753 + up * 0.37 + w * 0.396), 1.971, 0.538),
+                (*(c + d * 8.81 + up * 0.511 + w * 1.316), 1.943, 0.363),
+                (*(c + d * 9.711 + up * 1.73 + w * 2.29), 1.408, 0.337),
+                (*(c + d * 9.872 + up * 3.48 + w * 2.95), 0.39, 0.202),
+                (*(c + d * 9.479 + up * 4.167 + w * 3.12), 0.028, 0.051),
+            ],
+            "mauve" if i % 4 == 0 else "tide",
+            6,
+            (up + d * 0.38).normalized(),
+            14,
+            2,
+            0.542,
+            0.119,
+        )
+        for u in (-0.665, 0.722):
+            rib(j, [brim(0.677 + 0.352 * q, u) for q in range(15)], 0.169, "pearl", 6, up, 8)
+        rib(j, [brim(0.351 + 0.286 * q, 0.02) for q in range(17)], 0.19, "rift", 7, up, 7)
         fang(
             j,
             c + d * 4.129 + up * 3.891,

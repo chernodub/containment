@@ -49,6 +49,16 @@ for j, (x, z, h, spread, rake, r) in enumerate(
     for s in (-1, 1) if spread else (0,):
         y = side * s
         base = V((x, 1.337 * s, z))
+        # Grown tubes split into high pipes and lateral voices. Leave
+        # open air between the rims even when the throat is closed.
+        if elite:
+            h, spread, rake, r = [
+                (4.144, 6.927, -1.411, 1.289),
+                (9.119, 4.569, 1.362, 1.446),
+                (3.014, 4.745, 5.668, 1.295),
+                # Both ranks sing through the shared flute30 socket.
+                (8.267, 0, 2.134, 1.696),
+            ][j]
         tip = base + up * h + y * spread - front * rake
         d = (up + 0.483 * front + y * 0.61).normalized()
         if j == 2:
@@ -84,6 +94,26 @@ for j, (x, z, h, spread, rake, r) in enumerate(
         for q in (-0.771, 0.771):
             rib(k, [stem(0.109 + i * 0.371, q) for i in range(11)], 0.167, "ivory", 6)
         sucker(k, tip, d, 1.227 * r, "shell" if j % 2 else colour, 7, 24, 0, "rift")
+        if elite:
+            # Pleated sacs inflate under the rims. Each one follows
+            # its parent flute as it opens to sing.
+            band = tip - d * (r * 0.75)
+            for i in range(4):
+                face = d.orthogonal().normalized()
+                phi = pi * 0.5 * i + 0.73
+                u = face * cos(phi) + d.cross(face) * sin(phi)
+                hood(
+                    k,
+                    band + u * r * 0.36 - d * (r * 1.486),
+                    band + u * r * 0.929 + d * (r * 0.314),
+                    r * 0.495,
+                    r * 0.513,
+                    "jade" if j % 2 else "lichen",
+                    u,
+                    0.86,
+                    6,
+                    10,
+                )
         # A few short teeth project over the opening like a pitcher plant lid.
         g = d.orthogonal().normalized()
         for i in range(4):
@@ -158,6 +188,6 @@ for s, suffix in sides:
     if elite:
         # A pair of low horizontal side horns widen the cluster into a fan.
         p = V((-4.613, 2.536 * s, 9.313))
-        t = V((-6.013, 7.336 * s, 10.723))
+        t = V((-5.215, 8.688 * s, 10.076))
         fang("tail", p, p + y * 3.341, t + y * 1.63, 1.071, "bronze", 6, up, 1.127, n=12)
         sucker("tail", t, y + up * 0.687, 1.207, "amber", 7, 20, 0, "rift")

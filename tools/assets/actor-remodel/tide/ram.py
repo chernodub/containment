@@ -281,17 +281,50 @@ for s, suffix in arms:
         n=9,
     )
     rib("head", [skull(0.11 + 0.331 * i, 0.57 * s) for i in range(15)], 0.108, "pitch", 2)
+    # A mature horn takes a much wider path around the socket before
+    # returning to its inner point. The gap stays open above the cheek.
+    spread = 1 if elite else 0
     horn = sweep(
         "head",
         [
             (1.656, 0.681 * s, 4.991, 0.416, 0.549),
             (1.381, 1.422 * s, 5.28, 0.732, 0.758),
-            (1.376, 2.141 * s, 5.069, 0.657, 0.671),
-            (1.856, 2.648 * s, 4.515, 0.553, 0.581),
-            (2.849, 2.752 * s, 4.083, 0.424, 0.452),
-            (3.676, 2.542 * s, 4.167, 0.305, 0.347),
-            (4.489, 2.094 * s, 4.738, 0.217, 0.254),
-            (4.984, 1.291 * s, 5.31, 0.026, 0.041),
+            (
+                1.376 - 0.54 * spread,
+                (2.141 + 1.516 * spread) * s,
+                5.069 + 0.63 * spread,
+                0.657 + 0.19 * spread,
+                0.671 + 0.185 * spread,
+            ),
+            (
+                1.856 - 0.36 * spread,
+                (2.648 + 2.037 * spread) * s,
+                4.515 + 0.493 * spread,
+                0.553 + 0.188 * spread,
+                0.581 + 0.182 * spread,
+            ),
+            (
+                2.849,
+                (2.752 + 2.289 * spread) * s,
+                4.083 + 0.187 * spread,
+                0.424 + 0.195 * spread,
+                0.452 + 0.191 * spread,
+            ),
+            (
+                3.676 + 0.339 * spread,
+                (2.542 + 1.926 * spread) * s,
+                4.167 + 0.226 * spread,
+                0.305 + 0.131 * spread,
+                0.347 + 0.158 * spread,
+            ),
+            (
+                4.489 + 0.635 * spread,
+                (2.094 + 1.09 * spread) * s,
+                4.738 + 0.31 * spread,
+                0.217 + 0.113 * spread,
+                0.254 + 0.11 * spread,
+            ),
+            (4.984 + 0.066 * spread, (1.291 + 0.659 * spread) * s, 5.31 + 0.729 * spread, 0.026, 0.041),
         ],
         "bronze" if elite else "knuckle",
         2,
@@ -317,8 +350,8 @@ for s, suffix in arms:
         fang(
             "head",
             (1.423, 1.326 * s, 5.129),
-            (1.443, 2.194 * s, 6.826),
-            (3.671, 2.372 * s, 7.208),
+            (1.187, 2.617 * s, 7.416),
+            (3.796, 2.449 * s, 7.483),
             0.418,
             "bone",
             2,

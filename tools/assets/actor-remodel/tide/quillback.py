@@ -56,20 +56,25 @@ for j, (x, z) in enumerate([(-2.139, 4.212), (-1.11, 4.47), (-0.107, 4.006), (0.
     parent = ["bum", "bum", "spine", "spine1"][j]
     bone = hinge("quill" + str(j), parent, (x, 0, z - 0.446), (0, 1, 0), 3, 6, 32, -14, 0.071 * j)
     for k in range(-2, 3):
-        q = k * (0.589 if j % 2 else 0.477) + 0.047 * j
+        # The second molt pulls the two outer rows away from the back.
+        # The long barbs hinge with the comb, parallel to the four sockets.
+        outer = elite and abs(k) == 2
+        q = k * (0.704 if outer else 0.589 if j % 2 else 0.477) + 0.047 * j
         d = side * sin(q) + up * cos(q)
         root = V((x, 0, z - 1.153)) + d * (1.015 + 0.21 * (j < 2))
         length = 2.984 - 0.216 * j + 0.363 * sin(2.915 * k + 1.488 * j)
         tip = root + d * (1.962 + 0.512 * cos(k * 1.72 + j * 0.604)) - front * length
+        if outer:
+            tip += d * (2.134 - 0.26 * j) - front * (1.13 if j == 0 else 0.19) + up * (0.53 - 0.11 * j)
         p = root + d * 0.691 - front * 0.31
         hood(bone, root - d * 0.304, p, 0.379, 0.297, colour, d, 0.4, n=10)
         blade = sweep(
             bone,
             [
                 (*root, 0.172, 0.181),
-                (*p, 0.248, 0.232),
-                (*p.lerp(tip, 0.27), 0.184, 0.198),
-                (*p.lerp(tip, 0.68), 0.113, 0.13),
+                (*p, 0.328 if outer else 0.248, 0.311 if outer else 0.232),
+                (*p.lerp(tip, 0.27), 0.307 if outer else 0.184, 0.29 if outer else 0.198),
+                (*p.lerp(tip, 0.68), 0.149 if outer else 0.113, 0.16 if outer else 0.13),
                 (*tip, 0.009, 0.014),
             ],
             "bone" if (k + j) % 3 else "bronze",
@@ -79,6 +84,29 @@ for j, (x, z) in enumerate([(-2.139, 4.212), (-1.11, 4.47), (-0.107, 4.006), (0.
             2,
             0.271,
         )
+        if outer:
+            # Backward-facing barb and a pale keratin ferrule.
+            a = blade(2.91, 0)
+            fang(
+                bone,
+                a - d * 0.21,
+                a + up * 0.22 + front * 0.28,
+                a + front * 0.96 - d * 0.17,
+                0.14,
+                "bronze",
+                6,
+                d,
+                n=9,
+            )
+            rib(
+                bone,
+                [blade(2.47 + 0.028 * i, -0.98 + 0.193 * i) for i in range(11)],
+                0.092,
+                "ivory",
+                6,
+                d,
+                7,
+            )
         rib(bone, [blade(0.592 + 0.337 * i, -0.232) for i in range(10)], 0.056, "pitch", 6, d, 6)
     if elite:
         fang(

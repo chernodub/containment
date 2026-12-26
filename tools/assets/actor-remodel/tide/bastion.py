@@ -258,7 +258,7 @@ for s, suffix in arms:
             g,
         )
         rib(owner, [plate(4.127 + 0.097 * i, -0.937 + 0.187 * i) for i in range(11)], 0.119, "bone", 6, g)
-        if elite and j % 2 == 0:
+        if elite and j <= 1:
             fang(
                 owner,
                 plate(3, 0),
@@ -271,6 +271,63 @@ for s, suffix in arms:
                 0.73,
                 10,
             )
+    if elite:
+        # The outer shell doubles back past the elbow. The pale leading
+        # edge is continuous with the fan and breaks with that side only.
+        # Leave open air between the trailing edge and the soft flank.
+        flange = sweep(
+            k,
+            [
+                (2.37, 3.08 * s, 4.86, 0.41, 0.25),
+                (2.85, 3.94 * s, 4.78, 1.09, 0.44),
+                (2.95, 4.95 * s, 4.54, 1.42, 0.51),
+                (2.29, 5.84 * s, 4.35, 1.38, 0.55),
+                (1.13, 6.24 * s, 4.16, 1.17, 0.53),
+                (-0.19, 6.33 * s, 4.32, 0.89, 0.33),
+                (-1.38, 6.21 * s, 4.98, 0.48, 0.17),
+                (-2.03, 5.78 * s, 5.64, 0.041, 0.029),
+            ],
+            "bronze",
+            6,
+            (front + 0.61 * y).normalized(),
+            22,
+            3,
+            0.88,
+            0.24,
+            0.72,
+        )
+        for u, width, colour_edge in [
+            (0.8 * s, 0.142, "ivory"),
+            (-0.69 * s, 0.088, "bone"),
+            (0, 0.149, "slate"),
+        ]:
+            rib(k, [flange(0.113 + 0.243 * i, u) for i in range(29)], width, colour_edge, 6, up, 9)
+        for t in (2.3, 3.18, 4.01, 4.8):
+            # Old growth lips run across the flank in a broken fan.
+            rib(
+                k,
+                [
+                    flange(t + 0.42 * u * u, s * u)
+                    for u in (-0.9, -0.73, -0.52, -0.31, 0, 0.31, 0.52, 0.73, 0.9)
+                ],
+                0.087,
+                "shell",
+                6,
+                front,
+                8,
+            )
+        fang(
+            k,
+            (2.29, 4.37 * s, 5.21),
+            (2.65, 6.13 * s, 6.25),
+            (0.18, 7.12 * s, 7.5),
+            0.574,
+            "ivory",
+            6,
+            up,
+            0.69,
+            14,
+        )
     # The outer guard wraps down past the forearm, leaving the striking
     # surfaces clear of its own rim throughout the crawl.
     hood(k, (1.397, 1.432 * s, 3.918), (2.466, 4.526 * s, 2.282), 0.691, 0.436, "bone", front, 0.819, n=16)

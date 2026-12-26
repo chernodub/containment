@@ -33,22 +33,28 @@ const familyOf = (id: Species) => id==='warden' ? 'brute' : id==='matron' ? 'car
 // sweep before playback, without tracking a moving bone with the lens.
 type Stage = readonly [radius:number, forward:number, rise?:number];
 const attacks: Partial<Record<Species,Stage>> = {
-  crawler:[.89,.16], skate:[.747,.17,2.34], needle:[.758,.17,1.14], leech:[.85,.268,1.414], blister:[.801,-.023,1.32],
+  crawler:[.89,.16], skate:[.747,.17,2.34], needle:[.758,.17,1.14], leech:[.878,.24,1.44], blister:[.801,-.023,1.32],
   stalker:[1.21,.45,1.38], reaper:[1.205,.39,1.6], harrier:[.905,.276,2.14], viper:[.752,.045,1.1],
-  spitter:[.73,-.08], mortar:[.728,-.03,1.025], siren:[.72,0,1.25], quillback:[.73,0,1.10],
+  spitter:[.745,-.034,1.11], mortar:[.728,-.03,1.025], siren:[.72,0,1.25], quillback:[.73,0,1.10],
   carrier:[.75,.06], choir:[.696,-.02,1.12], bell:[.69,0,1.12], weaver:[.68,-.03,1.18],
-  brute:[1.06,.31,1.31], ram:[.665,.012,1.16], mauler:[.995,.32,1.27], bastion:[.817,.292,1.05], matron:[.67,0,1.21],
+  brute:[1.06,.31,1.42], warden:[.64,.008,1.03], ram:[.665,.012,1.16], mauler:[.995,.32,1.27], bastion:[.817,.292,1.05], matron:[.67,0,1.21],
+};
+// A wider elite shield changes the neutral footprint used as the
+// ruler. Measure its short punch from that rim to keep the chin centred.
+const eliteAttacks: Partial<Record<Species,Stage>> = {
+  bastion:[.694,.166,1.04], mauler:[.875,.201,1.27], brute:[.924,.263,1.42],
 };
 const melee: Partial<Record<Species,Stage>> = {
   spitter:[.872,.123,1.05], mortar:[.823,.165,1.1], quillback:[.824,.14,1.16], siren:[.735,.10,1.31],
   weaver:[.792,.12,1.16], choir:[.782,.04,1.08], bell:[.829,.09,1.12], ram:[.912,.229,1.21],
-  warden:[.745,.03,1.07], matron:[.71,.012,1.12],
+  warden:[.65,.015,1.03], matron:[.71,.012,1.12],
 };
 const strides: Partial<Record<Species,Stage>> = {
-  crawler:[.72,0], leech:[.72,.037,1.08], blister:[.727,.04,1.09], skate:[.69,.035,1.46], needle:[.665,0,1.1],
+  crawler:[.72,0], leech:[.72,.018,1.11], blister:[.727,.04,1.09], skate:[.69,.035,1.46], needle:[.665,0,1.1],
   stalker:[.79,-.105], viper:[.749,-.115,1.08], reaper:[.79,-.105], harrier:[.67,0,1.45],
-  mortar:[.84,0], spitter:[.84,0], siren:[.80,0], quillback:[.8,0],
-  mauler:[.73,.03], bell:[.75,-.04],
+  mortar:[.84,0], spitter:[.86,.041,1.02], siren:[.84,.022,1.08], quillback:[.83,.061,1.07],
+  brute:[.69,.035,1.28], warden:[.65,.03,1.02], mauler:[.74,.03,1.11],
+  bell:[.75,-.04,1.02], choir:[.72,.02,1.04], weaver:[.665,0,1.03],
 };
 const rest: Stage = [.665,0];
 
@@ -298,7 +304,8 @@ export class BroodStudy {
     const depth=Math.max(this.extent.x,this.extent.z);
     this.shade.measure(actor.root,box,depth);
     this.relief.measure(actor.root,id,depth);
-    const [size,travel,rise=1]=(view.pose==='melee'?melee[id]:view.pose==='attack'?attacks[id]:view.pose==='walk'?strides[id]:rest)??rest;
+    const attack=(view.elite?eliteAttacks[id]:undefined)??attacks[id];
+    const [size,travel,rise=1]=(view.pose==='melee'?melee[id]:view.pose==='attack'?attack:view.pose==='walk'?strides[id]:rest)??rest;
     const radius=size*depth;
     this.rise=rise;
     this.center.z+=travel*depth;

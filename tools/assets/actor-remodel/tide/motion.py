@@ -235,7 +235,7 @@ elif species in ("spitter", "mortar", "quillback", "siren"):
     from artillery import Artillery
 
     actor = Artillery(arm, species)
-    prefixes = ("m10-spit-",) if actor.w else ()
+    prefixes = ("m10-spit-",)
     phases = (("windup", actor.w), ("release", actor.r))
 else:
     HunterAttack.w, HunterAttack.s, HunterAttack.hit, HunterAttack.r = (

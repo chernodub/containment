@@ -313,8 +313,14 @@ export class AuthoredEnemyMotion {
         // The muzzle needs its release beat, but the rest of the planted
         // follow-through must yield when a Spitter starts repositioning.
         if (moving > .3 && this.spitReleaseAge >= .10 && this.spitReleaseAge < spitDuration) this.spitReleaseAge = 10;
-        if (this.spitReleaseAge < spitDuration)
+        if (this.spitReleaseAge < spitDuration) {
+            // The release begins on the last key of the windup. Let the
+            // recoil load the planted wrists without extrapolating the
+            // closing stride through the floor.
+            if (this.player.isCurrent('m10-spit-windup') &&
+                this.player.graph.clip('m10-spit-release')?.userData?.broodSequence) this.player.snapNext();
             return this.player.sample('m10-spit-release', this.spitReleaseAge / spitDuration, dt, .02);
+        }
         if (this.attackAge < .16)
             return this.player.sample(this.rankTake('m10-strike'), this.attackAge / .16, dt, .02);
         if (this.attackAge < .55)

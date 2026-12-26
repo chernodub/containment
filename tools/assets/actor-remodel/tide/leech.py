@@ -110,6 +110,52 @@ for i, (x, y, z, r) in enumerate(
             if elite:
                 fang(skin, p, p + d * 0.29, p + d * 0.336 - front * 0.218, 0.084, "bone", 6, side, 1, 9)
 
+if elite:
+    # The heavier crop pulls on two wide caudal flukes. Keep the two
+    # lobes on the last pivot so the backbeat follows the body wave.
+    for s, suffix in sides:
+        y = s * side
+        root = V((-0.877, -0.051, 0.419))
+        flipper = sweep(
+            tip,
+            [
+                (*root, 0.062, 0.07),
+                (-1.016, -0.052 + 0.194 * s, 0.396, 0.143, 0.087),
+                (-1.128, -0.048 + 0.358 * s, 0.423, 0.217, 0.078),
+                (-1.239, -0.031 + 0.533 * s, 0.491, 0.181, 0.067),
+                (-1.364, -0.051 + 0.646 * s, 0.584, 0.112, 0.049),
+                (-1.52, -0.088 + 0.683 * s, 0.637, 0.015, 0.013),
+            ],
+            "mauve",
+            6,
+            up,
+            12,
+            2,
+            0.491,
+            0.168,
+        )
+        for u in (-0.72, 0.1, 0.79):
+            rib(
+                tip,
+                [flipper(0.26 + i * 0.367, u) for i in range(13)],
+                0.024,
+                "bone" if u < 0 else "pitch",
+                6,
+                up,
+                7,
+            )
+        fang(
+            tip,
+            root,
+            root - front * 0.206 + y * 0.32 + up * 0.061,
+            root - front * 0.664 + y * 0.284 + up * 0.201,
+            0.086,
+            "carmine",
+            6,
+            up,
+            n=9,
+        )
+
 # A thick basal cuff keeps roots embedded even in the fully raised bite.
 jaw = hinge("disc", "chest", (0.26, 0, 0.449), (0, -1, 0), 4, 6, 14, -6, 0.03)
 sweep(
@@ -141,7 +187,7 @@ for i in range(13):
         "shell",
         6,
     )
-# Six mobile lobes pinch shut around the outer rim of the disc.
+# Seven mobile lobes pinch shut around the outer rim of the disc.
 for i in range(7):
     a = 2 * pi * i / 7
     d = side * sin(a) + w * cos(a)

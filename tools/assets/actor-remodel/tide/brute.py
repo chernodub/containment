@@ -31,17 +31,20 @@ def vault(s, suffix):
             -4.76,
             i * 0.075,
         )
-        h = [1.792, 2.073, 1.938, 1.441, 0.976][i]
-        w = [2.479, 2.518, 2.208, 1.932, 1.477][i]
+        h = [1.341, 1.826, 1.943, 1.289, 0.871][i]
+        w = [5.084, 4.161, 2.92, 1.932, 1.477][i]
+        # The leading pair opens like two heavy wedges. Spread the
+        # tips on load to expose the furnace without hiding the head.
+        sweepback = [2.274, 3.281, 3.491, 3.172, 2.61][i]
         shingle = sweep(
             b,
             [
                 (*(p + front * 0.37 - up * 0.642), 0.469, 0.364),
                 (*(p + y * 0.373), 0.997, 0.631),
                 (*(p + y * (w * 0.464) - front * 0.691 + up * 0.438 * h), 1.147, 0.731),
-                (*(p + y * (w * 0.731) - front * 1.13 + up * 0.742 * h), 1.028, 0.621),
-                (*(p + y * (w * 0.931) - front * 1.611 + up * 0.919 * h), 0.619, 0.323),
-                (*(p + y * w - front * 2.347 + up * h), 0.077, 0.041),
+                (*(p + y * (w * 0.731) - front * (0.448 * sweepback) + up * 0.742 * h), 0.956, 0.493),
+                (*(p + y * (w * 0.911) - front * (0.716 * sweepback) + up * 0.896 * h), 0.476, 0.249),
+                (*(p + y * (w * 1.1) - front * sweepback + up * h * 1.136), 0.077, 0.041),
             ],
             "slate" if i % 2 else "pitch",
             6,
@@ -61,7 +64,7 @@ def vault(s, suffix):
             b,
             p - front * 0.63 + y * 0.941 + up * 0.679,
             p - front * 0.75 + y * 1.329 + up * h * 0.867,
-            p - front * 1.744 + y * (w * 0.864) + up * (h + 0.637),
+            p - front * (0.853 * sweepback) + y * (w * 0.864) + up * (h + 0.637),
             0.403,
             "claw",
             6,
@@ -69,6 +72,168 @@ def vault(s, suffix):
             0.71,
             12,
         )
+
+
+def keel():
+    # A third, taller vault locks the dorsal shingles together. The
+    # pale seam continues the line of the brow over a black cutting edge.
+    prow = sweep(
+        "chest",
+        [
+            (1.486, 0, 4.821, 0.63, 0.34),
+            (1.765, 0, 5.689, 1.346, 0.677),
+            (1.47, 0, 6.647, 1.672, 0.817),
+            (0.756, 0, 7.656, 1.334, 0.811),
+            (-0.328, 0, 8.41, 0.959, 0.712),
+            (-1.932, 0, 8.764, 0.473, 0.414),
+            (-3.421, 0, 8.536, 0.05, 0.036),
+        ],
+        "pitch",
+        6,
+        front,
+        22,
+        3,
+        0.70,
+        0.153,
+        0.764,
+    )
+    rib("chest", [prow(i * 0.215 + 0.138, 0) for i in range(28)], 0.176, "ivory", 6, side, 10)
+    for s in (-1, 1):
+        for i in range(2):
+            u = s * (0.47 + 0.304 * i)
+            rib(
+                "chest",
+                [prow(0.6 + i * 0.29 + j * 0.228, u) for j in range(21)],
+                0.097,
+                "bronze",
+                6,
+                side,
+                8,
+            )
+        fang(
+            "chest",
+            (1.273, 1.03 * s, 5.541),
+            (1.783, 2.216 * s, 7.958),
+            (-1.018, 2.731 * s, 8.512),
+            0.693,
+            "claw",
+            6,
+            up,
+            0.893,
+            16,
+        )
+
+
+def visor(s, suffix):
+    # A pair of pitted load-bearing cheeks rises out of the blind brow.
+    # Their ends open out behind the impact face while the mandible drops.
+    # The runner in the middle stays exposed and remains the leading light.
+    y = side * s
+    cheek = hinge(
+        "brow" + suffix, "head", (3.733, 0.494 * s, 4.782), (-s, 0, 0), 0.931, 1.36, 10.1, -3.1, 0.06
+    )
+    g = (front + up * 0.703).normalized()
+    sweep(
+        cheek,
+        [
+            (3.628, 0.198 * s, 4.709, 0.27, 0.16),
+            (3.538, 0.722 * s, 4.84, 0.602, 0.32),
+            (3.396, 1.421 * s, 4.73, 0.715, 0.389),
+            (3.042, 2.009 * s, 4.713, 0.548, 0.351),
+            (2.745, 2.445 * s, 4.922, 0.445, 0.274),
+            (2.017, 2.528 * s, 5.257, 0.266, 0.161),
+            (1.131, 2.369 * s, 6.091, 0.037, 0.027),
+        ],
+        "slate",
+        2,
+        g,
+        18,
+        3,
+        0.608,
+        0.18,
+        0.68,
+    )
+    # Three tapering ridges transfer the load from the jaw to the crown.
+    # Each is rooted in the dark guard. The outer left splint has lost its tip.
+    for i, (x, y0, width) in enumerate(
+        [(4.116, 0.514, 0.404), (3.884, 1.127, 0.381), (3.58, 1.668, 0.318)]
+    ):
+        p = V((x, s * y0, 4.742 - 0.058 * i))
+        outer = 1 if i == 2 and s > 0 else 0
+        splint = sweep(
+            cheek,
+            [
+                (*(p - front * 1.742 + y * 0.52 + up * (0.667 + 0.052 * i)), width * 0.39, 0.153),
+                (*(p - front * 1.16 + y * 0.281 + up * 0.862), width * 0.803, 0.225),
+                (*(p - front * 0.532 + y * 0.128 + up * (0.617 + i * 0.018)), width * 1.121, 0.31),
+                (*(p - front * 0.087 + up * 0.204), width * 0.934, 0.251),
+                (*(p + front * 0.025 - y * 0.083 - up * 0.219), width * 0.683, 0.19),
+                (
+                    *(p - front * 0.067 - y * 0.137 - up * (0.504 - 0.071 * outer)),
+                    width * (0.417 + outer * 0.2),
+                    0.125,
+                ),
+                (
+                    *(p - front * 0.011 - y * 0.064 - up * (0.699 + 0.09 * i - 0.364 * outer)),
+                    width * (0.056 + outer * 0.38),
+                    0.024 + outer * 0.051,
+                ),
+            ],
+            "shell" if i != 1 else "bone",
+            2,
+            up,
+            14,
+            3,
+            0.467,
+            0.171,
+            0.739,
+        )
+        rib(cheek, [splint(0.313 + 0.318 * j, 0.53 * s) for j in range(16)], 0.066, "claw", 2, up, 7)
+    # Keratin thins towards uneven mineral edges on a worn ram.
+    fang(
+        cheek,
+        (2.686, 1.03 * s, 4.909),
+        (3.616, 1.36 * s, 5.881),
+        (2.171, 1.47 * s, 6.626),
+        0.553,
+        "ivory",
+        2,
+        up,
+        0.748,
+        14,
+    )
+    ridge = sweep(
+        cheek,
+        [
+            (2.28, 0.61 * s, 4.14, 0.16, 0.183),
+            (2.707, 1.167 * s, 4.098, 0.481, 0.366),
+            (3.355, 1.51 * s, 4.147, 0.476, 0.458),
+            (3.92, 1.687 * s, 4.211, 0.46, 0.342),
+            (4.248, 1.815 * s, 4.381, 0.37, 0.183),
+            (4.376, 1.819 * s, 4.719, 0.137, 0.067),
+        ],
+        "pitch",
+        2,
+        up,
+        16,
+        3,
+        0.519,
+        0.171,
+        0.765,
+    )
+    rib(cheek, [ridge(0.34 + 0.312 * i, -s * 0.613) for i in range(15)], 0.097, "bronze", 2, up, 8)
+    fang(
+        cheek,
+        (2.671, 1.319 * s, 4.16),
+        (3.561, 2.028 * s, 3.236),
+        (4.382, 1.629 * s, 3.952),
+        0.336,
+        "ivory",
+        2,
+        y,
+        0.751,
+        14,
+    )
 
 
 def collar(s, suffix):
@@ -110,10 +275,97 @@ def collar(s, suffix):
         )
 
 
+def breaker(upper, fore):
+    # The collar breaks away with the right shoulder, independently of
+    # the hammer and the arm underneath. Keep each rib on that shell.
+    region = 6
+    # A single broad pry bar grows out of the collar on the hammer side.
+    # It runs back over the elbow, exposing the long edge to the deck camera.
+    flange = sweep(
+        upper,
+        [
+            (1.01, -1.89, 4.32, 0.42, 0.29),
+            (0.84, -2.61, 4.79, 0.94, 0.61),
+            (0.37, -3.39, 5.25, 1.14, 0.718),
+            (-0.32, -4.32, 5.72, 0.918, 0.629),
+            (-1.239, -5.012, 6.08, 0.674, 0.582),
+            (-2.03, -5.21, 6.67, 0.355, 0.413),
+            (-2.69, -5.13, 7.44, 0.086, 0.117),
+            (-2.84, -5.08, 7.61, 0.011, 0.014),
+        ],
+        "bronze",
+        region,
+        (up + front * 0.51).normalized(),
+        20,
+        3,
+        0.371,
+        0.181,
+        0.722,
+    )
+    # Graduated fossil rings wrap around the outside. A pale chisel edge
+    # remains when the oldest material on the shoulder has spalled away.
+    for j in range(6):
+        q = 0.98 + j * 0.733
+        rib(
+            upper,
+            [flange(q + 0.021 * i, -0.98 + 0.149 * i) for i in range(14)],
+            0.158 - 0.011 * j,
+            "shell" if j % 2 else "slate",
+            region,
+            up,
+            8,
+        )
+    rib(upper, [flange(0.64 + j * 0.287, 0.842) for j in range(21)], 0.165, "claw", region, up, 11)
+    rib(upper, [flange(0.51 + j * 0.304, -0.779) for j in range(20)], 0.089, "pitch", region, up, 8)
+    fang(
+        upper,
+        flange(3.84, 0.591) - up * 0.31,
+        (-2.024, -5.431, 6.24),
+        (-2.899, -5.26, 7.683),
+        0.359,
+        "ivory",
+        region,
+        up,
+        0.72,
+        12,
+    )
+    # Smaller teeth lead the eye from the elbow to the end of the bar.
+    for j in range(2):
+        a = V((0.467 - j * 0.754, -2.511, 4.05 - j * 0.47))
+        end = a - front * (2.661 - j * 0.376) - side * (2.311 - 0.318 * j) + up * (1.231 - j * 0.21)
+        fin = hood(
+            upper,
+            a,
+            end,
+            1.086 - j * 0.219,
+            0.579 - 0.116 * j,
+            "slate",
+            (up - side).normalized(),
+            0.83,
+            region,
+            16,
+        )
+        rib(upper, [fin(0.23 + 0.295 * i, 0.23) for i in range(16)], 0.093, "knuckle", region, up, 8)
+    # Open space between the shoulder and outer edge of the arm.
+    hood(
+        fore,
+        (1.451, -3.26, 2.14),
+        (-0.85, -4.89, 3.98),
+        0.893,
+        0.425,
+        "bronze",
+        (front - side + up).normalized(),
+        0.673,
+        region,
+        16,
+    )
+
+
 def arm_guard(s, upper, fore, hand, region):
     y = side * s
     if elite and s < 0:
         hammer(upper, fore, hand, region)
+        breaker(upper, fore)
         # One chisel, worn through in steps. Overlapping reinforcements
         # run from the top of the wedge down to a single continuous lip.
         for j in (-1, 0, 1):
@@ -285,8 +537,11 @@ for s, suffix in arms:
     upper, fore, hand, region = forelimb(s, suffix, 1.191 if boss else 1.057)
     if boss:
         vault(s, suffix)
+        visor(s, suffix)
     else:
         collar(s, suffix)
     arm_guard(s, upper, fore, hand, region)
 
+if boss:
+    keel()
 finish()

@@ -54,6 +54,71 @@ for i in range(4):
             0.81,
             n=12,
         )
+# The two outer coils of the mature organ turn forward again over the
+# narrow abdomen. They flare on the horn's downbeat, out of phase with
+# each other. Leave the loop hollow from above and the thin wall visible.
+if elite:
+    for s, suffix in sides:
+        y = s * side
+        root = V((-0.83, 0.37 * s, 3.54))
+        tube = hinge("coil" + suffix, "bum", root, (s, 0, 0), 2.6, 4.1, 14.4, -5.7, 0.18 + 0.08 * s, 1.31)
+        # Aim the offset mouths up and out. Both vents stay dark so that
+        # only the actual projectile socket reads as an open throat.
+        lip = V((-0.922, 3.98, 5.19) if s > 0 else (-0.411, -2.79, 6.85))
+        normal = V((0.308, 0.86, 0.297) if s > 0 else (0.216, -0.387, 0.938)).normalized()
+        tube_surface = sweep(
+            tube,
+            [
+                (*root, 0.43, 0.39),
+                (-1.88, 0.77 * s, 3.66, 0.47, 0.42),
+                (-3.22, 0.91 * s, 4.11, 0.36, 0.33),
+                (-4.08, 1.66 * s, 4.68, 0.37, 0.354),
+                (-3.83, 2.87 * s, 5.11, 0.397, 0.38),
+                (-2.79, 3.39 * s, 5.26, 0.46, 0.47),
+                (-1.61, (2.859 if s > 0 else -2.618), 5.33 - 0.327 * s, 0.52, 0.57),
+                (*(lip - normal * 0.778), 0.648, 0.623),
+                (*(lip - normal * 0.269), 0.779, 0.783),
+            ],
+            "mauve",
+            7,
+            up,
+            18,
+            3,
+            0.18,
+            0.22,
+            0.93,
+        )
+        rib(tube, [tube_surface(0.24 + i * 0.229, 0.58 * s) for i in range(34)], 0.097, "bone", 6, up, 7)
+        rib(tube, [tube_surface(0.23 + i * 0.226, -0.34 * s) for i in range(34)], 0.074, "bronze", 6, up, 7)
+        for k in range(4):
+            q = 3.22 + k * 1.08
+            rib(
+                tube,
+                [tube_surface(q + 0.021 * j, -0.97 + 0.19 * j) for j in range(11)],
+                0.118,
+                "ink",
+                6,
+                up,
+                8,
+            )
+        sucker(tube, lip, normal, 0.981, "bone", 6, 26, 0, "throat")
+        for j in range(5):
+            phi = j * 2 * pi / 5
+            edge = front.cross(normal).normalized()
+            fan = edge * cos(phi) + normal.cross(edge) * sin(phi)
+            hood(
+                tube,
+                lip - normal * 0.974 + fan * 0.32,
+                lip + normal * (0.12 + 0.32 * cos(phi)) + fan * (1.15 + 0.131 * sin(phi)),
+                0.455,
+                0.182,
+                "amber" if j % 2 else "mauve",
+                fan,
+                0.84,
+                6,
+                12,
+            )
+
 # The bell sweeps out of the neck along the actual discharge line.
 centre = V((4.124, 0, 3.166))
 bell = hinge("horn", "head", (2.801, 0, 3.173), (0, 1, 0), 3, 4, -8, 4, 0.03)

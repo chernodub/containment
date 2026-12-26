@@ -36,6 +36,44 @@ for i in range(6):
         0.791,
         n=14,
     )
+if elite:
+    # Paired uropods flatten on the backswing. Their broad outer scoops
+    # counterbalance the clubs when both fists come off the ground.
+    for s, suffix in arms:
+        y = s * side
+        root = V((-3.291, 0.31 * s, 2.699))
+        fin = hinge("fan" + suffix, "tail", root, (0, -0.644, s * 0.637), 5, 12, -16, 19, 0.23)
+        wing = sweep(
+            fin,
+            [
+                (*root, 0.339, 0.342),
+                (-4.084, 1.043 * s, 2.986, 0.681, 0.488),
+                (-4.801, 2.107 * s, 3.376, 0.994, 0.417),
+                (-5.691, 2.714 * s, 3.838, 1.136, 0.343),
+                (-6.623, 2.887 * s, 4.373, 0.825, 0.248),
+                (-7.074, 2.541 * s, 4.978, 0.192, 0.12),
+                (-7.149, 2.164 * s, 5.282, 0.021, 0.023),
+            ],
+            "tide",
+            6,
+            up,
+            16,
+            2,
+            0.271,
+            0.111,
+        )
+        for u in (-0.81, -0.24, 0.49, 0.855):
+            rib(
+                fin,
+                [wing(0.441 + i * 0.344, u) for i in range(16)],
+                0.093 if u > 0 else 0.128,
+                "bone" if u > 0.6 else "bronze",
+                6,
+                up,
+                8,
+            )
+        hood(fin, root, (-6.486, 0.939 * s, 4.123), 0.786, 0.431, "amber", up, 0.83, 6, 14)
+
 bulb("head", (2.224, 0, 4.013), (1.121, 0.873, 0.951), "hide", 2)
 cheeks((3.074, 0, 3.739), 0.87, colour)
 # The animal feeds through a squid-like two-part beak. Each cusp
@@ -320,6 +358,36 @@ for s, suffix in arms:
         12,
     )
     if elite:
+        # A bony recurved collar seats the lateral edge in the club.
+        # Run the seam back towards its own elbow.
+        fin = sweep(
+            hand,
+            [
+                (*(c + front * 0.278 + y * 0.779 + up * 0.199), 0.52, 0.419),
+                (*(c + front * 0.126 + y * 1.171 + up * 0.367), 0.672, 0.631),
+                (*(c - front * 0.168 + y * 1.836 + up * 0.828), 0.686, 0.627),
+                (*(c - front * 0.984 + y * 2.347 + up * 1.517), 0.551, 0.423),
+                (*(c - front * 1.725 + y * 2.719 + up * 2.412), 0.261, 0.184),
+                (*(c - front * 2.614 + y * 2.612 + up * 2.893), 0.027, 0.049),
+            ],
+            "knuckle",
+            region,
+            (y + up).normalized(),
+            14,
+            2,
+            0.62,
+            0.173,
+        )
+        for i in range(3):
+            rib(
+                hand,
+                [fin(1.47 + 0.873 * i + 0.029 * j, -0.97 + 0.19 * j) for j in range(11)],
+                0.089,
+                "shell",
+                region,
+                up,
+                8,
+            )
         # Lateral blades make each club visibly forked in plan.
         fang(
             hand,

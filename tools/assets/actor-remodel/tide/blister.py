@@ -65,6 +65,37 @@ for i in range(9):
         10,
     )
     if elite:
+        # On the second molt three gas sacs herniate through the shutters.
+        # Each follows the existing hinge and clears the floor at full bloom.
+        if i % 3 == 1:
+            pod = sweep(
+                k,
+                [
+                    (*(p - d * 0.216 - up * 0.127), 0.108, 0.073),
+                    (*(p + d * 0.036 + w * 0.021), 0.197, 0.242),
+                    (*(p + d * 0.245 + w * 0.058 + up * 0.179), 0.276, 0.292),
+                    (*(p + d * 0.411 + w * 0.047 + up * 0.308), 0.228, 0.24),
+                    (*(p + d * 0.532 + up * 0.421), 0.045, 0.067),
+                ],
+                "carmine",
+                7,
+                (up + d * 0.47).normalized(),
+                16,
+                2,
+                0.167,
+                0.08,
+            )
+            for u in (-0.83, -0.27, 0.56):
+                rib(
+                    k,
+                    [pod(0.361 + 0.274 * j, u) for j in range(14)],
+                    0.031,
+                    "bronze" if u < 0 else "gum",
+                    6,
+                    up,
+                    7,
+                )
+            bulb(k, p + d * 0.512 + up * 0.397, (0.059, 0.086, 0.092), "furnace", 7, 10, d)
         # Split outer rays for the larger thorn-crown.
         hook(
             k,
