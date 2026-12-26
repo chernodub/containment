@@ -45,7 +45,8 @@ The [script index](../../../src/game/campaign/dialogue.ts) gives repeated words 
 
 ### Action and mix
 
-- Three reports per weapon share a mechanical identity. Reload actions follow the gun's animation markers. A slide, pump or cell can be interrupted. Already ejected brass lands independently.
+- Three reports per weapon share a mechanical identity. Reload actions follow the gun's animation markers. A slide, pump or cell can be interrupted. Already ejected brass lands independently. Short rifle bursts share one audible casing, with five different flights and landing pitches.
+- The first kill in a pack has a full tearing sound. For kills within 1.6 seconds of each other, the wet layer shortens to 190 ms with the high end rolled off. Elite and guardian kills retain the full impact. The dry confirmation still climbs in pitch.
 - Threats have a windup, attack and death. Interruptions cancel active tells. Suit alerts keep real time during Overclock. Each flank gets a clear first call. Rapid crawler and stalker repeats on that side ease back without reducing elite warnings. A stalker pack cycles through three edits of one intake. All share two tooth clicks and a 435 ms timing window. The two shorter breaths soften the high rasp. Hit confirmation stays dry.
 - Each room has a point of interest against one of ten stereo ship beds. Ability fields follow live objects. The interface uses spring contacts and card sleeves with longer rings reserved for commitments.
 - Dialogue ducks the surroundings but leaves warnings and confirmations alone. The real-time mixer limits voices to 40 active, 48 including releases and 10 loops. Two slots remain available for speech and its release. The score cache holds up to three decoded movements within 84 MiB. Dialogue keeps ten recently used or upcoming takes.

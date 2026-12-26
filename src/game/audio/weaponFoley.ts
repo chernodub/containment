@@ -11,6 +11,13 @@ const TAKES = [0, 1, 2, 1, 0, 2, 0, 1, 0, 2, 1, 2] as const;
 const PITCH = [1, .982, 1.012, .993, 1.022, .989, 1.005];
 const PUMP_GAIN = [.68, .60, .72, .64];
 const PUMP_SPEED = [.99, 1.046, .962, 1.018, 1.034];
+// The drop to the deck and the surface it hits vary independently of the
+// report. A short automatic burst gets a single audible landing.
+const RIFLE_BRASS = [
+  { delay: .495, rate: 1.08, level: 1 }, { delay: .448, rate: .88, level: .90 },
+  { delay: .568, rate: .96, level: .86 }, { delay: .502, rate: 1.02, level: 1 },
+  { delay: .417, rate: .92, level: .82 },
+] as const;
 const POWER = [1, .96, .988, .95, .976];
 const BODY_LEVEL: Readonly<Record<WeaponCueId, number>> = {
   pistol: .49, rifle: .53, shotgun: .59, plasma: .46, rocket: .57,
@@ -63,6 +70,7 @@ export class WeaponFoley {
   private readonly spent: MixVoice[] = [];
   private lastRifle = -Infinity;
   private lastBrass = -Infinity;
+  private rifleDrops = 0;
 
   constructor(
     private readonly samples: ReadonlyMap<string, AudioBuffer>,
@@ -73,6 +81,7 @@ export class WeaponFoley {
     this.stopHandling(mixer);
     this.sequence.clear();
     this.lastRifle = this.lastBrass = -Infinity;
+    this.rifleDrops = 0;
   }
 
   stopHandling(mixer: MixEngine | null): void {
@@ -174,14 +183,16 @@ export class WeaponFoley {
     // Once out, spent brass can land even if the marine changes weapons.
     const hull = id === 'shotgun';
     if (!hull) {
-      if ((id !== 'pistol' && id !== 'rifle') || now - this.lastBrass < .165) return;
+      if ((id !== 'pistol' && id !== 'rifle') || now - this.lastBrass < (id === 'rifle' ? .30 : .165)) return;
       this.lastBrass = now;
     }
+    const drop = id === 'rifle' ? RIFLE_BRASS[this.rifleDrops++ % RIFLE_BRASS.length] : undefined;
     const casing = this.samples.get(hull ? 'weapon-shotgun-shell' : 'weapon-brass-casing') ?? this.synth(impactRecipe('shell'));
     const side = -Math.sin(shot?.angle ?? -Math.PI / 2);
     const landed = mixer.play(casing, { bus: 'impacts', priority: 18, group: 'weapon:casing', distance,
-      pan: pan + side * (.24 + .06 * take), panTo: pan + side * .47, rate: PITCH[(n + 4) % PITCH.length],
-      delay: (hull ? .82 : .48) + take * .035, level: hull ? .37 : sustained ? .21 : .31 });
+      pan: pan + side * (.24 + .06 * take), panTo: pan + side * .47,
+      rate: drop?.rate ?? PITCH[(n + 4) % PITCH.length], delay: drop?.delay ?? ((hull ? .82 : .48) + take * .035),
+      level: drop ? drop.level * (sustained ? .12 : .21) : hull ? .37 : .31 });
     if (landed) {
       this.spent.push(landed);
       if (this.spent.length > 3) this.spent.shift();

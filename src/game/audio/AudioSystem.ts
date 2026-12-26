@@ -852,7 +852,7 @@ export class AudioSystem implements GameAudioDirector {
     const weapon = blocked || (e.damage ?? 0) > 0 ? e.weapon : undefined;
     const heavy = (e.pellets ?? 0) >= 3 || weapon === 'rocket' || e.plateBroken;
     const now = this.context!.currentTime;
-    const rapidKill = e.lethal && now - this.lastKillAt < .75;
+    const rapidKill = e.lethal && !blocked && !e.elite && !e.guardian && now - this.lastKillAt < 1.6;
     if (now - this.burstAt > .018) {
       this.burstAt = now;
       this.burstConfirmCount = 0;
@@ -893,11 +893,12 @@ export class AudioSystem implements GameAudioDirector {
       * [1, .97, 1.03, .99][this.nextVariant('contact', 4)];
     const cue: ImpactCueId = blocked ? 'blocked' : e.lethal ? 'kill' : armor ? 'armor' : weapon === 'plasma' ? 'plasma-hit' : 'flesh';
     const scale = e.damageRatio === undefined ? 1 : .82 + Math.min(1.2, Math.max(0, e.damageRatio)) * .32;
-    // Let the dry confirmation climb through a streak without repeating
-    // the full wet impact over the next weapon report or enemy windup.
-    const gain = rapidKill ? .54 : e.lethal ? .73 : blocked ? .52 : armor ? .71 : .68;
+    // Keep the first tear and the dry climbing confirmation. Across a pack
+    // leave only the short body of each subsequent tear between reports.
+    const gain = rapidKill ? .34 : e.lethal ? .73 : blocked ? .52 : armor ? .71 : .68;
     this.playImpactPriority(cue, rank, {
       pan, distance, rate: pitch, level: gain * (weapon ? scale : .84),
+      duration: rapidKill ? .19 : undefined, lowpass: rapidKill ? 4600 : undefined,
     }, 'contact:' + cue, weapon ? .038 : .075);
     if (!weapon) return;
 
