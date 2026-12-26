@@ -1512,7 +1512,9 @@ export class DepthRenderer {
   if(this.room!==this.rooms.get('passenger-vault'))this.loadRoom(this.vaultNode!);
   this.captureRoomReflections(); // The context may have been lost since our first visit.
   const reduced=!!this.motionQuery?.matches;
-  const hidden=this.scene.children.filter(o=>o.visible&&o!==this.world&&o!==this.lighting.root);
+  // Keep the prepared point-light count. suppressCombatFeedback zeros the
+  // muzzle without compiling a new set of shaders at the cut to the pods.
+  const hidden=this.scene.children.filter(o=>o.visible&&o!==this.world&&o!==this.lighting.root&&o!==this.muzzle);
   for(const o of hidden)o.visible=false;
   try{
    this.lighting.setMenu(false);
