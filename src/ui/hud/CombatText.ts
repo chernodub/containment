@@ -25,6 +25,7 @@ const WEAPON_POP_PEAK: Readonly<Record<string, number>> = {
 type CombatEffect = HudEffect & Readonly<{exposedHit?: boolean; critKind?: string; weapon?: string}>;
 type BodyBounds = {left:number;right:number;top:number;bottom:number};
 type ActorBounds = BodyBounds & {id:number};
+type Contact = Readonly<{x:number; y:number; targetId?:number}>;
 type HealthAnchor = Readonly<{id:number; x:number; y:number; radius:number; health:number}>;
 type Float = {
     node: HTMLDivElement;
@@ -41,7 +42,8 @@ type Float = {
     scatterX: number;
     target: number | undefined;
     clusterSize: number;
-    chain?: {family: string; targets: number[]};
+    chainFamily?: string;
+    contacts?: readonly Contact[];
     amount: number;
     displayed: number;
     fromAmount: number;
@@ -188,9 +190,10 @@ export class CombatText {
         let reach = Math.max(...damaging.map(hit => (hit.x-x)*dx+(hit.y-y)*dy)) + 45;
         for (let step = 0; step < 4 && !projectWorld(this.renderer,x+dx*reach,y+dy*reach,this.clusterPoint,1.2).visible; step++) reach *= .5;
         const total = damaging.reduce((sum, hit) => sum + hit.damage!, 0);
-        this.add(x+dx*reach,y+dy*reach,this.clusterId--,total,'damage',
+        const group = this.add(x+dx*reach,y+dy*reach,this.clusterId--,total,'damage',
             damaging[0].damageElement ?? damaging[0].element ?? '',damaging.some(hit=>hit.lethal),
             false,'ability',false,damaging.length);
+        if (group) group.contacts = damaging;
         return true;
     }
     private showEffect(e: CombatEffect, periodic = e.source === 'status'): void {
@@ -224,10 +227,12 @@ export class CombatText {
         x: number, y: number, target: number | undefined, amount: number, kind: string,
         status: string, lethal: boolean, critical = false, source = '', periodic = false,
         clusterSize = 0, shell?: string, armorHit = false, armorBreak = false, weapon = '', chainFamily?: string,
-    ): void {
+    ): Float | undefined {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         if (this.reduced && kind === 'status') return;
-        const sameTarget = (p: Float) => target !== undefined ? p.target === target || p.chain?.targets.includes(target) : Math.hypot(p.x-x,p.y-y)<(kind === 'status'?72:25);
+        const sameTarget = (p: Float) => target !== undefined
+            ? p.target === target || (p.chainFamily && p.contacts?.some(hit => hit.targetId === target))
+            : Math.hypot(p.x-x,p.y-y)<(kind === 'status'?72:25);
         // A target receives one terminal mark. Late duplicate status/area receipts
         // must not recreate a cloud around an actor already confirmed killed.
         const killed = this.pool.find(p => p.life > 0 && p.lethal && sameTarget(p));
@@ -243,25 +248,25 @@ export class CombatText {
         const priority = lethal ? 5 : mergedBreak ? 4 : !periodic && (mergedCritical || total >= 30) ? 3 : !periodic && kind === 'damage' ? 2 : periodic ? 1 : 0;
         // A chain reaction can cross several frames. Keep pairs local, then sum
         // nearby kills before rounding. Retain every victim ID for late receipts.
-        let chain: Float['chain'];
+        let chain: Contact[] | undefined;
         if (chainFamily && target !== undefined && !merge) {
-            chain = {family:chainFamily, targets:[target]};
+            chain = [{x, y, targetId:target}];
             const nearby = this.pool.filter(p => p.life > 0 && p.age <= CHAIN_SECONDS &&
-                p.chain?.family === chainFamily && p.status === status && Math.hypot(p.x-x, p.y-y) <= CHAIN_RADIUS);
+                p.chainFamily === chainFamily && p.status === status && Math.hypot(p.x-x, p.y-y) <= CHAIN_RADIUS);
             const group = nearby.find(p => p.clusterSize > 1);
             if (group || nearby.length >= 2) {
                 if (entry) {entry.life=0; entry.node.hidden=true;}
                 entry = group ?? nearby[0];
                 for (const other of nearby) {
                     if (other !== entry && other.clusterSize > 1) continue;
-                    const ids = other.chain!.targets;
-                    x += other.x * ids.length;
-                    y += other.y * ids.length;
+                    const contacts = other.contacts!;
+                    x += other.x * contacts.length;
+                    y += other.y * contacts.length;
                     total += other.amount;
-                    chain.targets.push(...ids);
+                    chain.push(...contacts);
                     if (other !== entry) {other.life=0; other.node.hidden=true;}
                 }
-                clusterSize = chain.targets.length;
+                clusterSize = chain.length;
                 x /= clusterSize;
                 y /= clusterSize;
             }
@@ -278,7 +283,8 @@ export class CombatText {
         if (lethal) for (const p of this.pool) if (p !== entry && p.life > 0 && sameTarget(p)) {p.life=0;p.node.hidden=true;}
         const chainAge = chain && clusterSize > 1 ? entry.age : 0;
         if (chain && clusterSize > 1) target = entry.clusterSize > 1 ? entry.target : this.clusterId--;
-        entry.chain = chain;
+        entry.chainFamily = chain ? chainFamily : undefined;
+        entry.contacts = chain;
         const wasFresh = !merge;
         entry.shell = shell;
         entry.fromAmount = merge ? entry.displayed : amount;
@@ -341,10 +347,11 @@ export class CombatText {
         entry.baseHeight = kind === 'status' ? 26 : rankSize + 4;
         entry.width = entry.baseWidth;
         entry.height = entry.baseHeight;
+        return entry;
     }
     private damageLabel(entry: Float, amount: number): string {
         const hits = entry.clusterSize;
-        if (hits > 1 && entry.chain) return `${formatDamage(amount)} (${hits} kills)`;
+        if (hits > 1 && entry.chainFamily) return `${formatDamage(amount)} (${hits} kills)`;
         const value = hits > 1 ? `${formatDamage(amount)} (${hits} hits)` : formatDamage(amount);
         return entry.lethal ? `${value} ×` : value;
     }
@@ -387,14 +394,24 @@ export class CombatText {
                 setHudHidden(p.node, true);
                 continue;
             }
-            const point = projectWorld(this.renderer, p.x, p.y, p.point, 1.2);
+            let anchor: Contact = p;
+            const point = projectWorld(this.renderer, anchor.x, anchor.y, p.point, 1.2);
+            // A group can straddle the screen edge as the camera moves. Keep a
+            // visible contact as the fallback without changing the world center.
+            if (!point.visible && p.clusterSize > 1 && p.contacts) {
+                for (const contact of p.contacts) {
+                    if (!projectWorld(this.renderer, contact.x, contact.y, point, 1.2).visible) continue;
+                    anchor = contact;
+                    break;
+                }
+            }
             if (!point.visible || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
                 setHudHidden(p.node, true);
                 continue;
             }
             if (this.reduced && !p.lethal && p.source === 'status' && p.amount < 30) {setHudHidden(p.node, true);continue;}
             // Scale pop curve driven purely via transform: scale(), never inline fontSize.
-            projectWorld(this.renderer, p.x, p.y, p.floor, 0);
+            projectWorld(this.renderer, anchor.x, anchor.y, p.floor, 0);
             const projectedHeight = Math.abs(point.y - p.floor.y);
             const actorScale = projectedHeight > 1 ? Math.max(.92, Math.min(1.18, projectedHeight / 46)) : 1;
             let popScale = 1;
