@@ -6,27 +6,29 @@ import math
 
 from enemy_heavy import FWD, SIDE, UP, Keys, minjerk
 from enemy_light import Light
+from snap import Snap
 
 
-class Artillery(Light):
+class Artillery(Snap, Light):
     TAKES = {}
 
     def __init__(self, arm, species):
         self.species = species
         # The warning is normalized to the simulation clock. The release
         # runs at 60 keys per second, with peak recoil inside the first six.
-        self.w, self.r = {"mortar": (41, 32), "quillback": (47, 29), "siren": (52, 33)}[species]
+        self.w, self.r = {"mortar": (41, 32), "quillback": (47, 29), "siren": (52, 33)}.get(species, (0, 0))
         super().__init__(arm, "spitter")
 
     def pose(self, action, t, seconds):
         if not self._ready:
             return super().pose(action, t, seconds)
         f = t * self.TAKES[action][1]
-        if action.endswith("release"):
-            f += self.w
         self.start()
         self.targets = {leg["name"]: (leg["ground"].copy(), True) for leg in self.limbs}
-        getattr(self, self.species)(f)
+        if self.TAKES[action][0] == "counter":
+            self.counter(action, f)
+        else:
+            getattr(self, self.species)(f + (self.w if action.endswith("release") else 0))
         self.finish(self.targets)
 
     def center_of_mass(self, x, height, pitch, roll=0):

@@ -226,16 +226,16 @@ elif species in ("skate", "leech", "needle", "blister"):
     actor = SwarmAttack(arm, species)
     prefixes = ("m10-",)
 elif species in ("weaver", "choir", "bell"):
-    from channel import Channel
+    from catch import Catch
 
-    actor = Channel(arm, species)
+    actor = Catch(arm, species)
     prefixes = ("m10-",)
     phases = (("channel", 180),)
-elif species in ("mortar", "quillback", "siren"):
+elif species in ("spitter", "mortar", "quillback", "siren"):
     from artillery import Artillery
 
     actor = Artillery(arm, species)
-    prefixes = ("m10-spit-",)
+    prefixes = ("m10-spit-",) if actor.w else ()
     phases = (("windup", actor.w), ("release", actor.r))
 else:
     HunterAttack.w, HunterAttack.s, HunterAttack.hit, HunterAttack.r = (
@@ -267,6 +267,11 @@ for prefix in prefixes:
             actor.hit if stage == "strike" else None,
         )
 
+if species in ("weaver", "choir", "bell", "spitter", "mortar", "quillback", "siren"):
+    w, s, r, hit = actor.counter_frames
+    bake("m10-windup", "counter", w)
+    bake("m10-strike", "counter", s, impact=hit)
+    bake("m10-recovery", "counter", r)
 if species in ("skate", "leech", "needle", "blister"):
     actor.register_tips()
     bake("m10-run", "travel", 36, stride=actor.stride)

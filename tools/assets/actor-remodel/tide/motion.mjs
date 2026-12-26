@@ -43,17 +43,20 @@ function combatStand(source, bank) {
 // surfaces, then map curves back by joint name, never by Blender bone order.
 export async function strikes(io, doc, id) {
   if (!['mauler', 'bastion', 'ram', 'harrier', 'reaper', 'skate', 'leech', 'needle', 'blister',
-    'mortar', 'quillback', 'siren', 'weaver', 'choir', 'bell'].includes(id)) return;
+    'spitter', 'mortar', 'quillback', 'siren', 'weaver', 'choir', 'bell'].includes(id)) return;
   const dir = await mkdtemp(join(tmpdir(), 'tide-motion-'));
   try {
     const source = cloneDocument(doc);
+    // Only the sculpt and rig go into Blender. Leave the original
+    // Spitter's legacy actions, including its stand take, in the shipping GLB.
+    for (const clip of source.getRoot().listAnimations()) clip.dispose();
     for (const ext of source.getRoot().listExtensionsUsed()) ext.dispose();
     for (const mat of source.getRoot().listMaterials()) mat.dispose();
     for (const node of source.getRoot().listNodes()) {
       if (node.getMesh()?.getName().endsWith('__lod_low')) node.dispose();
     }
     await source.transform(prune({ keepLeaves: true, keepAttributes: true }));
-    const rig = rigs[id];
+    const rig = rigs[id] ?? id;
     // Heavy hands use the bespoke sockets measured directly on both ranks.
     if (rig !== 'brute') {
       const file = new URL('../../../../public/assets/models/motion/' + rig + '-motion.glb', import.meta.url);

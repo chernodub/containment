@@ -6,7 +6,18 @@ import type { Creature } from './progress';
 import type { Exhibit } from './archives';
 
 const initialView={yaw:-.65,pitch:.43,zoom:1};
-const poses: ReadonlyArray<[StudyPose,string]>=[['idle','Idle'],['walk','Move'],['attack','Attack']];
+const special: Partial<Record<Creature,string>> = {
+  spitter:'Spit', mortar:'Lob', quillback:'Volley', siren:'Beam',
+  weaver:'Ward', choir:'Mend', bell:'Pulse', ram:'Charge',
+  matron:'Brood', warden:'Charge',
+};
+
+export function selectStudy(view:SpecimenView, id:Creature) {
+  view.id=id;
+  if(id==='matron'||id==='warden')view.elite=false;
+  if(view.pose==='melee'&&!special[id])view.pose='attack';
+  return special[id];
+}
 
 export function newStudy(id:Creature):SpecimenView {
   return {...initialView,id,pose:'idle',elite:false,slow:false,paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
@@ -14,6 +25,9 @@ export function newStudy(id:Creature):SpecimenView {
 
 export function specimenStage(view:SpecimenView, item:Exhibit, index:number) {
   const boss=view.id==='warden'||view.id==='matron';
+  const action=special[view.id];
+  const poses: [StudyPose,string][]=[['idle','Idle'],['walk','Move'],['attack',action??'Attack']];
+  if(action)poses.push(['melee','Melee']);
   return `<section class="study-stage" aria-label="Specimen viewer">
     <div class="study-glass">
       ${specimenImage(view.id,view.elite)}

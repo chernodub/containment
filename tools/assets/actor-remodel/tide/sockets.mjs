@@ -18,7 +18,7 @@ const contacts = {
   mortar:    ['horn', 4.231, 0, 4.071],
   siren:     ['horn', 4.318, 0, 3.166],
   carrier:   ['claw.R', 7.177, -2.656, 1.379],
-  weaver:    ['mandible_up.R', 7.146, -1.228, 6.018],
+  weaver:    ['claw.R', 7.116, -1.694, .641],
   choir:     ['mandible_low.R', 7.248, -.986, 6.737],
   bell:      ['tendril.R', 8.158, -3.622, 2.514],
   brute:     ['claw.r', 3.226, -2.971, 1.184],

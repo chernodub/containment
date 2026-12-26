@@ -83,7 +83,7 @@ Your suit shows your two strongest Divisions on the helmet and shoulders. The le
 
 **Pause → Threats** shows enemies in view, with a portrait and advice for each attack. Active warnings come first. You can also review enemies defeated earlier in the run.
 
-**Specimens** records the 21 enemy families and two guardians. Defeat a creature in Expedition or Infinite to recover its scan. In **Headquarters → Service bays → Specimens**, choose **Inspect in 3D** to compare standard and elite forms. Drag or use the arrow keys to turn, scroll or use + and − to zoom, and press Home to reset the view. Press Space while the model has focus to pause or play. Select **1×** to slow an attack to **0.4×** and see which limb leads it.
+**Specimens** records the 21 enemy families and two guardians. Defeat a creature in Expedition or Infinite to recover its scan. In **Headquarters → Service bays → Specimens**, choose **Inspect in 3D** to compare standard and elite forms. The artillery, support creatures, Gore ram and guardians have separate buttons for their signature move and **Melee**. Drag or use the arrow keys to turn, scroll or use + and − to zoom, and press Home to reset the view. Press Space while the model has focus to pause or play. Select **1×** to slow an attack to **0.4×** and see which limb leads it.
 
 Each defeat or victory pays one part, plus one on your first return or a run with a new scan, blueprint or distance record. Every two sectors cleared add one part. Victory adds two more. Infinite earns parts every three levels gained, up to five extra, and keeps its own starting conditions. Parts stop accruing when you can afford every remaining upgrade.
 

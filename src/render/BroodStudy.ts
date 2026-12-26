@@ -11,7 +11,7 @@ import type { ActorPool } from './ActorPool';
 import type { ActorModel } from './models';
 
 type Species = StandardEnemyId | GuardianKind;
-export type StudyPose = 'idle' | 'walk' | 'attack';
+export type StudyPose = 'idle' | 'walk' | 'attack' | 'melee';
 export type SpecimenView = {
   id: Species;
   elite: boolean;
@@ -38,6 +38,11 @@ const attacks: Partial<Record<Species,Stage>> = {
   spitter:[.73,-.08], mortar:[.728,-.03,1.025], siren:[.72,0,1.25], quillback:[.73,0,1.10],
   carrier:[.75,.06], choir:[.696,-.02,1.12], bell:[.69,0,1.12], weaver:[.68,-.03,1.18],
   brute:[1.06,.31,1.31], ram:[.665,.012,1.16], mauler:[.995,.32,1.27], bastion:[.817,.292,1.05], matron:[.67,0,1.21],
+};
+const melee: Partial<Record<Species,Stage>> = {
+  spitter:[.872,.123,1.05], mortar:[.823,.165,1.1], quillback:[.824,.14,1.16], siren:[.735,.10,1.31],
+  weaver:[.792,.12,1.16], choir:[.782,.04,1.08], bell:[.829,.09,1.12], ram:[.912,.229,1.21],
+  warden:[.745,.03,1.07], matron:[.71,.012,1.12],
 };
 const strides: Partial<Record<Species,Stage>> = {
   crawler:[.72,0], leech:[.72,.037,1.08], blister:[.727,.04,1.09], skate:[.69,.035,1.46], needle:[.665,0,1.1],
@@ -293,7 +298,7 @@ export class BroodStudy {
     const depth=Math.max(this.extent.x,this.extent.z);
     this.shade.measure(actor.root,box,depth);
     this.relief.measure(actor.root,id,depth);
-    const [size,travel,rise=1]=(view.pose==='attack'?attacks[id]:view.pose==='walk'?strides[id]:rest)??rest;
+    const [size,travel,rise=1]=(view.pose==='melee'?melee[id]:view.pose==='attack'?attacks[id]:view.pose==='walk'?strides[id]:rest)??rest;
     const radius=size*depth;
     this.rise=rise;
     this.center.z+=travel*depth;
@@ -307,12 +312,13 @@ export class BroodStudy {
     Object.assign(this.key.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:.1,far:span*8});
     this.key.shadow.camera.updateProjectionMatrix();
     if(view.paused && view.pose!=='idle'){
-      const frames=view.pose==='walk'?12:Math.round(this.windup(view.id,view.elite)*.85*30);
+      const frames=view.pose==='walk'?12:Math.round(this.windup(view)*.85*30);
       for(let i=0;i<frames;i++)this.advance(view,1/30);
     }
   }
 
-  private windup(id:Species,elite:boolean){
+  private windup({id,elite,pose}:SpecimenView){
+    if(pose==='melee')return MELEE_ATTACKS[familyOf(id)].windupMs/1000*(elite?ELITE_MELEE_WINDUP_SCALE:1);
     if(id==='matron')return 1;
     if(id==='warden')return .85;
     const power=SPECIES_POWER[id];
@@ -325,12 +331,14 @@ export class BroodStudy {
 
   private advance(view:SpecimenView,dt:number){
     const actor=this.actor!,id=view.id;
-    if(view.pose==='attack'){
+    if(view.pose==='attack'||view.pose==='melee'){
+      const primary=view.pose==='attack';
       const family=familyOf(id),profile=MELEE_ATTACKS[family];
-      const first=this.windup(id,view.elite);
-      const charge=id==='ram'||id==='warden', channel=id==='weaver'||id==='choir'||id==='bell';
-      const spit=shoots(id)||id==='siren'||id==='matron';
-      const power=SPECIES_POWER[family];
+      const first=this.windup(view);
+      const charge=primary&&(id==='ram'||id==='warden');
+      const channel=primary&&(id==='weaver'||id==='choir'||id==='bell');
+      const spit=primary&&(shoots(id)||id==='siren'||id==='matron');
+      const power=primary?SPECIES_POWER[family]:undefined;
       const active=charge?ENEMY_ATTACK_SHAPES.chargeDurationMs/1000:
         power?activePowerMs(power.id)/1000:spit?.38:profile.strikeMs/1000;
       const recovery=power?powerRecoveryMs(power.id)/1000:profile.recoveryMs*(view.elite?ELITE_MELEE_RECOVERY_SCALE:1)/1000;
@@ -346,7 +354,7 @@ export class BroodStudy {
       const progress=t<windup?t/windup:strike?(t-windup)/active:
         Math.min(1,(t-windup-active)/recovery);
       actor.setThreat?.((spit||charge)?left*1000:0,left?(spit?'spit':charge?'charge':null):null,championOf(id),1,windup*1000);
-      actor.setBossState?.(0,id==='matron'?left*1000:0,charge&&strike?(windup+active-t)*1000:0,id==='matron'&&strike?6000:0);
+      actor.setBossState?.(0,primary&&id==='matron'?left*1000:0,charge&&strike?(windup+active-t)*1000:0,primary&&id==='matron'&&strike?6000:0);
       const phase=spit||charge||channel?'approach':left?'windup':strike?'strike':progress<1?'recovery':'approach';
       const duration=left?windup:strike?active:recovery;
       actor.setAttackState?.(phase,progress,bearing,profile.shape,channel&&power&&progress<1?{

@@ -67,10 +67,19 @@ export function deckGuides(id, joints, names, matrices) {
       guide(rear, rear, [-.713, .502*s, .022]);
       guide(fore, fore, [.63, .49*s, .022]);
     }
-    if (id === 'spitter' || id === 'mortar') {
-      const pad = 'hand2' + suffix;
-      guide('hand1' + suffix, pad, [3.28, 1.917*s, .044]);
+    if (id === 'spitter' || id === 'mortar' || id === 'quillback' || id === 'siren') {
+      // The wrist rolls onto the inner corner as it catches a short bite.
+      guide('hand1' + suffix, 'hand2' + suffix, [3.28, 1.917*s, .044], [3.28, 1.49*s, .042]);
     }
+    if (id === 'matron') {
+      guide('skull', 'mandible_' + s, [.341*s,.407,1.671], [.427*s,.387,1.462]);
+      guide('brood_sac', 'valve_' + s, [.207*s,.586,-1.649], [.075*s,.596,-1.669]);
+      // The rear feet bear the collar when the whole clutch swings forward.
+      guide('tibia_' + s + '_1', 'tibia_' + s + '_1', [1.303*s,.003,.569]);
+      guide('tibia_' + s + '_2', 'tibia_' + s + '_2', [1.356*s,.002,-.198]);
+      guide('tibia_' + s + '_3', 'tibia_' + s + '_3', [1.161*s,.003,-.893]);
+    }
+    if (id === 'weaver') guide(wrist, wrist, [7.116, 1.694*s, .641]);
     if (id === 'carrier') guide(wrist, wrist, [6.712, 2.595*s, .425]);
     if (id === 'needle') {
       const rear = s < 0 ? 'leg2_lower' : 'leg3_lower';
@@ -91,5 +100,5 @@ export function deckGuides(id, joints, names, matrices) {
     guide('crop', 'crop', [-.855, -.064, .194]);
     guide('crop', 'fluke', [-1.277, .032, .278], [-1.054, -.062, .212]);
   }
-  if (id === 'matron') guide('skull', 'skull', [0, .322, 1.271]);
+  if (id === 'matron') guide('skull', 'skull', [0, .322, 1.271], [0, .35, 1.426], [.08,.342,1.128], [-.08,.342,1.128]);
 }

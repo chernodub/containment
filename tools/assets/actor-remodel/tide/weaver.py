@@ -1,10 +1,10 @@
 """Weaver. Two tensioned harps carry silk from the narrow spinnerets.
 The lifted frame opens over the ally while the abdomen twists underneath."""
 
-from math import sin
-from kit import V, up, side, sides, elite, hinge, sweep, rib, hood, fang, hook, bulb, sucker
+from math import sin, cos, tau
+from kit import V, up, side, front, sides, elite, hinge, sweep, rib, hood, fang, hook, bulb, sucker
 from anatomy import mouth
-from widow import walk, thorax
+from widow import walk, thorax, arm
 
 walk("ink" if not elite else "bronze", 0.786, barbs=True)
 thorax(0.947)
@@ -114,6 +114,47 @@ for s, suffix in sides:
             1.1,
             11,
         )
+    # Spindle-sized forelimbs fold in the shadow of the two great harps.
+    # An ivory shuttle with a cut-back barb passes between the two threads.
+    needle, joint, region = arm(s, suffix, colour, 0.561)
+    start = joint + up * 0.391
+    sweep(
+        needle,
+        [
+            (*start, 0.364, 0.338),
+            (7.661, 2.826 * s, 4.373, 0.539, 0.509),
+            (7.853, 2.851 * s, 3.529, 0.413, 0.413),
+            (7.921, 2.613 * s, 2.563, 0.308, 0.349),
+            (7.732, 2.227 * s, 1.174, 0.161, 0.227),
+            (7.116, 1.694 * s, 0.641, 0.017, 0.024),
+        ],
+        "ivory",
+        region,
+        y,
+        10,
+        2,
+        0.172,
+        0.139,
+    )
+    thread = []
+    for j in range(19):
+        f = j / 18
+        spine = V((7.643 + f * 0.324, (2.841 - 0.232 * f) * s, 4.52 - f * 1.851))
+        thread.append(spine + (front * cos(f * tau * 2.4) + y * sin(f * tau * 2.4)) * (0.512 - 0.204 * f))
+    rib(needle, thread, 0.102, colour, region, n=5)
+    fang(
+        needle,
+        (7.731, 2.37 * s, 1.691),
+        (8.294, 2.57 * s, 2.294),
+        (8.77, 2.623 * s, 3.091),
+        0.293,
+        "bone",
+        region,
+        y,
+        n=8,
+    )
+    if elite:
+        hook(needle, region, joint, (6.681, 3.276 * s, 3.074), (5.887, 3.498 * s, 1.711), 0.44, "amber", 10)
     # Short venom fangs are carried low, separated from the silk frame.
     fang(
         "mandible_up" + suffix,

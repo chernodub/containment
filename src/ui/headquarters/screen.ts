@@ -15,7 +15,7 @@ import {ARMORY,CLEAR_TARGET,canUpgrade,readyWeapon,readyPerk,readyBay,maxUpgrade
   type Archive,type Bay,type Headquarters,type Receipt} from './progress';
 import {archives,archiveGoal,collections,newTapes,type Exhibit} from './archives';
 import type { SpecimenView } from '../../render/BroodStudy';
-import { bindStudy, newStudy, specimenStage, specimenShelf } from './specimens';
+import { bindStudy, newStudy, selectStudy, specimenStage, specimenShelf } from './specimens';
 import { CREATURES } from './progress';
 import '../styles/headquarters.css';
 
@@ -150,8 +150,7 @@ export class HeadquartersScreen {
       const creature=CREATURES.find(id=>id===this.entry?.id);
       if(!creature||this.section!=='bays'||key!=='specimens'||!this.entry)this.study=undefined;
       else{
-        this.study.id=creature;
-        if(creature==='matron'||creature==='warden')this.study.elite=false;
+        selectStudy(this.study,creature);
         stage=specimenStage(this.study,this.entry,this.entries.indexOf(this.entry)+1);
       }
     }

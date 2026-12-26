@@ -28,14 +28,16 @@ function loadAsset(name:AssetName,loader:GLTFLoader):Promise<GLTF>{
   // Share locomotion, construction pose and fallback clips. A strike baked
   // on this particular skin takes precedence over the shared attack, with
   // its own contact frame. Each live actor still has an independent mixer.
-  if(isBroodSpecies(name)){
-   const shared=await loadAsset(rigAssets[SPECIES_RIG[name]],loader);
-   const overrides=new Set(asset.animations.map((clip,i)=>{
-    Object.assign(clip,{userData:{...asset.parser.json.animations[i].extras,broodSequence:true}});
-    return clip.name;
-   }));
-   for(const clip of shared.animations)if(!overrides.has(clip.name))asset.animations.push(clip);
-  }else asset.animations.push(...await loadAuthoredMotion(name,loader));
+  const shared=isBroodSpecies(name)
+   ? (await loadAsset(rigAssets[SPECIES_RIG[name]],loader)).animations
+   : await loadAuthoredMotion(name,loader);
+  const local=new Set<string>();
+  asset.animations.forEach((clip,i)=>{
+   if(!clip.name.startsWith('m10-'))return;
+   Object.assign(clip,{userData:{...asset.parser.json.animations[i].extras,broodSequence:true}});
+   local.add(clip.name);
+  });
+  for(const clip of shared)if(!local.has(clip.name))asset.animations.push(clip);
   registerAsset(name,asset);
   return asset;
  }).finally(()=>pending.delete(name));
