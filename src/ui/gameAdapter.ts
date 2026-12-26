@@ -544,6 +544,11 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   const suspended = options.paused ?? (game.status === 'paused');
   const paused = suspended || !!options.loading;
   const scene=getCampaign(game);
+  // Give the glass and the first caption a short establishing beat. Use the
+  // scene clock so a slow first paint can't leave PURSER talking over the
+  // launch menu. Skipping straight to the strike cancels this entrance.
+  const wakeLead = scene?.beat === 'sealed' ? .22 : 0;
+  const waking = !!scene && scene.seconds < wakeLead;
   const silentEnding=!!scene && isExpeditionWon(game);
   const playing = game.status === 'playing' && !options.loading && !silentEnding;
   if (playing && !paused && capstoneCues.delete(game)) playPresentationCue(audio, 'capstone-reveal');
@@ -587,7 +592,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
         : scene.opening&&['sealed','cracked','opening'].includes(scene.beat)?'pod'
         : game.node.depth>=14 || (game.node.depth===13&&scene.beat!=='shaft-eye')?'isolated':'quiet';
       const source=beat?.action?.site ?? beat?.shot;
-      audio.syncCampaign(scene.lineIndex===0?beat?.cue??null:null, scene.revision, mix,
+      audio.syncCampaign(!waking && scene.lineIndex===0?beat?.cue??null:null, scene.revision, mix,
         source?(source.x-game.player.x)/460:0, scene.line?.[0]==='PURSER');
     } else audio.syncCampaign(null,0,silentEnding?'silence':'normal');
   }
@@ -595,7 +600,8 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   // quiet. Loading holds the line at its stored age and can warm the next one.
   if (audio.syncDialogue) {
     const story = game.status === 'playing' || game.status === 'paused' ? scene : undefined;
-    audio.syncDialogue(dialogueId(story?.line), story?.lineAge ?? 0, paused, upcomingDialogue(story));
+    audio.syncDialogue(dialogueId(story?.line), Math.max(0, (story?.lineAge ?? 0) - wakeLead),
+      paused || waking, upcomingDialogue(story));
   }
   // Terminal stingers clear their own loops and must precede any whole-engine stop.
   if (lifecycle.status !== game.status && !paused) {
