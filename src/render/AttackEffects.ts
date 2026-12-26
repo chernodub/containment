@@ -29,7 +29,10 @@ import { DECK_Y_BURST, hash1 } from './vfx/core/VfxMotion';
 import type { VfxPaletteId } from './vfx/core/VfxPalette';
 
 const WHITE = new T.Color(0xffffff);
-const NATIVE_WARNING_CAPACITY = 2 + 64;
+const WARNING_LIMIT = 57;
+// In the most spread-out case every hazard has its own quad. Keep the
+// existing space for every spitter, recovery cue and elite on top of that.
+const NATIVE_WARNING_CAPACITY = WARNING_LIMIT + 1 + 64;
 const meleeWarningWeight = (family: string, elite = false) =>
   family === 'crawler' ? (elite ? .17 : .12) : family === 'stalker' ? .56 : family === 'brute' || family === 'carrier' ? .48 : elite ? .34 : .24;
 
@@ -61,8 +64,8 @@ void main(){vShape=effectShape;vFrame=effectFrame;vUv=uv;vColor=instanceColor;vA
 
 const fragment = `uniform float flashScale;varying float vFrame;uniform float style;varying vec4 vShape;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;
 ${ELITE_INK}
-uniform vec4 warningOrigin[57];uniform vec4 warningSize[57];uniform vec4 warningTime[57];
-uniform vec2 warningMarine;uniform int warningCount;uniform int primaryWarning;uniform float warningFillScale;varying vec2 warningWorld;
+uniform vec4 warningOrigin[${WARNING_LIMIT}];uniform vec4 warningSize[${WARNING_LIMIT}];uniform vec4 warningTime[${WARNING_LIMIT}];
+uniform int primaryWarning;uniform float warningFillScale;varying vec2 warningWorld;
 void main(){vec2 p=vUv*2.0-1.0;float d=length(p);float alpha=vAlpha;vec3 color=vColor;
 if(style>6.5){
  if(vFrame<-.5){
@@ -139,13 +142,11 @@ else if(style>5.5 && vFrame>.5){
 else{
  float fill=0.,core=0.,key=0.,pulseInk=0.,queuedInk=0.,laneBoundary=1e4;
  float sweepInk=0.,laneFocus=0.,laneSparks=0.,crest=0.;
- // Stationary grain on the deck. Each strike sweeps through it, so
- // overlapping silhouettes share a worn surface and one readable edge.
- vec2 grit=mat2(16.1,8.5,-11.3,20.7)*warningWorld;
- float grain=.53*sin(grit.x)+.31*sin(grit.y*2.7)+.16*sin(grit.x*4.8-grit.y);
+ float grain=0.;
+ bool painted=false;
  float leakRim=0.,leakTeeth=0.,leakBase=0.,leakFill=0.;
- for(int i=0;i<57;i++){
-  if(i>=warningCount)break;
+ int first=int(vShape.x+.5),end=int(vShape.y+.5);
+ for(int i=first;i<end;i++){
   vec4 o=warningOrigin[i],sz=warningSize[i],tm=warningTime[i];
   vec2 delta=warningWorld-o.xy;
   vec2 q=vec2(dot(delta,o.zw),dot(delta,vec2(-o.w,o.z)));
@@ -160,6 +161,13 @@ else{
   }
   if(boundary>.08)continue;
   if(tm.z<0.){queuedInk=max(queuedInk,.18*(1.-smoothstep(.008,.028,abs(boundary))));continue;}
+  // Only inked pixels need the stationary deck grain. Overlapping
+  // silhouettes share that surface and one readable edge.
+  if(!painted){
+   vec2 grit=mat2(16.1,8.5,-11.3,20.7)*warningWorld;
+   grain=.53*sin(grit.x)+.31*sin(grit.y*2.7)+.16*sin(grit.x*4.8-grit.y);
+   painted=true;
+  }
   if(tm.z>1.5){
    float depth=-boundary;
    float tooth=abs(fract(atan(q.y,q.x)*2.864789+.5+.1*grain)-.5);
@@ -254,6 +262,7 @@ else{
    pulseInk=max(pulseInk,stroke*pulse);
   }
  }
+ if(!painted&&queuedInk<.003)discard;
  float hullDistance=abs(laneBoundary);
  // A near-black keyline keeps the hot edge legible on amber deck lights.
  float hullInk=(.31+.46*laneFocus+.09*grain)*(1.-smoothstep(.009,.031,hullDistance));
@@ -348,21 +357,25 @@ export class AttackEffects {
   private readonly priorityPoint = new T.Vector3();
   private readonly warningMarineShape: { kind: 'cone' | 'line'; range: number; width: number; halfAngle: number } = { kind: 'cone', range: 0, width: 0, halfAngle: 0 };
   private readonly primaryWarning = { value: -1 };
-  private readonly warningOrigins = Array.from({ length: 57 }, () => new T.Vector4());
-  private readonly warningSizes = Array.from({ length: 57 }, () => new T.Vector4());
-  private readonly warningTimes = Array.from({ length: 57 }, () => new T.Vector4());
+  private readonly warningOrigins = Array.from({ length: WARNING_LIMIT }, () => new T.Vector4());
+  private readonly warningSizes = Array.from({ length: WARNING_LIMIT }, () => new T.Vector4());
+  private readonly warningTimes = Array.from({ length: WARNING_LIMIT }, () => new T.Vector4());
   private readonly originBuffer = new Float32Array(this.warningOrigins.length * 4);
   private readonly sizeBuffer = new Float32Array(this.warningSizes.length * 4);
   private readonly timeBuffer = new Float32Array(this.warningTimes.length * 4);
   private lastStrikeOwner = -1;
   private releaseStrength = 0;
-  private readonly warningOwners = new Int32Array(57);
-  private readonly warningFamilies: string[] = Array(57).fill('');
-  private readonly warningParents = new Int16Array(57);
-  private readonly warningSoonest = new Int16Array(57);
-  private readonly unionCount = { value: 0 };
+  private readonly warningOwners = new Int32Array(WARNING_LIMIT);
+  private readonly warningFamilies: string[] = Array(WARNING_LIMIT).fill('');
+  private readonly warningParents = new Int16Array(WARNING_LIMIT);
+  private readonly warningSoonest = new Int16Array(WARNING_LIMIT);
+  private warningCount = 0;
+  private readonly patches = Array.from({ length: WARNING_LIMIT }, () => ({
+    minX: 0, minZ: 0, maxX: 0, maxZ: 0, first: 0, end: 0,
+  }));
+  private patchCount = 0;
   private readonly unionFillScale = { value: 1 };
-  private warningMinX = 0; private warningMinZ = 0; private warningMaxX = 0; private warningMaxZ = 0; private warningCoverage = 0;
+  private warningCoverage = 0;
 
   private readonly dummy = new T.Object3D();
   private readonly forward = new T.Vector3();
@@ -452,11 +465,9 @@ export class AttackEffects {
     this.hostileWarningMesh.renderOrder = 30;
     (this.hostileWarningMesh.material as T.Material).depthTest = true;
     Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms, {
-      warningMarine: { value: new T.Vector2() },
       warningOrigin: { value: this.originBuffer },
       warningSize: { value: this.sizeBuffer },
       warningTime: { value: this.timeBuffer },
-      warningCount: this.unionCount,
       primaryWarning: this.primaryWarning,
       warningFillScale: this.unionFillScale,
     });
@@ -960,14 +971,14 @@ export class AttackEffects {
   }
 
   private queueWarning(x: number, z: number, radius: number, length: number, angle: number, arc: number, kind: number, progress: number, remaining: number, heavy: boolean, marineX: number, marineZ: number, marineRadius: number, family = '', outlineOnly = false, owner = -1) {
-    const i = this.unionCount.value;
-    if (i >= 57 || radius <= 0) return;
+    const i = this.warningCount;
+    if (i >= WARNING_LIMIT || radius <= 0) return;
     this.warningOwners[i] = owner;
     this.warningFamilies[i] = family;
     this.warningOrigins[i].set(x, z, Math.cos(angle), Math.sin(angle));
     this.warningSizes[i].set(radius, length, arc, kind);
     this.warningTimes[i].set(progress, Math.max(0, remaining) / 1000, outlineOnly ? -1 : family === 'leak' ? 2 : heavy ? 1 : 0, 0);
-    this.unionCount.value++;
+    this.warningCount++;
     const shape = this.warningMarineShape;
     shape.kind = kind === 1 ? 'line' : 'cone'; shape.range = kind === 1 ? length : radius; shape.width = radius * 2; shape.halfAngle = arc;
     const hits = kind === 0 ? Math.hypot(marineX - x, marineZ - z) <= radius + marineRadius : meleeStrikeContains(shape, x, z, angle, marineX, marineZ, marineRadius);
@@ -975,8 +986,7 @@ export class AttackEffects {
     if (!outlineOnly && hits && (previous < 0 || remaining / 1000 < this.warningTimes[previous].y)) this.primaryWarning.value = i;
     const reach = radius + .14, endX = x + (kind === 1 ? Math.cos(angle) * length : 0), endZ = z + (kind === 1 ? Math.sin(angle) * length : 0);
     const minX = Math.min(x, endX) - reach, maxX = Math.max(x, endX) + reach, minZ = Math.min(z, endZ) - reach, maxZ = Math.max(z, endZ) + reach;
-    this.warningMinX = Math.min(this.warningMinX, minX); this.warningMaxX = Math.max(this.warningMaxX, maxX);
-    this.warningMinZ = Math.min(this.warningMinZ, minZ); this.warningMaxZ = Math.max(this.warningMaxZ, maxZ);
+    this.coverWarning(i, minX, minZ, maxX, maxZ);
     if (this.priorityCamera) {
       let l = 1, r = -1, t = 1, b = -1;
       for (let k = 0; k < 4; k++) {
@@ -989,9 +999,33 @@ export class AttackEffects {
     }
   }
 
+  /** One quad per disjoint region, still a single draw. Intersecting bounds
+   * must coalesce, including intersections created by a merge, or overlapping
+   * warnings would blend twice. Preserve the global leader and timing indices. */
+  private coverWarning(index: number, minX: number, minZ: number, maxX: number, maxZ: number) {
+    let first = index;
+    for (let j = 0; j < this.patchCount;) {
+      const patch = this.patches[j];
+      if (maxX < patch.minX || maxZ < patch.minZ || minX > patch.maxX || minZ > patch.maxZ) {
+        j++;
+        continue;
+      }
+      minX = Math.min(minX, patch.minX); maxX = Math.max(maxX, patch.maxX);
+      minZ = Math.min(minZ, patch.minZ); maxZ = Math.max(maxZ, patch.maxZ);
+      first = Math.min(first, patch.first);
+      this.patches[j] = this.patches[--this.patchCount];
+      this.patches[this.patchCount] = patch;
+      j = 0;
+    }
+    const patch = this.patches[this.patchCount++];
+    patch.minX = minX; patch.maxX = maxX;
+    patch.minZ = minZ; patch.maxZ = maxZ;
+    patch.first = first; patch.end = index + 1;
+  }
+
   private warningRoot(i: number): number { while (this.warningParents[i] !== i) i = this.warningParents[i]; return i; }
   private groupWarnings() {
-    const n = this.unionCount.value;
+    const n = this.warningCount;
     for (let i = 0; i < n; i++) { this.warningParents[i] = i; this.warningSoonest[i] = i; }
     for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
       if (this.warningTimes[i].z < 0 || this.warningTimes[j].z < 0) continue;
@@ -1286,8 +1320,8 @@ export class AttackEffects {
     this.boons.update(dt, game, this.warningFrustum, low, calm, flash);
     this.vfx.update(dt, camera);
 
-    this.primaryWarning.value = -1; this.unionCount.value = 0; this.warningCoverage = 0;
-    this.warningMinX = this.warningMinZ = Infinity; this.warningMaxX = this.warningMaxZ = -Infinity;
+    this.primaryWarning.value = -1;
+    this.warningCount = this.patchCount = this.warningCoverage = 0;
     let write = 0;
     for (const w of this.stableWarnings) {
       w.age += dt;
@@ -1320,17 +1354,21 @@ export class AttackEffects {
       if (this.warningVisible(w.x, w.z, w.radius)) this.queueWarning(w.x, w.z, w.radius, 0, 0, 0, 0, w.progress, (1 - w.progress) * 1000, true, marineX, marineZ, marineRadius);
     }
     this.groupWarnings();
-    (this.hostileWarningMesh.material as T.ShaderMaterial).uniforms.warningMarine.value.set(marineX, marineZ);
     this.unionFillScale.value = Math.min(1, .028 / Math.max(.028, this.warningCoverage));
-    if (this.unionCount.value) {
-      this.dummy.position.set((this.warningMinX + this.warningMaxX) * .5, .04, (this.warningMinZ + this.warningMaxZ) * .5);
+    const attributes = this.hostileWarningMesh.geometry.attributes;
+    for (let i = 0; i < this.patchCount; i++) {
+      const { minX, minZ, maxX, maxZ, first, end } = this.patches[i];
+      this.dummy.position.set((minX + maxX) * .5, .04, (minZ + maxZ) * .5);
       this.dummy.rotation.set(-Math.PI / 2, 0, 0);
-      this.dummy.scale.set((this.warningMaxX - this.warningMinX) * .5, (this.warningMaxZ - this.warningMinZ) * .5, 1);
+      this.dummy.scale.set((maxX - minX) * .5, (maxZ - minZ) * .5, 1);
       this.dummy.updateMatrix();
-      this.hostileWarningMesh.setMatrixAt(0, this.dummy.matrix);
-      this.hostileWarningMesh.setColorAt(0, WHITE);
+      this.hostileWarningMesh.setMatrixAt(i, this.dummy.matrix);
+      this.hostileWarningMesh.setColorAt(i, WHITE);
+      attributes.effectShape.setXYZW(i, first, end, 0, 0);
+      attributes.effectFrame.setX(i, 0);
+      attributes.effectAlpha.setX(i, 1);
     }
-    const cues = this.drawShooterCues(this.unionCount.value ? 1 : 0, dt, camera, viewport);
+    const cues = this.drawShooterCues(this.patchCount, dt, camera, viewport);
     this.nativeCount = this.drawRecovery(this.drawFirstLimb(cues, targets, strikePosition), targets, actorPosition);
     this.finish(this.hostileWarningMesh, this.elite.draw(this.hostileWarningMesh, this.nativeCount, dt));
   }
@@ -1375,7 +1413,6 @@ export class AttackEffects {
     const frame = mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute;
     const shape = mesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute;
     const alpha = mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;
-    frame.setX(0, 0); alpha.setX(0, 1);
     for (const [id, cue] of this.shooters) {
       if (cue.fade >= 0) {
         cue.fade = Math.max(0, cue.fade - dt);
@@ -1412,7 +1449,7 @@ export class AttackEffects {
     this.rocketTrails.clear(); this.liveRockets.clear();
     this.shooters.clear(); this.activeShooters.clear(); this.stableWarnings.length = 0;
     for (const warning of this.nativeWarnings) warning.active = false;
-    this.unionCount.value = 0; this.bossWarning = null;
+    this.warningCount = this.patchCount = 0; this.bossWarning = null;
     this.boons.clear(); this.ichor.clear(); this.vfx.clear();
     this.hostileMesh.count = 0; this.hostileWarningMesh.count = 0;
   }

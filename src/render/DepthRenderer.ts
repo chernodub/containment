@@ -12,7 +12,7 @@ import {arenaAperture} from './lighting/ArenaAperture';
 import {FODDER_VISUAL_SCALE,OVERLAP_ALIVE,swarmAct} from '../game/waves/swarmTuning';
 import {ARENA_APERTURE} from './lighting/RoomValueStandard';
 import {rigAccent} from './ActorIdentity';
-import {FloorChoiceMarkers,type StoryHoldGrace} from './markers/FloorChoiceMarkers';
+import {FloorChoiceMarkers} from './markers/FloorChoiceMarkers';
 import { PincerPresentation } from './world/PincerPresentation';
 import { emitCastPulse } from './lighting/CastPulse';
 import {setRoomBlackout,setRoomKeyFloor,setSurfacePaintDiagnostic} from './lighting/LocalLightShading';
@@ -815,7 +815,8 @@ export class DepthRenderer {
   if(this.roomWarmPending){this.deferredRoom={node,environment};return;}
   this.frameRevision++;
 
-  this.floorChoiceMarkers.resetReserve();
+  this.floorChoiceMarkers.resetRoom();
+  this.siegeBoundary.root.visible = false;
   const timing:RoomPreparationTiming={room:node.templateId,started:performance.now(),total:0,phases:{},compilePasses:0,textureUploads:0,programsBefore:this.renderer?.info?.programs?.length??0,programsAfter:0,materialProfiles:0};this.preparationTiming=timing;(this.preparationHistory??=[]).push(timing);if(this.preparationHistory.length>24)this.preparationHistory.shift();
   this.clearPools();
   this.roomDepth.detach();
@@ -1624,11 +1625,15 @@ export class DepthRenderer {
   this.floorChoiceMarkers.recovery.update(menu?undefined:game.recoveryGrille??game.encounterHatch,game.elapsed,this.room.map?.lowRecoveryGuard);
   this.room.map?.updateShutter?.(menu?undefined:game.relayShutterFrame);
   const reducedMotion=!!this.motionQuery?.matches;
-  const floorTime = reducedMotion ? .57 : game.elapsed;
-  const holdGrace=menu?undefined:(game as DepthGame & {storyHoldGrace?:StoryHoldGrace}).storyHoldGrace;
-  this.floorChoiceMarkers.update(menu||scene?[]:game.floorControls,game.geometry.breaches,UNIT,
-   menu?undefined:game.relayShelter,holdGrace,realDt,game.roomRevision,floorTime);
-  this.siegeBoundary.update(menu||scene?null:game.siege,p,enemies,floorTime);
+  // The siege getter retires while paused. A resize or graphics restore
+  // should redraw the last charged relay and both choices on the frozen deck.
+  if (game.status !== 'paused' || menu || scene) {
+   const floorTime = reducedMotion ? .57 : game.elapsed;
+   this.floorChoiceMarkers.update(menu || scene ? [] : game.floorControls, game.geometry.breaches, UNIT,
+    menu || scene ? undefined : game.relayShelter, menu || scene ? undefined : game.storyHoldGrace,
+    realDt, game.roomRevision, floorTime);
+   this.siegeBoundary.update(menu || scene ? null : game.siege, p, enemies, floorTime);
+  }
   this.pincerPresentation.update(game, UNIT, realDt, menu);
   const bossFrame = game.boss.snapshot;
   const bossWeight = !menu && bossFrame.active && !bossFrame.defeated;

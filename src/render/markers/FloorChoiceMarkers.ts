@@ -6,8 +6,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { DeckCurrent } from './DeckCurrent';
 import { BRASS, JADE, RIME } from './LiveBrush';
 
-// Insulated copper shoes belong to the sheltered bank. Keep its hexagonal
-// floor signal in the same mesh and follow the native selection after activation.
+// The copper shoes mark the first protected step along the route.
+// The actual far bank has a separate contact radius farther down the deck.
 function coveredBankHead(){
  const parts:T.BufferGeometry[]=[];
  const colors:number[]=[];
@@ -71,7 +71,11 @@ export class FloorChoiceMarkers {
  private readonly grilles=Array.from({length:2},()=>new T.Mesh(this.grilleGeometry,this.grilleMaterial));
  private reserve?:{x:number;y:number;life:number;entry?:string};
  closeReserve(x:number,y:number,entry?:string){this.reserve={x,y,life:3,entry};}
- resetReserve(){this.reserve=undefined;}
+ resetRoom() {
+   this.reserve = undefined;
+   this.graceCharge = 0;
+   this.coverGlyph.visible = this.current.mesh.visible = false;
+ }
  updateReserve(breaches:DepthGame['geometry']['breaches'],unit:number,dt:number){
   const reserve=this.reserve;
   if(reserve)reserve.life=Math.max(0,reserve.life-dt);
@@ -97,8 +101,10 @@ export class FloorChoiceMarkers {
    if (covered) this.coverGlyph.position.set(covered.x / unit, .055, covered.y / unit);
    this.current.begin();
    for (const choice of choices) {
-     if (covered && choice.kind === 'bank' && choice.id === '1') continue;
-     const x = choice.x / unit, z = choice.y / unit, r = choice.radius / unit;
+     const x = choice.x / unit, z = choice.y / unit;
+     // Only the non-interactive reserve light breathes. The native countdown
+     // wraps each second, so use the continuous (or reduced-motion) deck clock.
+     const r = (choice.kind === 'reserve' ? 38 + 3 * Math.sin(time * Math.PI * 2) : choice.radius) / unit;
      const failed = choice.kind === 'failed-bank';
      const ink = choice.kind === 'bank' && choice.id !== '0' ? RIME : BRASS;
      this.current.trace(ink, x, z, r, .058, failed ? .32 : .63, time);
