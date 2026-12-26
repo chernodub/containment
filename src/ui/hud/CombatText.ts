@@ -1,7 +1,8 @@
 import {formatDamage} from '../../game/formatDamage';
 import type { DepthRenderer } from '../../render/DepthRenderer';
-import { projectWorld, getViewportWidth, getViewportHeight, type ScreenPoint } from '../gameAdapter';
+import { projectActorBounds, projectWorld, getViewportWidth, getViewportHeight, type ScreenPoint } from '../gameAdapter';
 import type { HudEffect } from './effects';
+import type {ThreatIndicators} from './ThreatIndicators';
 import {hudObstructs, presentationObstructs} from './layout';
 import {icon} from '../icons';
 import {damageToken} from '../damageTokens';
@@ -13,6 +14,8 @@ const HIGHLIGHT_LIFE_SECONDS = .84;
 const KILL_LIFE_SECONDS = .78;
 const FADE_OUT_SECONDS = .22;
 const MAX_ANCHOR_OFFSET_PX = 78;
+const CHAIN_SECONDS = .1;
+const CHAIN_RADIUS = 160;
 const WEAPON_POP_PEAK: Readonly<Record<string, number>> = {
     rifle: 1.28,
     pistol: 1.34,
@@ -23,6 +26,8 @@ const WEAPON_POP_PEAK: Readonly<Record<string, number>> = {
 type CombatEffect = HudEffect & Readonly<{exposedHit?: boolean; critKind?: string; weapon?: string}>;
 type BodyBounds = {left:number;right:number;top:number;bottom:number};
 type ActorBounds = BodyBounds & {id:number};
+type Contact = Pick<CombatEffect, 'x' | 'y' | 'targetId' | 'id'>;
+type HealthAnchor = Readonly<{id:number; x:number; y:number; radius:number; health:number}>;
 type Float = {
     node: HTMLDivElement;
     glyph: HTMLSpanElement;
@@ -38,6 +43,8 @@ type Float = {
     scatterX: number;
     target: number | undefined;
     clusterSize: number;
+    chainFamily?: string;
+    contacts?: readonly Contact[];
     amount: number;
     displayed: number;
     fromAmount: number;
@@ -58,6 +65,7 @@ type Float = {
     placedX: number;
     placedY: number;
     placed: boolean;
+    clusterShift?: {x:number; y:number};
     baseWidth: number;
     baseHeight: number;
     rankSize: number;
@@ -81,6 +89,7 @@ export class CombatText {
     private readonly pool: Float[] = [];
     private readonly pendingAbilityHits: CombatEffect[] = [];
     private readonly clusterPoint: ScreenPoint = {x:0,y:0,visible:false};
+    private readonly statusBody: BodyBounds = {left:0,right:0,top:0,bottom:0};
     private readonly periodicHits = new Map<number,{effect:CombatEffect;count:number;remaining:number}>();
     private readonly castHits = new Map<string, CombatEffect[]>();
     private readonly eligibleCasts = new Set<string>();
@@ -95,7 +104,8 @@ export class CombatText {
     private onMotion = () => { this.reducedMotion = this.motion.matches; };
     constructor(private host: HTMLElement, private renderer: DepthRenderer,
         private locateTarget: (id:number) => {x:number;y:number;elite?:boolean;armor?:number} | null,
-        private playerPosition: () => {x:number;y:number}) {
+        private playerPosition: () => {x:number;y:number},
+        private healthAnchors: () => readonly HealthAnchor[]) {
         this.motion.addEventListener('change', this.onMotion);
         const fragment = document.createDocumentFragment();
         for (let i = 0; i < COMBAT_TEXT_CAPACITY; i++) {
@@ -182,9 +192,10 @@ export class CombatText {
         let reach = Math.max(...damaging.map(hit => (hit.x-x)*dx+(hit.y-y)*dy)) + 45;
         for (let step = 0; step < 4 && !projectWorld(this.renderer,x+dx*reach,y+dy*reach,this.clusterPoint,1.2).visible; step++) reach *= .5;
         const total = damaging.reduce((sum, hit) => sum + hit.damage!, 0);
-        this.add(x+dx*reach,y+dy*reach,this.clusterId--,total,'damage',
+        const group = this.add(x+dx*reach,y+dy*reach,this.clusterId--,total,'damage',
             damaging[0].damageElement ?? damaging[0].element ?? '',damaging.some(hit=>hit.lethal),
             false,'ability',false,damaging.length);
+        if (group) group.contacts = damaging;
         return true;
     }
     private showEffect(e: CombatEffect, periodic = e.source === 'status'): void {
@@ -198,8 +209,11 @@ export class CombatText {
         const isCrit = !!(e.critical || e.precision || e.exposedHit || e.critKind);
         const isArmorBreak = !!e.plateBroken;
         const isArmorHit = !isArmorBreak && e.contact === 'armor';
-        if (!throttled && (e.type === 'hit' || e.type === 'acid' || e.contact) && typeof e.damage === 'number' && e.damage > 0 && Number.isFinite(e.damage))
-            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, isCrit, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined, isArmorHit, isArmorBreak, e.weapon);
+        if (!throttled && (e.type === 'hit' || e.type === 'acid' || e.contact) && typeof e.damage === 'number' && e.damage > 0 && Number.isFinite(e.damage)) {
+            const chainFamily = e.source === 'boon' && !e.elite && !victim?.elite && !isCrit && !isArmorBreak && !isArmorHit
+                ? e.family : undefined;
+            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, isCrit, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined, isArmorHit, isArmorBreak, e.weapon, chainFamily);
+        }
         if (throttled) this.hitPips(e);
         // Never invent damage totals for old events. Element labels acknowledge real status events.
         if (e.type === 'hit' && e.elements)
@@ -214,11 +228,13 @@ export class CombatText {
     private add(
         x: number, y: number, target: number | undefined, amount: number, kind: string,
         status: string, lethal: boolean, critical = false, source = '', periodic = false,
-        clusterSize = 0, shell?: string, armorHit = false, armorBreak = false, weapon = '',
-    ): void {
+        clusterSize = 0, shell?: string, armorHit = false, armorBreak = false, weapon = '', chainFamily?: string,
+    ): Float | undefined {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         if (this.reduced && kind === 'status') return;
-        const sameTarget = (p: Float) => target !== undefined ? p.target === target : Math.hypot(p.x-x,p.y-y)<(kind === 'status'?72:25);
+        const sameTarget = (p: Float) => target !== undefined
+            ? p.target === target || (p.chainFamily && p.contacts?.some(hit => hit.targetId === target))
+            : Math.hypot(p.x-x,p.y-y)<(kind === 'status'?72:25);
         // A target receives one terminal mark. Late duplicate status/area receipts
         // must not recreate a cloud around an actor already confirmed killed.
         const killed = this.pool.find(p => p.life > 0 && p.lethal && sameTarget(p));
@@ -227,11 +243,39 @@ export class CombatText {
         if (currentStatus && (statusPriority[currentStatus.status] ?? 0) > (statusPriority[status] ?? 0)) return;
         let entry = currentStatus ?? this.pool.find(p => p.life > 0 && p.kind === kind && sameTarget(p) && (p.source === 'status') === periodic);
         const merge = !periodic && kind === 'damage' && !!entry && entry.quiet <= COMBAT_TEXT_MERGE_SECONDS;
-        const total = merge ? entry!.amount + amount : amount;
+        let total = merge ? entry!.amount + amount : amount;
         const mergedCritical = critical || (merge && entry!.critical);
         const mergedBreak = armorBreak || (merge && entry!.armorBreak);
         const mergedArmor = !mergedBreak && (armorHit || (merge && entry!.armorHit && !critical));
         const priority = lethal ? 5 : mergedBreak ? 4 : !periodic && (mergedCritical || total >= 30) ? 3 : !periodic && kind === 'damage' ? 2 : periodic ? 1 : 0;
+        // A single arc can strike twice before killing. Keep all its damage
+        // together, but never absorb an earlier weapon hit, crit or armor cue.
+        const canChain = chainFamily && target !== undefined && (!merge ||
+            entry!.chainFamily === chainFamily && entry!.status === status && entry!.quiet <= CHAIN_SECONDS);
+        // Keep pairs local. Count each victim only when its lethal hit arrives.
+        let chain: Contact[] | undefined;
+        if (lethal && canChain) {
+            chain = [{x, y, targetId:target}];
+            const nearby = this.pool.filter(p => p.lethal && p.life > 0 && p.age <= CHAIN_SECONDS &&
+                p.chainFamily === chainFamily && p.status === status && Math.hypot(p.x-x, p.y-y) <= CHAIN_RADIUS);
+            const group = nearby.find(p => p.clusterSize > 1);
+            if (group || nearby.length >= 2) {
+                if (entry) {entry.life=0; entry.node.hidden=true;}
+                entry = group ?? nearby[0];
+                for (const other of nearby) {
+                    if (other !== entry && other.clusterSize > 1) continue;
+                    const contacts = other.contacts!;
+                    x += other.x * contacts.length;
+                    y += other.y * contacts.length;
+                    total += other.amount;
+                    chain.push(...contacts);
+                    if (other !== entry) {other.life=0; other.node.hidden=true;}
+                }
+                clusterSize = chain.length;
+                x /= clusterSize;
+                y /= clusterSize;
+            }
+        }
         if (!entry) entry = this.pool.find(p => p.life <= 0);
         if (!entry) {
             // Kills outrank breaks/crits, which outrank routine hits and ticks.
@@ -242,7 +286,11 @@ export class CombatText {
             entry = lowest;
         }
         if (lethal) for (const p of this.pool) if (p !== entry && p.life > 0 && sameTarget(p)) {p.life=0;p.node.hidden=true;}
-        const wasFresh = !merge;
+        const chainAge = chain && clusterSize > 1 ? entry.age : 0;
+        if (chain && clusterSize > 1) target = entry.clusterSize > 1 ? entry.target : this.clusterId--;
+        entry.chainFamily = canChain ? chainFamily : undefined;
+        entry.contacts = chain;
+        const wasFresh = !merge || clusterSize > 1;
         entry.shell = shell;
         entry.fromAmount = merge ? entry.displayed : amount;
         entry.amount = total;
@@ -261,10 +309,11 @@ export class CombatText {
         if (wasFresh) entry.scatterX = clusterSize > 1 ? 0 : scatterFor(++this.spawnSeq + (target ?? 0) * 3.17);
         entry.target = target;
         entry.clusterSize = clusterSize;
-        entry.age = wasFresh ? 0 : entry.age * 0.35;
-        entry.popAge = 0;
+        if (!chainAge) entry.clusterShift = undefined;
+        entry.age = wasFresh || chain ? chainAge : entry.age * 0.35;
+        entry.popAge = chainAge;
         const weaponPop = weapon ? WEAPON_POP_PEAK[weapon] : undefined;
-        entry.popPeak = lethal || mergedCritical || mergedBreak ? 1.58 : weaponPop ?? (merge ? 1.38 : 1.28);
+        entry.popPeak = clusterSize > 1 ? 1.16 : lethal || mergedCritical || mergedBreak ? 1.58 : weaponPop ?? (merge ? 1.38 : 1.28);
         const life = clusterSize > 1
             ? .68
             : kind === 'damage'
@@ -298,19 +347,23 @@ export class CombatText {
         entry.glyph.hidden = kind !== 'status';
         if (kind === 'status') for (const glyph of entry.glyphs) glyph.toggleAttribute('hidden', glyph.dataset.icon !== statusGlyphs[status]);
         // Match CSS font hierarchy (no inline fontSize overrides fighting combat-text.css).
-        const rankSize = clusterSize > 1 ? 15 : kind === 'status' ? 12 : entry.lethal ? 32 : entry.armorBreak ? 28 : entry.critical ? 30 : entry.armorHit ? 20 : 21;
+        const rankSize = clusterSize > 1 ? 20 : kind === 'status' ? 12 : entry.lethal ? 32 : entry.armorBreak ? 28 : entry.critical ? 30 : entry.armorHit ? 20 : 21;
         entry.rankSize = rankSize;
-        entry.baseWidth = kind === 'status' ? 26 : Math.max(26, Math.ceil(label.length * rankSize * .64) + 6);
+        const charWidth = clusterSize > 1 ? .46 : .64;
+        entry.baseWidth = kind === 'status' ? 26 : Math.max(26, Math.ceil(label.length * rankSize * charWidth) + 6);
         entry.baseHeight = kind === 'status' ? 26 : rankSize + 4;
         entry.width = entry.baseWidth;
         entry.height = entry.baseHeight;
+        return entry;
     }
     private damageLabel(entry: Float, amount: number): string {
         const hits = entry.clusterSize;
+        if (hits > 1 && entry.chainFamily) return `${formatDamage(amount)} (${hits} kills)`;
         const value = hits > 1 ? `${formatDamage(amount)} (${hits} hits)` : formatDamage(amount);
         return entry.lethal ? `${value} ×` : value;
     }
-    tick(dt: number, player: BodyBounds, threats: readonly ActorBounds[], bodies: readonly ActorBounds[]): void {
+    tick(dt: number, player: BodyBounds, threats: readonly ActorBounds[], bodies: readonly ActorBounds[],
+        bearings: ThreatIndicators, key?: Readonly<BodyBounds>): void {
         for (const [ability,hits] of this.castHits) {
             if (this.showAggregate(hits)) this.eligibleCasts.delete(ability);
         }
@@ -326,6 +379,7 @@ export class CombatText {
         }
         if (!this.pool.some(p => p.life > 0)) return;
         const w = getViewportWidth(this.renderer), h = getViewportHeight(this.renderer);
+        let anchors: readonly HealthAnchor[] | undefined;
         for (const p of this.pool) p.placed = false;
         for (const p of [...this.pool].sort((a,b) => b.priority-a.priority || b.amount-a.amount)) {
             if (p.life <= 0)
@@ -348,14 +402,24 @@ export class CombatText {
                 setHudHidden(p.node, true);
                 continue;
             }
-            const point = projectWorld(this.renderer, p.x, p.y, p.point, 1.2);
+            let anchor: Contact = p;
+            const point = projectWorld(this.renderer, anchor.x, anchor.y, p.point, 1.2);
+            // A group can straddle the screen edge as the camera moves. Keep a
+            // visible contact as the fallback without changing the world center.
+            if (!point.visible && p.clusterSize > 1 && p.contacts) {
+                for (const contact of p.contacts) {
+                    if (!projectWorld(this.renderer, contact.x, contact.y, point, 1.2).visible) continue;
+                    anchor = contact;
+                    break;
+                }
+            }
             if (!point.visible || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
                 setHudHidden(p.node, true);
                 continue;
             }
             if (this.reduced && !p.lethal && p.source === 'status' && p.amount < 30) {setHudHidden(p.node, true);continue;}
             // Scale pop curve driven purely via transform: scale(), never inline fontSize.
-            projectWorld(this.renderer, p.x, p.y, p.floor, 0);
+            projectWorld(this.renderer, anchor.x, anchor.y, p.floor, 0);
             const projectedHeight = Math.abs(point.y - p.floor.y);
             const actorScale = projectedHeight > 1 ? Math.max(.92, Math.min(1.18, projectedHeight / 46)) : 1;
             let popScale = 1;
@@ -386,6 +450,22 @@ export class CombatText {
                 x = Math.max(8, Math.min(w - p.width - 8, centerX - p.width / 2 + arcX * 0.75));
                 y = Math.max(8, Math.min(h - p.height - 8, attacker.top - p.height - 4 - rise * 0.65 - tailLift));
             }
+            let statusBottom = Infinity;
+            if (p.kind === 'status') {
+                // Some boon receipts carry only the contact point. Protect
+                // every bar at that point without assigning a target ID.
+                anchors ??= this.healthAnchors();
+                for (const body of anchors) {
+                    if (body.health <= 0 || (p.target !== undefined ? body.id !== p.target :
+                        Math.abs(body.x-p.x) > body.radius || Math.abs(body.y-p.y) > body.radius)) continue;
+                    // A zero-radius projection gives the model's centreline.
+                    // The rail sits .24 m higher (one fifth of the 1.2 m
+                    // projection above). Leave room for pips, shake and pop.
+                    if (!projectActorBounds(this.renderer, body.id, body.x, body.y, 0, this.statusBody)) continue;
+                    statusBottom = Math.min(statusBottom, this.statusBody.top - projectedHeight * .2 - 25);
+                }
+                y = Math.max(8, Math.min(y, statusBottom - p.height - rise * .32));
+            }
             const anchorX = x, anchorY = y;
             const clampX = (px: number) => Math.max(8, Math.min(w - p.width - 8, px));
             const clampY = (py: number) => Math.max(8, Math.min(h - p.height - 8, py));
@@ -393,26 +473,42 @@ export class CombatText {
                 px < player.right + 6 && px + p.width > player.left - 6 && py < player.bottom + 6 && py + p.height > player.top - 6;
             const withinAnchor = (px: number, py: number) =>
                 p.clusterSize > 1 || Math.hypot(px - anchorX, py - anchorY) <= MAX_ANCHOR_OFFSET_PX;
-            const clearHudAndWarnings = (px: number, py: number, checkFloats: boolean) => {
+            const clearHudAndWarnings = (px: number, py: number, checkRails = true) => {
+                if (key && px < key.right && px + p.width > key.left && py < key.bottom && py + p.height > key.top) return false;
                 if (hudObstructs(px, py, px + p.width, py + p.height) || presentationObstructs(px, py, px + p.width, py + p.height)) return false;
+                if (bearings.obstructs(px, py, px + p.width, py + p.height)) return false;
                 if (this.renderer.warningObstructs(px - 8, py - 8, px + p.width + 8, py + p.height + 8)) return false;
-                if (checkFloats) {
-                    for (const other of this.pool) {
-                        if (!other.placed) continue;
-                        if (px < other.placedX + other.width + 3 && px + p.width + 3 > other.placedX && py < other.placedY + other.height + 3 && py + p.height + 3 > other.placedY) return false;
-                    }
+                if (checkRails && this.renderer.healthBarObstructs(px - 5, py - 4, px + p.width + 5, py + p.height + 4)) return false;
+                return true;
+            };
+            const clearFloats = (px: number, py: number) => {
+                for (const other of this.pool) {
+                    if (!other.placed) continue;
+                    if (px < other.placedX + other.width + 3 && px + p.width + 3 > other.placedX && py < other.placedY + other.height + 3 && py + p.height + 3 > other.placedY) return false;
                 }
                 return true;
             };
-            const clearWorld = (px: number, py: number) => {
-                if (!clearHudAndWarnings(px, py, true)) return false;
-                if (!attacker && (p.clusterSize > 1 ? bodies : threats).some(body => px < body.right + 6 && px + p.width > body.left - 6 &&
-                    py < body.bottom + 6 && py + p.height > body.top - 6)) return false;
+            const clearWorld = (px: number, py: number, holdingGroup = false) => {
+                if (py + p.height > statusBottom) return false;
+                if (!clearHudAndWarnings(px, py) || !clearFloats(px, py)) return false;
+                if (!attacker && (p.clusterSize > 1 ? bodies : threats).some(body => {
+                    // The initial placement clears the whole projected box.
+                    // Keep the side when only a moving silhouette's fringe
+                    // touches it. Attack poses always get full clearance.
+                    const pad = holdingGroup && !threats.includes(body) ? -(body.right - body.left) * .1 : 6;
+                    return px < body.right + pad && px + p.width > body.left - pad &&
+                        py < body.bottom + pad && py + p.height > body.top - pad;
+                })) return false;
                 return true;
             };
             const sideDir = p.scatterX >= 0 ? 1 : -1;
             const fallbackCandidates: Array<[number, number]> = [];
             let placed = false;
+            if (p.clusterShift) {
+                const cx = clampX(anchorX + p.clusterShift.x), cy = clampY(anchorY + p.clusterShift.y);
+                fallbackCandidates.push([cx, cy]);
+                if (!overlapsPlayer(cx, cy) && clearWorld(cx, cy, true)) {x = cx; y = cy; placed = true;}
+            }
             if (overlapsPlayer(anchorX, anchorY) && p.clusterSize <= 1) {
                 // Radial / up-right nudge away from marine center, capped <= MAX_ANCHOR_OFFSET_PX from victim anchor.
                 const playerCx = (player.left + player.right) * 0.5;
@@ -449,7 +545,7 @@ export class CombatText {
                         if (clearWorld(fx, fy)) { x = fx; y = fy; placed = true; }
                     }
                 }
-            } else {
+            } else if (!placed) {
                 // Deterministic upward-arc fan-out capped within MAX_ANCHOR_OFFSET_PX of victim anchor.
                 const offsets: ReadonlyArray<readonly [number, number]> = attacker
                     ? [[0, 0], [sideDir * 18, -6], [-sideDir * 18, -6], [0, -Math.min(28, p.height + 3)], [sideDir * 28, -22], [sideDir * 44, -34], [-sideDir * 44, -34]]
@@ -478,10 +574,18 @@ export class CombatText {
                     x = cx; y = cy; placed = true; break;
                 }
                 if (!placed && p.clusterSize > 1) {
+                    // Above a crowd at the top of the screen there may be no
+                    // room to rise. Place the total outside the struck group.
+                    let left = anchorX - p.width - 8, right = anchorX + p.width + 8;
+                    for (const body of bodies) {
+                        if (!p.contacts?.some(hit => (hit.targetId ?? hit.id) === body.id)) continue;
+                        left = Math.min(left, body.left - p.width - 19);
+                        right = Math.max(right, body.right + 19);
+                    }
+                    const lanes = anchorX - left < right - anchorX ? [anchorX, left, right] : [anchorX, right, left];
                     for (let attempt = 0; attempt < 9; attempt++) {
                         const row = [0, -1, 1][Math.floor(attempt / 3)];
-                        const side = attempt % 3;
-                        const cx = clampX(anchorX + (side === 1 ? -1 : side === 2 ? 1 : 0) * (p.width + 8));
+                        const cx = clampX(lanes[attempt % 3]);
                         const cy = clampY(anchorY + row * (p.height + 4));
                         fallbackCandidates.push([cx, cy]);
                         if (overlapsPlayer(cx, cy) || !clearWorld(cx, cy)) continue;
@@ -492,15 +596,19 @@ export class CombatText {
             // High-priority crits, breaks, and kills must never vanish just because enemy threats crowd the space.
             if (!placed && p.priority >= 3) {
                 if (!fallbackCandidates.length) fallbackCandidates.push([clampX(anchorX), clampY(anchorY)]);
-                const pick = (allowPlayer: boolean, checkFloats: boolean): [number, number] | undefined => {
+                const pick = (checkRails: boolean): [number, number] | undefined => {
+                    let best: [number, number] | undefined;
+                    let bestCost = Infinity;
                     for (const pair of fallbackCandidates) {
                         const [cx, cy] = pair;
-                        if (!allowPlayer && overlapsPlayer(cx, cy)) continue;
-                        if (clearHudAndWarnings(cx, cy, checkFloats)) return pair;
+                        if (!clearHudAndWarnings(cx, cy, checkRails)) continue;
+                        const cost = (overlapsPlayer(cx, cy) ? 2 : 0) + (clearFloats(cx, cy) ? 0 : 1);
+                        if (!cost) return pair;
+                        if (cost < bestCost) {bestCost = cost; best = pair;}
                     }
-                    return undefined;
+                    return best;
                 };
-                const forced = pick(false, true) ?? pick(false, false) ?? pick(true, true) ?? pick(true, false);
+                const forced = pick(true) ?? pick(false);
                 if (forced) {
                     x = forced[0]; y = forced[1]; placed = true;
                 }
@@ -509,7 +617,16 @@ export class CombatText {
             if (!placed) continue;
             p.placed = true; p.placedX = x; p.placedY = y;
             const totalScale = (actorScale * popScale).toFixed(3);
-            p.node.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) scale(${totalScale})`;
+            // The cluster box reserves extra room for longer totals. Center the
+            // actual condensed glyphs inside it, even during the initial pop.
+            const cluster = p.clusterSize > 1;
+            if (cluster) {
+                const shift = p.clusterShift ??= {x: 0, y: 0};
+                shift.x = x - anchorX;
+                shift.y = y - anchorY;
+            }
+            const originX = cluster ? x + p.width * .5 : x;
+            p.node.style.transform = `translate3d(${Math.round(originX)}px,${Math.round(y)}px,0) scale(${totalScale})${cluster ? ' translateX(-50%)' : ''}`;
             const fadeT = Math.min(1, p.life / FADE_OUT_SECONDS);
             p.node.style.opacity = (fadeT * fadeT * (3 - 2 * fadeT)).toFixed(3);
         }

@@ -6,6 +6,22 @@ import { DECK_Y_BURST, DECK_Y_ZONE, hash1 } from '../../vfx/core/VfxMotion';
 import { StampKind, StampOrient } from '../../vfx/core/VfxStampPool';
 import { BEVEL, drawFracture, kickDust, STEEL, throwSwarf, tossPlate } from '../../vfx/kineticMotion';
 
+// A through-crack, a short break on the far lip and six tributaries. The
+// starts overlap the parent cut so its ragged edge can wander under the fork.
+// Endpoints are fractions of the native radius, in the aiming frame.
+const FRACTURES = [
+  // Start XZ     End XZ       width   onset   debris at   slab
+  [   0,    0,    .93, -.28,    2.36,     0,      .29,    1.15],
+  [   0,    0,   -.76,  .52,    1.94,  .014,      .58,     .93],
+  [   0,    0,   -.21, -.57,    1.48,  .033,      .47,     .56],
+  [ .39, -.08,    .53, -.75,    1.24,  .066,      .23,     .81],
+  [-.23,   .2,   -.93, -.07,    1.03,  .053,      .49,     .44],
+  [  .2,  -.1,    .49,  .55,    1.31,  .041,      .64,     .61],
+  [-.49,  .27,   -.27,  .89,     .87,  .104,      .26,     .37],
+  [-.06, -.24,   -.66, -.53,     .89,  .086,      .44,       0],
+  [  .4, -.39,    .74, -.47,     .61,  .115,      .58,       0],
+] as const;
+
 export function seismicSlam(kit: ElementKit, event: AbilityEvent, x: number, z: number): void {
   const vfx = kit.vfx!;
   const angle = event.angle ?? 0, r = (event.radius ?? 190) / UNIT;
@@ -20,61 +36,90 @@ export function seismicSlam(kit: ElementKit, event: AbilityEvent, x: number, z: 
   }
   if (event.phase !== 'cast' && event.phase !== 'impact' && event.phase !== 'burst') return;
   const coverRow = vfx.casterVisibility.burst(x, z, r, vfx.elapsedTime);
+  const mirror = hash1(x * 13 + z * 7) < .5 ? -1 : 1;
+  const origin = angle + (echo ? .68 : -.06);
+  const c = Math.cos(origin), s = Math.sin(origin);
   if (event.phase === 'cast') {
     const duration = Math.max(.1, (event.durationMs ?? 220) / 1000);
-    const count = light ? 3 : 6;
-    for (let i = 0; i < count; i++) {
-      const a = angle + (i + .18) * Math.PI * 2 / count;
+    // Air draws in along the three seams that will open under the rig.
+    for (let i = 0; i < 3; i++) {
+      const [, , dx, dz, width, lag] = FRACTURES[i];
+      const a = origin + Math.atan2(dz * mirror, dx);
       const fx = Math.cos(a), fz = Math.sin(a);
       const reach = Math.min(vfx.casterVisibility.distance(coverRow, a) - .16,
-        r * (echo ? .88 : .56) * (.8 + .2 * hash1(i + 8)));
+        r * Math.hypot(dx, dz) * (echo ? .88 : .64));
       if (reach < .68) continue;
       if (echo) {
-        drawFracture(vfx, x + fx * reach, z + fz * reach, a + Math.PI, reach, 1.5, duration, 0, coverRow);
-      } else {
-        const bow = Math.min(1.8, reach * .8);
-        vfx.ribbons.bezierWhip(
-          x + fx * reach, .09, z + fz * reach,
-          x + fx * bow - fz * .42, .24, z + fz * bow + fx * .42,
-          x + fx * .42, .42, z + fz * .42, 'breacher', .048, .17,
-          duration * 1.08, light ? 3 : 5, .99, undefined, 0, .68, .28,
-        );
+        drawFracture(vfx, x + fx * reach, z + fz * reach, a + Math.PI, reach, width * .54, duration - lag, lag, coverRow);
+        continue;
       }
+      const bow = Math.min(.66, reach * .19) * (i === 1 ? -mirror : mirror);
+      const mx = x + fx * reach * .45 - fz * bow, mz = z + fz * reach * .45 + fx * bow;
+      if (!vfx.casterVisibility.contains(coverRow, mx, mz)) continue;
+      vfx.ribbons.bezierWhip(
+        x + fx * reach, .09, z + fz * reach,
+        mx, .16 + .14 * i, mz,
+        x + fx * .42, .42, z + fz * .42, 'breacher', .035, .078 * width,
+        duration - lag, light ? 3 : 5, .99, undefined, lag, .68, .28,
+      );
     }
     if (!light && !echo) kit.services?.distortion?.implode?.(x, z, r * .92, .004 * kit.flashIntensity, duration);
     return;
   }
 
-  // Break the deck from inside out. The first strike throws heavy slabs,
-  // then the smaller, delayed afterquake shears across the original cut.
-  const count = (light ? 5 : 9) - (echo ? 2 : 0);
-  const origin = angle + (echo ? .41 : -.06);
+  const count = (light ? 5 : FRACTURES.length) - (echo ? 2 : 0);
   for (let i = 0; i < count; i++) {
-    const s = hash1(i + 21), a = origin + (i + .42 * s) * Math.PI * 2 / count;
+    const [sx, sz, ex, ez, width, lag, at, slab] = FRACTURES[i];
+    const ax = x + r * (c * sx - s * sz * mirror), az = z + r * (s * sx + c * sz * mirror);
+    const a = origin + Math.atan2((ez - sz) * mirror, ex - sx);
     const fx = Math.cos(a), fz = Math.sin(a);
-    const reach = Math.min(r * (.66 + .33 * hash1(i + 53)), vfx.casterVisibility.distance(coverRow, a) - .3);
-    if (reach < .69) continue;
-    const dist = reach * (echo ? .56 : .24 + s * .23);
-    const delay = .018 * s;
-    drawFracture(vfx, x + fx * .3, z + fz * .3, a, reach, 1.2 + s * .58, echo ? .56 : .82, delay, coverRow);
-    tossPlate(vfx, x + fx * dist, z + fz * dist, a, (.48 + s * .72) * (echo ? .7 : 1), 2 + s * 4, delay);
-    if (!light && !echo && i % 2 === 0) {
-      // A detached chip falls behind the main slab to break up the rim.
-      tossPlate(vfx, x + fx * dist * .74, z + fz * dist * .74, a + .43, .29 + .13 * s, 2.4, delay + .026);
+    let reach = r * Math.hypot(ex - sx, ez - sz);
+    // A fork can run across a cover shadow even when both ends are clear.
+    // Trim it at the first shadow. The shared field clips its rough edges.
+    if (i < 3) {
+      reach = Math.min(reach, vfx.casterVisibility.distance(coverRow, a) - .2);
+    } else if (coverRow) {
+      const steps = Math.ceil(reach / .25);
+      for (let j = 0; j <= steps; j++) {
+        const d = reach * j / steps;
+        if (vfx.casterVisibility.contains(coverRow, ax + fx * d, az + fz * d)) continue;
+        reach = d - .25;
+        break;
+      }
     }
-    throwSwarf(vfx, x + fx * .76, .2, z + fz * .76, a, 4, 10.8, .68, delay);
-    kickDust(vfx, x + fx * reach * .51, z + fz * reach * .51, a, 1.36 + s * .64, .037 + delay);
-    if (!light && i % 2 === 0) {
-      // A broken rising lip of displaced air follows the debris, then shreds.
-      const bend = r * (.62 + s * .22), spread = .27 + .16 * s;
-      if (bend + .73 > vfx.casterVisibility.distance(coverRow, a) ||
-          bend > vfx.casterVisibility.distance(coverRow, a - spread) ||
-          bend > vfx.casterVisibility.distance(coverRow, a + spread)) continue;
+    if (reach < .56) continue;
+    const life = (echo ? .36 : .52) + width * (echo ? .08 : .13);
+    const delay = lag * (echo ? .7 : 1);
+    drawFracture(vfx, ax, az, a, reach, width * (echo ? .78 : 1), life, delay, coverRow);
+
+    // Time each heave to the advancing hot edge, then split the broken
+    // plate sideways. Fine ends shed sparks without lifting another slab.
+    const lift = delay + life * (at - .08) / 4.8;
+    const px = ax + fx * reach * at, pz = az + fz * reach * at;
+    const side = i % 2 ? -mirror : mirror;
+    const scatter = a + side * (.42 + .79 * hash1(i + 31));
+    throwSwarf(vfx, px, .2, pz, scatter, 4, 6.5 + width * 1.9, .95, lift);
+    if (!slab) continue;
+    const mass = slab * (echo ? .7 : 1);
+    tossPlate(vfx, px, pz, scatter, mass, 1.8 + 1.9 * slab, lift);
+    if (!light && !echo && i < 4) {
+      const chips = i === 3 ? 1 : 2;
+      for (let j = 0; j < chips; j++) {
+        const offset = (j ? -.33 : .41) * mass;
+        const cx = px + fx * offset, cz = pz + fz * offset;
+        if (!vfx.casterVisibility.contains(coverRow, cx, cz)) continue;
+        tossPlate(vfx, cx, cz, a + side * (j ? -.82 : .18), mass * (j ? .28 : .46), j ? 4.6 : 2.8, lift + .024 + j * .018);
+      }
+    }
+    if (i < count - 1) kickDust(vfx, px, pz, scatter, .82 + mass * 1.08, lift + .02);
+    if (!light && i < 4) {
+      // A torn amber spray follows the ejecta up and away from the split.
+      const tx = Math.cos(scatter) * (1.1 + mass), tz = Math.sin(scatter) * (1.1 + mass);
+      if (!vfx.casterVisibility.contains(coverRow, px + tx, pz + tz)) continue;
       vfx.ribbons.bezierWhip(
-        x + Math.cos(a - spread) * bend, .18, z + Math.sin(a - spread) * bend,
-        x + fx * (bend + .73), .68, z + fz * (bend + .73),
-        x + Math.cos(a + spread) * bend, .1, z + Math.sin(a + spread) * bend,
-        'breacher', .25, .024, .28 + s * .06, 7, .93, undefined, .042 + delay, .38, .32,
+        px, .13, pz, px + tx * .3, .46 + .83 * mass, pz + tz * .3,
+        px + tx, .32 + .44 * mass, pz + tz,
+        'breacher', .15 * mass, .018, .2 + mass * .07, 6, .9, undefined, lift, .38, .32,
       );
     }
   }
@@ -83,10 +128,16 @@ export function seismicSlam(kit: ElementKit, event: AbilityEvent, x: number, z: 
     scale0: r * .46, scale1: r * .86, rotation: origin,
     life: .19, erodeStart: .16, hdr: 1.08,
   });
-  vfx.stamps.spawn({
-    kind: StampKind.ShockRing, palette: 'breacher', coverRow, x, y: DECK_Y_BURST, z, orient: StampOrient.Deck,
-    scale0: r * .34, scale1: r * 2.48, life: .35, erodeStart: .46, inkWidth: 0, hdr: 1.03,
-  });
+  // Two uneven plumes of pulverised deck blow off the long split. The
+  // pressure shader puts the crest at .79 of each stamp's half extent.
+  for (let i = 0; i < 2; i++) {
+    vfx.stamps.spawn({
+      kind: StampKind.ShockCrescent, palette: 'breacher', coverRow, x, y: DECK_Y_BURST, z, orient: StampOrient.Deck,
+      scale0: r * .34, scale1: r * 2 / .79, rotation: -origin - mirror * (i ? 2.62 : -.27),
+      life: i ? .29 : .35, delay: i ? .027 : 0, erodeStart: .04, inkWidth: 0, hdr: i ? .53 : .74,
+      midRgb: [.56, .26, .084], coreRgb: [1, .76, .43],
+    });
+  }
   if (!vfx.isReducedMotion) kit.services?.distortion?.shockwave?.(x, z, r * 1.22, .005 * kit.flashIntensity, .34);
 }
 

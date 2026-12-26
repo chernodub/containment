@@ -1,6 +1,7 @@
 import { StampKind, StampOrient } from './core/VfxStampPool';
 import type { VfxEngine } from './core/VfxEngine';
 import { VFX_PALETTE } from './core/VfxPalette';
+import { keyHash01 } from './core/VfxMotion';
 import { corona, upsertArcWire } from './ArcCurrent';
 
 const ARC = VFX_PALETTE.arc;
@@ -64,16 +65,22 @@ export function upsertGhostGun(vfx: VfxEngine, key: string, x: number, z: number
   if (!vfx.isLow) corona(vfx, `${key}:charge`, x, .22, z, .45, .26, phase * 2.2, 3.42, .073, false);
 }
 
-/** A node without a visible neighbour still carries a charge but no beam.
- * Cross-links are deliberately thinner and do not duplicate node accents. */
+/** A charged host leaks toward its visible neighbours. Only an actual
+ * conduct event sends current all the way to another body. */
 export function upsertHiveNode(
   vfx: VfxEngine, key: string, x: number, z: number, tx?: number, tz?: number, diagonal = false,
 ): void {
-  if (!diagonal) {
-    corona(vfx, `${key}:synapse`, x, .61, z, .55, .4, vfx.motionTime * 2.6, 2.98, .10, true, 6);
-  }
+  const seed = keyHash01(key) * Math.PI * 2;
+  const phase = vfx.motionTime * 2.6 + seed;
+  if (!diagonal) corona(vfx, `${key}:synapse`, x, .61, z, .55, .4, phase, 2.98, .10, true, 6);
   if (tx === undefined || tz === undefined) return;
-  upsertArcWire(vfx, key, x, z, tx, tz, .92, .92, diagonal ? .069 : .098, diagonal ? 2.5 : .12);
+  const dx = tx - x, dz = tz - z, distance = Math.hypot(dx, dz);
+  if (distance < .44) return;
+  const swell = .5 + .5 * Math.sin(phase * 2.17 + .51 * Math.sin(phase));
+  const reach = Math.min(distance * .38, (diagonal ? .68 : 1.02) + .62 * swell) / distance;
+  const drift = .16 * Math.sin(3.21 * phase);
+  upsertArcWire(vfx, key, x, z, x + (dx - dz * drift) * reach, z + (dz + dx * drift) * reach,
+    .87, .62 + .64 * swell, diagonal ? .069 : .098, seed);
 }
 
 /** Shock carried by a launched body splits the slipstream into an angled

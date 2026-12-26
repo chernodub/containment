@@ -1288,8 +1288,13 @@ SCENARIOS.push({
 });
 const u4Fire=SCENARIOS.find(s=>s.id==='v2-flashfire');
 SCENARIOS.push({...u4Fire,id:'u4-burn-ticks',burst:false,required:['.combat-float[data-source=status][data-damage-token=pyro]:not([hidden])'],setup:new Function(`return (async()=>{
- await (${u4Fire.setup.toString()})(${JSON.stringify(u4Fire.setupArgument)});
- window.__containmentDebug.step(600);window.__containmentDebug.refresh();
+ await (${u4Fire.setup.toString()})(${JSON.stringify({...u4Fire.setupArgument,setupOnly:true})});
+ const d=window.__containmentDebug,g=d.game;
+ // Flashfire consumes fuel. Let the first burn tick land before detonation.
+ for(const enemy of g.targets())g.mutations.applyAbilityStatus(enemy,'burn',1);
+ d.step(260);
+ g.useAbility('tactical');
+ d.step(600);d.refresh();
 })();`)});
 
 // Native camera projection proof: place one legal contact beneath the actual radar.

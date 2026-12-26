@@ -19,12 +19,13 @@ export function registerI11Scenarios(scenarios) {
       await d.gotoRoom('reactor-vault',{version:2,rig:'cryo'});
       d.invulnerable(true);d.setInput({x:0,y:0,fire:false,angle:0,autoAim:false});
       const gl=r.renderer.getContext(),create=gl.createProgram;let programs=0;
+      d.finishExplosionCapture=()=>{gl.createProgram=create;};
       gl.createProgram=function(){programs++;if(guard)throw Error('I11 legacy native pool combat shader compile');return create.call(gl);};
       for(let n=0;n<600&&!g.pools.length;n++)d.step(50);
       if(!g.pools.length)throw Error('Native legacy Queen did not create an acid pool');
       const pool=g.pools[0];let target={x:pool.x,y:pool.y};
-      // Offset a valid native preview so reviewers can see its dashed ends and
-      // the hostile teeth together; overlap still yields through the live mask.
+      // Offset the preview so its endpoints and the hostile rim are both
+      // visible. The live mask still takes priority where they overlap.
       for(const dx of [140,100,-100]){
         const candidate={x:pool.x+dx,y:pool.y};
         if(!d.canStand(candidate.x,candidate.y,28))continue;

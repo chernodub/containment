@@ -7,6 +7,7 @@ const HEAVY_HITS = DIRECTIONS.map(side => `m10-hit-heavy-${side}`);
 const stepBanks = new WeakMap<readonly T.AnimationClip[], readonly T.AnimationClip[]>();
 const stanceBone = /^(?:leg|foot|coxa|tibia|ik[._]?(?:leg|foot)|origin$|root$)/i;
 const STEP = '-step';
+const ELEMENT_HOLD_SECONDS = .62;
 
 /** A hit has two owners that never share a bone above the stance. HitSprings
  * moves the torso chain, head, arms (including brute shoulders/fists) and sacs.
@@ -90,7 +91,10 @@ export class AuthoredEnemyMotion {
         this.elementAge = 0; this.elementFrames = 0;
     }
     private elementFrames = 0;
-    get elementalHold(): boolean { return this.element !== undefined && this.elementAge < .62; }
+    get elementalHold(): boolean { return this.element !== undefined && this.elementAge < ELEMENT_HOLD_SECONDS; }
+    /** Shading follows the same pose clock, including pauses and retriggers. */
+    get contactElement() { return this.elementalHold ? this.element : undefined; }
+    get contactPhase() { return Math.min(1, this.elementAge / ELEMENT_HOLD_SECONDS); }
     get flashedOut(): boolean { return this.elementalHold && (this.elementFrames > 2 || this.elementAge >= 2/60); }
     get exposedIce(): boolean { return this.elementalHold && this.element === 'ice' && this.elementAge >= .09; }
     advanceContact(dt: number): void {
@@ -103,7 +107,7 @@ export class AuthoredEnemyMotion {
         const key = this.element === 'fire' ? .71 : this.element === 'arc' ? .18 : this.element === 'ice' ? .49 : .47;
         const arrival = this.element === 'fire' ? .15 : .105;
         if (seconds < arrival) return key * T.MathUtils.smoothstep(seconds, 0, arrival);
-        return T.MathUtils.lerp(key, terminal ? .99 : 1, T.MathUtils.smoothstep(seconds, .415, .62));
+        return T.MathUtils.lerp(key, terminal ? .99 : 1, T.MathUtils.smoothstep(seconds, .415, ELEMENT_HOLD_SECONDS));
     }
     private phase: EnemyAttackPhase = 'approach';
     private progress = 0;

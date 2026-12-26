@@ -54,7 +54,7 @@ export function broodPodModel(): ActorModel {
   reset();
   const height = new T.Box3().setFromObject(source.root, true).max.y;
   return {
-    root, body, limbs: [], height, reset, setColliderDebug,
+    root, body, limbs: [], height, reset, setColliderDebug, spotter: surface.spotter,
     animate() {},
     setPodCountdown(ms, stage: PodStage = 'sealed', remainingFraction = ms / 2400) {
       const openingSeconds = .5;

@@ -1,6 +1,7 @@
 import type { VfxEngine } from './core/VfxEngine';
 import { StampKind } from './core/VfxStampPool';
 import { ParticleKind } from './core/VfxParticlePool';
+import { RibbonProfile } from './core/VfxRibbonPool';
 import { hash1 } from './core/VfxMotion';
 import { VFX_PALETTE } from './core/VfxPalette';
 
@@ -11,6 +12,51 @@ const LILAC = [0.66, 0.39, 1] as const;
 const ICE = VFX_PALETTE.arc.accent;
 const INK = VFX_PALETTE.arc.shadow;
 
+/** A streamer leaves the channel at u, curls over an elbow and runs out
+ * of charge. Sharing the parent's travel coordinates keeps both tips
+ * attached as the leader advances and the tail burns back. Three spans
+ * for a single stroke, six when the elbow sheds a second, finer branch. */
+export function drawStreamer(
+  vfx: VfxEngine, x: number, y: number, z: number, dx: number, dy: number, dz: number,
+  seed: number, width: number, u: number, life: number, delay: number, split: boolean,
+  headDurationFrac: number, tailStartFrac: number,
+): void {
+  const side = hash1(seed + 8.7) < .5 ? -1 : 1;
+  const spread = side * (.12 + .14 * hash1(seed + 2.8));
+  const travel = Math.min(1 - u, .19 + .18 * hash1(seed + 4.3));
+  const n = split ? 4 : 3;
+  let ax = x, ay = y, az = z, prev = u, w = width;
+  for (let i = 1; i <= n; i++) {
+    const t = i === n ? 1 : (i + (hash1(seed + i * 7.3) - .5) * .68) / n;
+    const bend = i === n ? 0 : spread * (.24 + .86 * hash1(seed + i * 1.7)) * (i === 2 ? -.34 : 1);
+    const bx = x + dx * t - dz * bend, bz = z + dz * t + dx * bend;
+    const by = y + dy * t + .17 * bend;
+    const next = width * (1 - .9 * t), end = u + t * travel;
+    vfx.ribbons.segment({
+      palette: 'arc', x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
+      w0: w, w1: next, u0: prev, u1: end, capStart: false, capEnd: i === n,
+      midRgb: side > 0 ? LILAC : VIOLET, inkWidth: .068, hdr: 1.03,
+      life, delay, headDurationFrac, tailStartFrac,
+    });
+    if (split && i === 2) {
+      const cx = bx + dx * .14 + dz * spread, cz = bz + dz * .14 - dx * spread;
+      const cy = by + dy * .2 + .046;
+      vfx.ribbons.segment({
+        palette: 'arc', x0: bx, y0: by, z0: bz, x1: cx, y1: cy, z1: cz,
+        w0: w * .51, w1: w * .31, u0: end, u1: end + .14 * travel,
+        midRgb: ICE, coreRgb: LILAC, inkWidth: .035, hdr: .94, life, delay, headDurationFrac, tailStartFrac,
+      });
+      vfx.ribbons.segment({
+        palette: 'arc', x0: cx, y0: cy, z0: cz,
+        x1: cx + dx * .23 + dz * spread * .3, y1: cy + dy * .21, z1: cz + dz * .23 - dx * spread * .3,
+        w0: w * .31, w1: .004, u0: end + .14 * travel, u1: end + .36 * travel, capEnd: true,
+        midRgb: ICE, coreRgb: LILAC, inkWidth: .035, hdr: .94, life, delay, headDurationFrac, tailStartFrac,
+      });
+    }
+    ax = bx; ay = by; az = bz; prev = end; w = next;
+  }
+}
+
 /** One electrical leader, with finer branches growing from its actual bends.
  * Each span shares the leader's travel coordinates. The return stroke clings
  * to the same bends instead of instantly redrawing a new random bolt. */
@@ -19,85 +65,111 @@ export function drawArcBolt(
   x0: number, y0: number, z0: number,
   x1: number, y1: number, z1: number,
   seed = 1, delay = 0, width = .18, tint: readonly [number, number, number] = VIOLET,
-  pulse?: 'relay' | 'recruit',
+  pulse?: 'relay' | 'recruit' | 'cast',
 ): void {
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
   const length = Math.hypot(dx, dy, dz);
   if (length < .045) return;
   const ground = Math.hypot(dx, dz);
-  const px = ground < .15 ? 1 : -dz / ground, pz = ground < .15 ? 0 : dx / ground;
+  // A falling strike already has a strong vertical silhouette. Break it
+  // crosswise. Deflecting it along the deck normal instead can project
+  // several bends onto a single long, square step.
+  const falling = dy < -.86 * length && length > 2.5;
+  const px = falling || ground < .15 ? 1 : -dz / ground;
+  const pz = falling || ground < .15 ? 0 : dx / ground;
   const sparse = vfx.isLow || vfx.isReducedMotion;
-  const steps = Math.max(4, Math.min(sparse ? 8 : 17, Math.ceil(length * (sparse ? 1.4 : 2.45))));
+  const fine = sparse && length > 2.5 && width >= .115 && vfx.ribbons.hasDetailBudget;
+  const maxSteps = !sparse ? 17 : !fine ? 8 : falling ? 14 : 11;
+  const density = !sparse ? 2.45 : fine ? 2.12 : 1.4;
+  const steps = Math.max(4, Math.min(maxSteps, Math.ceil(length * density)));
   const sway = Math.min(.60, length * .115) * (vfx.isReducedMotion ? .42 : 1);
   const life = .235 + Math.min(.11, length * .012);
-  const start = Math.min(width, .085 + .043 * length);
+  const cast = pulse === 'cast';
+  const start = Math.min(width, .085 + .043 * length) * (falling ? .65 : cast ? .78 : sparse ? .82 : .91);
   const fork = Math.floor((.26 + .18 * hash1(seed)) * steps);
-  const relay = pulse === 'relay';
-  const discharge = !!pulse && !sparse;
-  const travel = discharge ? .64 + .29 * hash1(seed + 5.3) : 0;
-  let ax = x0, ay = y0, az = z0, last = start, u = 0;
+  const relay = pulse === 'relay', recruit = pulse === 'recruit';
+  const discharge = (relay || recruit) && !sparse;
+  const returning = !sparse && length > 2.6 && width >= .18;
+  // Spend up to nine of the old parallel return spans on forked hairs.
+  // Only the last few bends at the contact carry the luminous backstroke.
+  const branched = cast && returning;
+  const split = branched || (falling && !sparse);
+  const returnStart = branched ? (steps < 12 ? steps : 9) : 0;
+  const early = branched && steps >= 9 ? Math.floor(.17 * steps) : -1;
+  // Several Hive Mind pairs can conduct on the same tick. Leave space
+  // between the outbound charge and the fainter one peeling off the
+  // recipient, so six simultaneous arcs never form a solid wireframe.
+  const travel = relay || recruit ? hash1(seed + 5.3) : 0;
+  const head = relay ? .44 + .24 * travel : recruit ? .23 : .13;
+  const tail = relay ? .142 : recruit ? .22 : .50;
+  const bow = relay || recruit ? (hash1(seed - 1.17) - .5) * 2.45 : 0;
+  let ax = x0, ay = y0, az = z0, last = start, u = 0, previous = 0;
   for (let i = 1; i <= steps; i++) {
     // Unequal spatial divisions keep long thrusts between the short elbows.
     const noise = hash1(seed + 13.42 * i);
     const t = i === steps ? 1 : (i + (hash1(seed + i * 31) - .5) * (pulse ? .91 : .67)) / steps;
     const env = Math.sin(t * Math.PI) * sway;
-    const deflect = (Math.sin(t * 11 + seed) * .52 + (noise - .5) * 1.22) * env;
+    const deflect = (bow + Math.sin(t * 11 + seed) * .52 + (noise - .5) * 1.22) * env;
     const bx = x0 + dx * t + px * deflect;
-    const by = y0 + dy * t + env * (.38 + .29 * Math.sin(seed + i * 2.46));
+    const by = y0 + dy * t + (falling ? 0 : env * (.38 + .29 * Math.sin(seed + i * 2.46)));
     const bz = z0 + dz * t + pz * deflect;
-    const weight = pulse ? .27 + 1.15 * hash1(seed * 2.71 + i * 1.41) : .57 + .83 * noise;
+    const weight = pulse || falling ? .27 + 1.15 * hash1(seed * 2.71 + i * 1.41) : .31 + 1.13 * noise;
     const next = start * weight * (1 - .4 * t);
     vfx.ribbons.segment({
-      palette: 'arc', x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
+      palette: 'arc', profile: RibbonProfile.Current, x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
       w0: last, w1: next, u0: u, u1: t, capStart: i === 1, capEnd: i === steps,
-      midRgb: tint, inkRgb: pulse ? INDIGO : INK, inkWidth: pulse ? .26 : .12, coreRgb: relay ? LILAC : undefined,
-      life, delay, hdr: relay ? .73 : 1.16, headDurationFrac: .13, tailStartFrac: .50,
+      midRgb: tint, inkRgb: pulse ? INDIGO : INK, inkWidth: cast ? .16 : pulse ? .26 : .12, coreRgb: relay ? LILAC : undefined,
+      life, delay, hdr: relay ? .95 : 1.16, headDurationFrac: head, tailStartFrac: tail,
     });
     if (discharge) {
-      // A much shorter, tapered flash races along the same bends. Give
-      // each simultaneous relay its own arrival time without a timer.
+      // Relay discharges leave the hit in reverse. The brighter recruit
+      // accent rides forward on the newly opened channel.
       vfx.ribbons.segment({
-        palette: 'arc', x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
-        w0: .51 * last + .44 * start, w1: .51 * next + .44 * start, u0: u, u1: t,
-        capStart: i === 1, capEnd: i === steps, midRgb: ICE, inkWidth: .04,
-        life: life * .84, delay: delay + .019, hdr: 1.14, headDurationFrac: travel, tailStartFrac: .12,
+        palette: 'arc', x0: relay ? bx : ax, y0: relay ? by : ay, z0: relay ? bz : az,
+        x1: relay ? ax : bx, y1: relay ? ay : by, z1: relay ? az : bz,
+        w0: relay ? next * .58 : .51 * last + .44 * start, w1: relay ? last * .58 : .51 * next + .44 * start,
+        u0: relay ? 1 - t : u, u1: relay ? 1 - u : t,
+        capStart: relay ? i === steps : i === 1, capEnd: relay ? i === 1 : i === steps,
+        midRgb: ICE, inkWidth: .04, life: life * .84, delay: delay + .019, hdr: 1.14,
+        headDurationFrac: .64 + .29 * travel, tailStartFrac: .12,
       });
     }
-    if (!sparse && length > 1.25 && (i === fork || i === steps - 3 && i > fork + 2)) {
+    const elbow = i === fork || i === steps - 3 && i > fork + 2;
+    // Keep one thin fork even without the bright return stroke. A falling
+    // strike can fork again on approach to the deck, on the same clock.
+    const thinFork = fine && (falling ? elbow : i === fork);
+    if (thinFork || (!sparse && length > 1.25 && (elbow || i === early))) {
       const side = deflect < 0 ? -1 : 1;
-      const forkScale = pulse ? .29 + .97 * hash1(seed + 2.24 * i) : .66 + noise * .4;
-      const extent = Math.min(1.42, length * .28) * forkScale;
-      const fx = (dx / length * .8 + px * .72 * side) * extent;
-      const fy = dy / length * extent * .62;
-      const fz = (dz / length * .8 + pz * .72 * side) * extent;
-      vfx.ribbons.polyline([
-        bx, by, bz,
-        bx + fx * .44, by + fy * .4, bz + fz * .44,
-        bx + fx * .52 - px * side * extent * .14, by + fy * .6 + .065, bz + fz * .52 - pz * side * extent * .14,
-        bx + fx, by + fy + .17, bz + fz,
-      ], 'arc', start * .53, .012, life * .72, {
-        delay: delay + t * .035, midRgb: i === fork ? ICE : LILAC, coreRgb: relay ? PLUM : undefined, inkWidth: .03,
-        headDurationFrac: .22, tailStartFrac: .43, hdr: 1.12,
-      });
-      vfx.particles.spawn({
+      const extent = Math.min(1.48, length * .31) * (.63 + .57 * hash1(seed + 1.92 * i));
+      const reach = falling
+        ? Math.min((1 - t) * .94, extent * (.77 + .58 * noise) / length)
+        : extent * (.38 + .47 * noise) / length;
+      const spread = side * extent * (.45 + .48 * hash1(seed + i * 2.14));
+      const lift = falling ? 0 : extent * .18;
+      const breadth = start * (fine || relay ? .58 : elbow ? .42 : .29);
+      drawStreamer(vfx, bx, by, bz, dx * reach + px * spread, dy * reach + lift, dz * reach + pz * spread,
+        seed + i * 2.7, breadth, t, life, delay, split && elbow, head, tail);
+      if (!sparse && !cast && !relay && !falling) vfx.particles.spawn({
         kind: ParticleKind.Spark, palette: 'arc', x: bx, y: by, z: bz,
         vx: px * side * 2.3, vy: .68, vz: pz * side * 2.3,
         size: .095, stretch: 2.8, midRgb: ICE, life: .26, delay: delay + t * .05,
       });
     }
-    // A second current travels back from the target, splitting in the middle.
-    if (!sparse && length > 2.6 && width >= .18) {
-      const spread = env * .53;
-      const previous = Math.sin(u * Math.PI) * sway * .53;
+    if (returning && i > returnStart) {
+      // Rejoin the channel at different bends instead of tracing a
+      // parallel copy of every kink along the outbound stroke.
+      const spread = env * (.14 + .42 * Math.sin(seed + t * 9.7) + .36 * hash1(seed - i * 1.2));
+      const s = steps - returnStart;
       vfx.ribbons.segment({
-        palette: 'arc',
+        palette: 'arc', profile: RibbonProfile.Current,
         x0: bx - px * spread, y0: by + spread * .32, z0: bz - pz * spread,
         x1: ax - px * previous, y1: ay + previous * .32, z1: az - pz * previous,
-        w0: next * .34, w1: last * .34, u0: 1 - t, u1: 1 - u,
-        capStart: i === steps, capEnd: i === 1, midRgb: tint === ICE ? VIOLET : ICE,
+        w0: next * .34, w1: last * .34, u0: cast ? (steps - i) / s : 1 - t, u1: cast ? (steps - i + 1) / s : 1 - u,
+        capStart: i === steps, capEnd: i === returnStart + 1, midRgb: tint === ICE ? VIOLET : ICE,
         coreRgb: pulse ? LILAC : undefined, inkWidth: .03,
         life: life * .86, delay: delay + .045, headDurationFrac: .38, tailStartFrac: .36,
       });
+      previous = spread;
     }
     ax = bx; ay = by; az = bz; last = next; u = t;
   }
@@ -160,7 +232,7 @@ export function upsertArcWire(
       split = offset;
     }
     vfx.upsertPersistentRibbon(`${key}:lead:${i}`, {
-      palette: 'arc', follow: true, x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
+      palette: 'arc', profile: RibbonProfile.Current, follow: true, x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
       w0: last, w1: next, u0: u, u1: t, capStart: i === 1, capEnd: i === steps,
       midRgb: light ? PLUM : VIOLET, inkRgb: INDIGO, inkWidth: .19, coreRgb: light ? LILAC : undefined,
       hdr: light ? .51 + .25 * heat : .69 + .72 * heat, fadeInSec: .085, fadeOutSec: .13,

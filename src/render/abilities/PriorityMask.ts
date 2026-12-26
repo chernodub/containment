@@ -96,7 +96,7 @@ export class AbilityPriorityMask {
       this.shape({shape:'circle', x:t.targetX / 32, z:t.targetY / 32, radius:t.radius / 32});
     }
     // Persistent hostile ground remains dangerous after its wind-up retires.
-    // Friendly weather and placement previews must yield to the pool teeth.
+    // Friendly weather and placement previews must yield to the hot pool rim.
     for (const pool of game.pools ?? []) if (pool.life > 0)
       this.shape({shape:'circle', x:pool.x / 32, z:pool.y / 32, radius:pool.radius / 32});
     for (const b of game.bullets) {

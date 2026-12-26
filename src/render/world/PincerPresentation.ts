@@ -2,32 +2,20 @@ import * as T from 'three';
 import { PINCER_WINDOW_MS } from '../../game/waves/EncounterDirector';
 import type { DepthGame } from '../../DepthGame';
 import type { EnemySnapshot } from '../../game/enemies/EnemySystem';
+import type { FacilityBreach } from '../../game/world/facilityLayout';
 import type { ActorModel } from '../models';
-
-import { dashedRing } from '../markers/dashedRing';
-import { applySurfacePolygonOffset } from './surfaceDepthLayers';
-
-const localFlushSurface = (m: T.MeshStandardMaterial) => {
-  applySurfacePolygonOffset(m, 'flushOverlay');
-  m.userData.renderLocalSurface = true;
-  return m;
-};
+import { HatchLight } from '../markers/HatchLight';
+import type { GrillePose } from '../markers/RecoveryGrille';
 
 export class PincerPresentation {
   readonly root = new T.Group();
   private readonly block = new T.BoxGeometry();
   private readonly sac = new T.SphereGeometry(.5,12,8);
-  private readonly ring = dashedRing(.76, .83, 48);
+  private readonly light = new HatchLight(this.root, 1024, -1);
+  get warmupMeshes() { return [this.light.mesh]; }
   private readonly metal = new T.MeshStandardMaterial({color:0x535e65,metalness:.25,roughness:.72});
-  private readonly warning = localFlushSurface(new T.MeshStandardMaterial({color:0xffb354,emissive:0xc46c25,emissiveIntensity:.35,roughness:.76,side:T.DoubleSide}));
   private readonly shadow = new T.MeshStandardMaterial({color:0x301b22,roughness:.8});
-  private readonly signal = localFlushSurface(new T.MeshStandardMaterial({color:0x63cbbb,emissive:0x38897f,emissiveIntensity:.27,roughness:.82,side:T.DoubleSide}));
-  private readonly locked = localFlushSurface(new T.MeshStandardMaterial({color:0xc6685a,emissive:0x94271c,emissiveIntensity:.32,roughness:.8,side:T.DoubleSide}));
-  private readonly exit = new T.Group();
-  private readonly gates = new Map<string,T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>>();
-  private readonly queuedBend = this.createRim();
-  private readonly recoveryGate = this.createRim();
-  private readonly delayedGate = this.createRim(true);
+  private readonly gates = new Map<string, FacilityBreach>();
   private readonly seams: T.Mesh[] = [];
   private readonly pinned = new WeakMap<ActorModel, number>();
   registerWarmup(register: (root: T.Object3D) => void) {
@@ -35,9 +23,6 @@ export class PincerPresentation {
     variants.add(
       new T.Mesh(this.sac,this.metal),
       new T.Mesh(this.block,this.shadow),
-      new T.Mesh(this.ring,this.warning),
-      new T.Mesh(this.ring,this.signal),
-      new T.Mesh(this.ring,this.locked),
     );
     register(variants);
   }
@@ -81,9 +66,8 @@ export class PincerPresentation {
   }
 
   private readonly brood = new T.Group();
-  private readonly broodSac = new T.Mesh(this.sac, this.warning);
+  private readonly broodSac = new T.Mesh(this.sac, this.metal);
   private readonly broodSplits: T.Mesh[] = [];
-  private readonly retreats: T.Mesh[] = [];
 
   private readonly retreatFlinches = new WeakMap<ActorModel, string>();
 
@@ -112,109 +96,90 @@ export class PincerPresentation {
       velocity.y = Math.sin(direction) * enemy.baseSpeed * 2.4;
     }
     if (!retreat.escort) return {angle: direction, stride: 1};
-    let marker = this.retreats.find(mesh => !mesh.visible);
-    if (!marker) {
-      marker = this.createRim();
-      marker.material = this.signal;
-      marker.scale.setScalar(.65);
-      this.root.add(marker);
-      this.retreats.push(marker);
-    }
-    marker.visible = true;
-    marker.position.set(enemy.x / unit, .036, enemy.y / unit);
+    // Actor poses are evaluated after the hatch pass. Append any escort
+    // sparks to the same pooled geometry before the world is submitted.
+    this.light.spill(enemy.x / unit, enemy.y / unit, direction, .54, 'escort');
+    this.light.finish();
     return {angle: retreat.flinching ? angle : direction, stride: retreat.flinching ? 0 : 1};
   }
 
   private beat = '';
 
   constructor() {
-    this.root.add(this.exit,this.brood);
+    this.root.add(this.brood);
     this.brood.add(this.broodSac);
-    for(let i=0;i<2;i++){
-      const rim=this.createRim();
-      rim.visible=true;
-      rim.material=this.locked;
-      rim.position.y=.038+i*.001;
-      rim.scale.setScalar(1.12+i*.27);
-      this.exit.add(rim);
-    }
-    this.exit.visible=false;
   }
 
-  update(game: DepthGame, unit: number, _delta: number, menu: boolean) {
+  update(game: DepthGame, unit: number, grille: GrillePose | undefined, menu: boolean, calm = false) {
     for (const seam of this.seams) seam.visible = false;
-    this.brood.visible=false;
-    if (!menu) this.updateBrood(game,unit);
-    for (const retreat of this.retreats) retreat.visible = false;
-    const encounter=game.encounter;
-    const pincer=menu||game.status!=='playing'&&game.status!=='paused'?undefined:encounter.pincer;
-    const key=pincer?`${game.roomRevision}:${encounter.beat}`:'';
-    if(key!==this.beat){
-      this.beat=key;
-      for(const rim of this.gates.values()){
-        rim.removeFromParent();
-        rim.geometry.dispose();
-      }
+    this.brood.visible = false;
+    if (!menu) this.updateBrood(game, unit);
+
+    this.light.frame(calm ? .57 : game.elapsed);
+    const encounter = game.encounter;
+    const pincer = !menu && (game.status === 'playing' || game.status === 'paused') ? encounter.pincer : undefined;
+    const key = pincer ? `${game.roomRevision}:${encounter.beat}` : '';
+    if (key !== this.beat) {
+      this.beat = key;
       this.gates.clear();
-      if(pincer)for(const {breachId} of pincer.flankers){
-        const breach=game.geometry.breaches.find(point=>point.id===breachId);
-        if(!breach||this.gates.has(breachId))continue;
-        const rim=this.createRim(true);
-        rim.position.set(breach.x/unit,.034,breach.y/unit);
-        this.gates.set(breachId,rim);
+      if (pincer) for (const {breachId} of pincer.flankers) {
+        const breach = game.geometry.breaches.find(point => point.id === breachId);
+        if (breach) this.gates.set(breachId, breach);
       }
     }
-    if(pincer)for(const [id,rim] of this.gates){
-      const locked=game.closedFlank===id||pincer.state==='sealed';
-      rim.visible=locked||pincer.state==='staging'||pincer.elapsedMs<PINCER_WINDOW_MS+650;
-      rim.material=locked?this.locked:this.warning;
-      this.setProgress(rim,locked||pincer.state==='open'?1:pincer.remainingMs/PINCER_WINDOW_MS);
-    }
-    this.exit.visible=pincer?.state==='sealed';
-    if(this.exit.visible){
-      const point=game.geometry.exitPoint;
-      this.exit.position.set(point.x/unit,0,point.y/unit);
+    if (menu) {
+      this.light.finish();
+      return;
     }
 
-    const bearing=menu?undefined:game.sealedEntryBearing;
-    const closed=bearing&&game.geometry.breaches.find(breach=>breach.x===bearing.to.x&&breach.y===bearing.to.y);
-    const reversal=game.rehearsalHatchReversal;
-    const delayed=menu?undefined:closed?{breach:closed,arrivals:[4150]}:reversal?{
-      breach:reversal.breach,arrivals:[Math.min(650,reversal.remainingMs+reversal.age*2200)]
-    }:game.delayedPincerHatch;
-    this.delayedGate.visible=!!delayed;
-    if(delayed){
-      this.delayedGate.position.set(delayed.breach.x/unit,.036,delayed.breach.y/unit);
-      this.delayedGate.material=closed?this.locked:this.warning;
-      this.setProgress(this.delayedGate,(delayed.arrivals[0]??0)/(reversal&&!closed?650:4150));
+    const bearing = game.sealedEntryBearing;
+    const closed = bearing && game.geometry.breaches.find(b => b.x === bearing.to.x && b.y === bearing.to.y);
+    const reversal = closed ? undefined : game.rehearsalHatchReversal;
+    const delayed = closed || reversal ? undefined : game.delayedPincerHatch;
+    let special = closed ?? reversal?.breach ?? delayed?.breach;
+    if (pincer) {
+      for (const [id, breach] of this.gates) {
+        // A locked gate overrides its own queued arrival. An active delay
+        // otherwise takes over the local light without doubling its brightness.
+        if (game.closedFlank === id || pincer.state === 'sealed') {
+          if (special?.id === id) special = undefined;
+          this.light.breach(breach, unit, 'sealed');
+        } else if (special?.id !== id) {
+          if (pincer.state === 'staging') {
+            this.light.breach(breach, unit, 'waiting', pincer.remainingMs / PINCER_WINDOW_MS);
+          } else {
+            const age = (pincer.elapsedMs - PINCER_WINDOW_MS) / 650;
+            if (age < 1) this.light.breach(breach, unit, 'open', 1, 1 - T.MathUtils.smoothstep(age, .32, 1));
+          }
+        }
+      }
+      if (pincer.state === 'sealed') {
+        const {exitPoint, bounds} = game.geometry;
+        const direction = Math.atan2(bounds.y + bounds.height / 2 - exitPoint.y, bounds.x + bounds.width / 2 - exitPoint.x);
+        this.light.spill(exitPoint.x / unit, exitPoint.y / unit, direction, 1.15, 'sealed');
+      }
     }
 
-    const bend=menu?undefined:game.queuedReserveBend;
-    this.queuedBend.visible=!!bend;
-    if(bend){
-      this.queuedBend.position.set(bend.x/unit,.035,bend.y/unit);
-      this.queuedBend.scale.setScalar(.62);
-      this.queuedBend.material=bend.recoilAge===undefined?this.warning:this.locked;
+    if (special) {
+      const remaining = reversal ? (reversal.remainingMs + reversal.age * 2200) / 650 : (delayed?.arrivals[0] ?? 0) / 4150;
+      this.light.breach(special, unit, closed ? 'sealed' : 'waiting', remaining);
     }
-    const grille=menu?undefined:game.recoveryGrille;
-    this.recoveryGate.visible=!!grille&&grille.escorts>0&&grille.state!=='entered';
-    if(grille&&this.recoveryGate.visible){
-      this.recoveryGate.position.set(grille.x/unit,.035,grille.y/unit);
-      this.recoveryGate.material=grille.state==='closed'?this.locked:this.warning;
+    const bend = game.queuedReserveBend;
+    if (bend) {
+      const recoil = bend.recoilAge;
+      this.light.spill(bend.x / unit, bend.y / unit, bend.angle, .515, recoil === undefined ? 'waiting' : 'sealed',
+        1, recoil === undefined ? 1 : 1 - T.MathUtils.smoothstep(recoil, .5, 1.1));
     }
-  }
-
-  private createRim(countdown=false):T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
-    const rim=new T.Mesh(countdown?this.ring.clone():this.ring,this.warning);
-    rim.rotation.x=-Math.PI/2;
-    rim.visible=false;
-    this.root.add(rim);
-    return rim;
-  }
-
-  private setProgress(rim:T.Mesh,progress:number):void{
-    const segments=rim.geometry.index!.count/6;
-    rim.geometry.setDrawRange(0,Math.ceil(segments*T.MathUtils.clamp(progress,0,1))*6);
+    if (grille && (grille.escorts ?? 2) > 0 && grille.state !== 'entered') {
+      const locked = grille.state === 'closed';
+      const age = game.elapsed - grille.changedAt;
+      const span = 1.57 * Math.max(1, (grille.escorts ?? 2) / 2);
+      const duration = grille.cut ? 3 : grille.escorts !== undefined ? 2 : 0;
+      const fade = locked && duration ? 1 - T.MathUtils.smoothstep(age, duration - .65, duration) : 1;
+      this.light.spill(grille.x / unit, grille.y / unit, grille.angle, span, locked ? 'sealed' : 'waiting', 1, fade);
+      if (locked && !calm) this.light.latch(grille.x / unit, grille.y / unit, grille.angle, span, age);
+    }
+    this.light.finish();
   }
 
   private lastPodRoom = -1;
@@ -265,8 +230,7 @@ export class PincerPresentation {
 
   dispose() {
     this.root.removeFromParent();
-    for(const rim of this.gates.values())rim.geometry.dispose();
-    this.delayedGate.geometry.dispose();
-    for(const resource of [this.block,this.sac,this.ring,this.metal,this.warning,this.shadow,this.signal,this.locked])resource.dispose();
+    this.light.dispose();
+    for (const resource of [this.block, this.sac, this.metal, this.shadow]) resource.dispose();
   }
 }

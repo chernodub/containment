@@ -115,9 +115,12 @@ export function upsertOrdnanceMine(
   const wave = .5 + .5 * Math.sin(time * 4.7 + angle);
   const energy = (.38 + .62 * charge) * (.8 + .2 * wave);
   if (kind === 'primer') {
+    // Surface arcing on the near flank. Leave the top of the silhouette
+    // and the space above it clear for the health bar and hit numbers.
     vfx.upsertPersistentStamp(key + ':cap', {
-      kind: StampKind.ReticleMarker, palette: pal, x, y: 1.48, z, follow: true,
-      scale: 1.37 + .46 * wave, rotation: .84 + .23 * wave, hdr: 1.04,
+      kind: StampKind.ElectricBurst, palette: pal, orient: StampOrient.Billboard, follow: true,
+      x: x + .24, y: 1.02, z: z + .46, scale: .58 + .17 * wave, aspect: 1.57,
+      rotation: .79 + .12 * wave, inkWidth: .013, hdr: .91 + .21 * wave,
       fadeInSec: .085, fadeOutSec: .15,
     });
     if (form !== 'b') return;
@@ -129,11 +132,14 @@ export function upsertOrdnanceMine(
       scale: [wide, lift, wide], midRgb: STEEL, coreRgb: BRASS, emissive: .16,
       hdr: .89 + .12 * energy, fadeInSec: .09, fadeOutSec: .11,
     });
+    // Current spits off the detonator as it rises out of the casing.
+    // The short fuse keeps its own taller, swaying flame.
     vfx.upsertPersistentStamp(key + ':cap', {
-      kind: fuse ? StampKind.FlameLick : StampKind.ReticleMarker,
-      palette: pal, x, y: lift * 1.32 + .055 * wave, z, orient: StampOrient.Billboard,
-      scale: fuse ? .63 + .43 * energy : .68 + .86 * energy,
-      rotation: fuse ? (wave - .5) * .44 : .42 + .48 * wave, hdr: .76 + .42 * energy,
+      kind: fuse ? StampKind.FlameLick : StampKind.ElectricBurst,
+      palette: pal, x, y: fuse ? lift * 1.32 + .055 * wave : lift * 1.35, z,
+      orient: StampOrient.Billboard, follow: true, aspect: fuse ? 1 : 1.32,
+      scale: fuse ? .63 + .43 * energy : .28 + .36 * energy,
+      rotation: fuse ? (wave - .5) * .44 : .22 + .086 * wave, hdr: .76 + .42 * energy,
       fadeInSec: .17, fadeOutSec: .1,
     });
     if (!vfx.isLow && !fuse) {
@@ -149,7 +155,7 @@ export function upsertOrdnanceMine(
       });
     }
   }
-  // TacticalZone's visible wax edge is at .86 of the quad's half extent.
+  // The loose deposits end at .86 of the quad's half extent.
   vfx.upsertPersistentStamp(key + ':footprint', {
     kind: StampKind.TacticalZone, palette: pal, x, y: DECK_Y_ZONE, z,
     scale: radius * 2 / .86, orient: StampOrient.Deck, follow: true, inkWidth: 0,

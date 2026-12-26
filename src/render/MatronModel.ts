@@ -157,7 +157,7 @@ export function matronModel(): ActorModel {
   return {
     root, body, limbs: [], damage, height: fit.height + .10, groundedDeath: 'authored',
     setColliderDebug, setStageLight: surface.stage, setFlashIntensity: surface.setFlashIntensity,
-    strikeLight: surface.strike,
+    strikeLight: surface.strike, spotter: surface.spotter,
     strikeSocket(out) {
       const socket = broodMs > 0 ? broodSocket : jawSocket;
       if (!socket) return;

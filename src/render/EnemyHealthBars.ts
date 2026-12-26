@@ -71,9 +71,11 @@ export class EnemyHealthBars{
  private color=new T.Color();
  private blendColor=new T.Color();
  private readonly marks:EliteMarks;
+ private readonly screenRects:Float32Array;
  private readonly impacts=new Map<number,ImpactState>();
  private time=0;
  constructor(private capacity=128){
+  this.screenRects=new Float32Array(capacity*4);
   this.marks=new EliteMarks(capacity);
   this.root.add(this.marks.mesh);
   const shape=new T.PlaneGeometry(1,1);
@@ -135,7 +137,15 @@ export class EnemyHealthBars{
   this.fill.setMatrixAt(index,this.dummy.matrix);this.fill.setColorAt(index,this.color.setHex(colorHex));
   return 1;
  }
- update(entries:HealthBarEntry[],camera:T.OrthographicCamera|T.PerspectiveCamera,viewportHeight:number,hidden=false){
+ /** Screen-space rails in the same CSS pixels as floating combat text. */
+ intersects(left:number,top:number,right:number,bottom:number):boolean{
+  const rects=this.screenRects;
+  for(let i=0,end=this.background.count*4;i<end;i+=4){
+   if(right>rects[i]&&left<rects[i+2]&&bottom>rects[i+1]&&top<rects[i+3])return true;
+  }
+  return false;
+ }
+ update(entries:HealthBarEntry[],camera:T.OrthographicCamera|T.PerspectiveCamera,viewportWidth:number,viewportHeight:number,hidden=false){
   this.root.visible=!hidden;
   const perspective=camera instanceof T.PerspectiveCamera;
   const view=perspective?2*Math.tan(T.MathUtils.degToRad(camera.fov/2)):camera.top-camera.bottom;
@@ -213,10 +223,21 @@ export class EnemyHealthBars{
    const barH=baseH+Math.max(0,Math.min(3,swell));
    this.dummy.quaternion.copy(camera.quaternion);
    this.dummy.position.set(barX,barY,barZ).addScaledVector(this.up,hasArmorRail?2.5*pixel:0);
-   this.dummy.scale.set(width+6*pixel,(hasArmorRail?baseH+9:baseH+4)*pixel+Math.max(0,swell)*pixel,1);
+   const heightPx=baseH+(hasArmorRail?9:4)+Math.max(0,swell);
+   this.dummy.scale.set(width+6*pixel,heightPx*pixel,1);
    this.dummy.updateMatrix();
-   this.background.setMatrixAt(count++,this.dummy.matrix);
    const mark=e.protected?'shield':e.power?.id;
+   // Follow the rendered bar through recoil, rail loss and camera motion.
+   // Project once per visible instance, never per HUD placement attempt.
+   const center=this.cameraPoint.copy(this.dummy.position).project(camera);
+   const cx=(center.x+1)*viewportWidth*.5,cy=(1-center.y)*viewportHeight*.5;
+   const halfW=widthPx*.5+3,halfH=Math.max(heightPx*.5,mark?11:0);
+   const rect=count*4;
+   this.screenRects[rect]=cx-halfW-(mark?22:0);
+   this.screenRects[rect+1]=cy-(stacks?Math.max(14,halfH):halfH);
+   this.screenRects[rect+2]=cx+halfW;
+   this.screenRects[rect+3]=cy+(hits?Math.max(13,halfH):halfH);
+   this.background.setMatrixAt(count++,this.dummy.matrix);
    if(mark){
     this.dummy.position.addScaledVector(this.right,-width*.5-14*pixel);
     this.dummy.scale.set(22*pixel,22*pixel,1);

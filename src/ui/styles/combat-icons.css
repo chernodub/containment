@@ -14,19 +14,6 @@
   font: 800 25px/1 var(--font-display, var(--font-body)); font-style: normal; letter-spacing: 0; color: var(--text);
 }
 
-/* A mark's tag: pictogram and count on a near-black plate under the Division underline. */
-#hud .capstone-burst span.icon-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 3px 5px; text-transform: none; letter-spacing: 0; }
-#hud .capstone-burst span.icon-tag em { font-style: normal; }
-#hud .capstone-burst span.icon-tag .pic { display: block; width: 28px; height: 28px; }
-#hud .capstone-burst span.icon-tag .count { font: 800 22px/1 var(--font-body); color: var(--text); }
-#hud .capstone-burst[data-first] span.icon-tag { scale: calc(1 + .5 * (1 - var(--p, 1))); transform-origin: 50% 0; }
-#hud .capstone-burst[data-first] span.icon-tag .pic { width: 34px; height: 34px; }
-#hud .capstone-burst[data-first] span.icon-tag .count { font-size: 26px; }
-#hud .capstone-burst span:empty { display: none; }
-#hud .capstone-burst[data-shape="card"] span small.label:empty { display: none; }
-#hud .capstone-burst[data-shape="card"] span small.label { font: 800 16px/1 var(--font-body); letter-spacing: 0; text-transform: none; }
-#hud .capstone-burst[data-shape="card-echo"] span { font: 800 14px/1 var(--font-body); letter-spacing: 0; text-transform: none; }
-
 /* A still card silhouette (cardGlyphs.ts) outside a mark: on a work-strip chip, centred, and before the readout's number. */
 #hud .capstone-burst.pip { opacity: 1; --p: 1; will-change: auto; pointer-events: none; }
 #hud #work-strip > .work-readout > .capstone-burst.pip { position: relative; flex: none; width: 22px; height: 18px; }
@@ -53,26 +40,3 @@
 /* A denied press at the cursor: one barred mark. */
 #ability-denial .icon { display: block; width: 22px; height: 22px; }
 .banked-wound-marker::before { content: '\25BE\00a0'; }
-
-/* The first payoff briefly brackets its contact. The offset tag stays legible through the hold. */
-#hud .capstone-burst[data-shape="card"] > b.glyph { opacity: calc(.84 - .7 * var(--p, 0)); }
-#hud .capstone-burst[data-shape="card"] > i { opacity: calc(.72 - .58 * var(--p, 0)); }
-/* A repeat with no count is its silhouette and one short Division-coloured tick under it. */
-#hud .capstone-burst[data-shape="card-echo"] span:empty { display: block; width: 18px; height: 3px; padding: 0; margin-left: 0; background: var(--division-a); border: 0; opacity: .9; }
-
-
-/* World-space impacts already show the element, direction and timing. */
-#hud .capstone-burst[data-world-fx] > i { display: none; }
-#hud .capstone-burst[data-world-fx] span.icon-tag,
-#hud .capstone-burst[data-shape="card"] > span {
-  border: 0;
-  border-radius: 3px;
-  padding: 3px 5px;
-  background: linear-gradient(90deg, var(--division-a), var(--division-b)) bottom / 100% 2px no-repeat, #09141eef;
-  box-shadow: 0 1px 5px #02080dc9;
-}
-#hud .capstone-burst[data-world-fx] span.icon-tag { scale: 1; }
-#hud .capstone-burst[data-world-fx] span.icon-tag .pic { width: 21px; height: 21px; }
-#hud .capstone-burst[data-world-fx][data-first] span.icon-tag .pic { width: 25px; height: 25px; }
-#hud .capstone-burst[data-world-fx] span.icon-tag .count { font-size: 18px; }
-#hud .capstone-burst[data-shape="card"] > span b.glyph { margin: 0 2px 2px; zoom: .67; }

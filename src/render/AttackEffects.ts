@@ -29,7 +29,10 @@ import { DECK_Y_BURST, hash1 } from './vfx/core/VfxMotion';
 import type { VfxPaletteId } from './vfx/core/VfxPalette';
 
 const WHITE = new T.Color(0xffffff);
-const NATIVE_WARNING_CAPACITY = 2 + 64;
+const WARNING_LIMIT = 57;
+// In the most spread-out case every hazard has its own quad. Keep the
+// existing space for every spitter, recovery cue and elite on top of that.
+const NATIVE_WARNING_CAPACITY = WARNING_LIMIT + 1 + 64;
 const meleeWarningWeight = (family: string, elite = false) =>
   family === 'crawler' ? (elite ? .17 : .12) : family === 'stalker' ? .56 : family === 'brute' || family === 'carrier' ? .48 : elite ? .34 : .24;
 
@@ -61,8 +64,8 @@ void main(){vShape=effectShape;vFrame=effectFrame;vUv=uv;vColor=instanceColor;vA
 
 const fragment = `uniform float flashScale;varying float vFrame;uniform float style;varying vec4 vShape;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;
 ${ELITE_INK}
-uniform vec4 warningOrigin[57];uniform vec4 warningSize[57];uniform vec4 warningTime[57];
-uniform vec2 warningMarine;uniform int warningCount;uniform int primaryWarning;uniform float warningFillScale;varying vec2 warningWorld;
+uniform vec4 warningOrigin[${WARNING_LIMIT}];uniform vec4 warningSize[${WARNING_LIMIT}];uniform vec4 warningTime[${WARNING_LIMIT}];
+uniform int primaryWarning;uniform float warningFillScale;varying vec2 warningWorld;
 void main(){vec2 p=vUv*2.0-1.0;float d=length(p);float alpha=vAlpha;vec3 color=vColor;
 if(style>6.5){
  if(vFrame<-.5){
@@ -101,10 +104,24 @@ else if(style>5.5 && vFrame>3.5){
  color=elite.rgb; alpha=elite.a;
 }
 else if(style>5.5 && vFrame>2.5){
- float ring=1.-smoothstep(.02,.075,abs(d-.76));
- float corners=smoothstep(.62,.8,abs(sin(2.*atan(p.y,p.x))));
- color=vec3(.89,.73,.44);
- alpha*=ring*corners;
+ // A spent attack scrapes hot metal off the deck. Flecks drift back
+ // against the attack direction until the actual recovery window ends.
+ float heat=0.,dust=0.;
+ for(int i=0;i<9;i++){
+  float k=float(i)+vShape.y*16.;
+  float seed=fract(k*.75488);
+  float life=fract(seed-vShape.x*(1.15+.52*seed));
+  float side=fract(k*.567+seed)*2.-1.;
+  float reach=.37+.41*fract(k*.346);
+  float u=p.x+.27-life*.56+(seed-.5)*.84;
+  float v=p.y-side*(.72+.25*life)-u*(.24*side+.14*sin(k*9.));
+  float tip=length(vec2(u/(.09+reach*.38),v/(.018+.016*seed)));
+  float pulse=sin(life*3.14159);
+  heat=max(heat,pulse*(1.-smoothstep(.46,1.05,tip)));
+  dust=max(dust,pulse*(1.-smoothstep(.4,1.3,length(vec2(u*2.7,v*6.)))));
+ }
+ color=mix(vec3(.64,.30,.055),vec3(1.,.88,.55),heat);
+ alpha*=max(heat,.38*dust)*(1.-smoothstep(.84,1.,d));
 }
 else if(style>5.5 && vFrame>.5){
  // Spitters draw a bead of acid forward between two closing mandibles.
@@ -124,32 +141,60 @@ else if(style>5.5 && vFrame>.5){
 }
 else{
  float fill=0.,core=0.,key=0.,pulseInk=0.,queuedInk=0.,laneBoundary=1e4;
- float sweepInk=0.,laneFocus=0.;
- float leakRim=0.,leakTeeth=0.,leakBase=0.,leakFill=0.;
- for(int i=0;i<57;i++){
-  if(i>=warningCount)break;
+ float sweepInk=0.,laneFocus=0.,laneSparks=0.,laneHeat=0.,crest=0.;
+ float grain=0.;
+ bool painted=false;
+ float leakRim=0.,leakFoam=0.,leakBase=0.,leakFill=0.;
+ int first=int(vShape.x+.5),end=int(vShape.y+.5);
+ for(int i=first;i<end;i++){
   vec4 o=warningOrigin[i],sz=warningSize[i],tm=warningTime[i];
   vec2 delta=warningWorld-o.xy;
   vec2 q=vec2(dot(delta,o.zw),dot(delta,vec2(-o.w,o.z)));
   bool lane=sz.w>.5&&sz.w<1.5;
   float radial=length(lane?vec2(q.x-clamp(q.x,0.,sz.y),q.y):q);
-  float boundary=radial-sz.x;
+  float boundary=radial-sz.x, swing=0.;
   if(boundary>.08)continue;
   if(sz.w>1.5){
-   float angle=abs(atan(q.y,q.x))-sz.z;
-   boundary=max(boundary,sin(clamp(angle,-1.5708,1.5708))*radial);
+   float angle=atan(q.y,q.x);
+   swing=angle/max(.001,sz.z);
+   boundary=max(boundary,sin(clamp(abs(angle)-sz.z,-1.5708,1.5708))*radial);
   }
   if(boundary>.08)continue;
-  if(tm.z<0.){queuedInk=max(queuedInk,.18*(1.-smoothstep(.008,.028,abs(boundary))));continue;}
+  if(tm.z<0.){
+   // A queued claw leaves a faint nick at its reach, never a second
+   // full attack silhouette over the committed swing.
+   float nick=sz.w>1.5 ? smoothstep(.08,.27,sz.x+boundary-radial) : 0.;
+   float width=sz.w>1.5 ? .042+.052*(1.-abs(clamp(swing,-1.,1.))) : .028;
+   queuedInk=max(queuedInk,.18*(1.-.81*nick)*(1.-smoothstep(.008,width,abs(boundary))));
+   continue;
+  }
+  // Only inked pixels need the stationary deck grain. Overlapping
+  // silhouettes share that surface and one readable edge.
+  if(!painted){
+   vec2 grit=mat2(16.1,8.5,-11.3,20.7)*warningWorld;
+   grain=.53*sin(grit.x)+.31*sin(grit.y*2.7)+.16*sin(grit.x*4.8-grit.y);
+   painted=true;
+  }
   if(tm.z>1.5){
+   // Viscous folds collect at the locked radius. The warm pockets rise
+   // through the film and break apart in the stippled light on the lip.
    float depth=-boundary;
-   float tooth=abs(fract(atan(q.y,q.x)*2.864789+.5)-.5);
-   float teeth=smoothstep(.08,.105,depth)*(1.-smoothstep(.27,.30,depth+tooth*.63));
-   float rim=1.-smoothstep(.028,.052,abs(depth));
+   float phase=mix(.43,tm.x,warningMotion);
+   vec2 flow=q*3.1+sin(q.yx*2.7+phase*vec2(-4.3,3.8));
+   float curl=sin(flow.x+.79*sin(flow.y)+phase*3.7);
+   float breakage=sin(1.7*flow.y+curl*1.6-phase*5.4);
+   float beads=smoothstep(-.39,.9,.42*curl+.74*breakage+.13*grain);
+   float fold=depth-.16-.097*curl-.26*beads-.019*grain;
+   float lip=1.-smoothstep(.009,.053+.052*beads,abs(fold));
+   float slick=1.-smoothstep(.024,.23,abs(fold+.081));
+   float boil=smoothstep(.57,.98,.44*curl+.43*breakage+.23*sin(flow.x*2.7-flow.y+phase*7.));
+   float pocket=1.-smoothstep(.02,.119,abs(boil-.49));
+   float foam=max(lip*(.13+.73*beads),max(.44*slick*beads,.48*pocket+.24*boil));
+   float rim=1.-smoothstep(.01,.034+.026*beads,abs(depth));
    leakRim=max(leakRim,rim);
-   leakTeeth=max(leakTeeth,teeth);
-   leakBase=max(leakBase,1.-smoothstep(.077,.102,abs(depth-.025)));
-   leakFill=max(leakFill,smoothstep(0.,.04,depth)*(.075+.095*tm.x)*warningFillScale);
+   leakFoam=max(leakFoam,smoothstep(.039,.099,depth)*foam);
+   leakBase=max(leakBase,1.-smoothstep(.047,.079+.042*beads,abs(depth-.019)));
+   leakFill=max(leakFill,smoothstep(0.,.04,depth)*(.071+.087*tm.x+.061*beads+.1*slick)*warningFillScale);
    continue;
   }
   int leader=int(tm.w);
@@ -158,62 +203,142 @@ else{
   float urgent=primary?1.-smoothstep(.05,.42,tm.y):0.;
   float advance=lane?smoothstep(0.,max(.08,sz.y+sz.x),q.x):smoothstep(0.,sz.x,radial);
   float progress=clamp(tm.x,0.,1.);
+  float phase=mix(.47,progress,warningMotion);
   float inside=1.-smoothstep(-.02,.0,boundary);
   float charge=smoothstep(.17,.95,progress);
   float focus=primary ? 1. : (tm.z>.5 ? .79 : .51);
-  fill=max(fill,inside*(.026+.036*advance+.044*charge*focus)*warningFillScale);
+  fill=max(fill,inside*(.036+.052*advance+.044*charge*focus)*warningFillScale);
   if(lane){
    laneBoundary=min(laneBoundary,boundary);
    laneFocus=max(laneFocus,focus);
    vec4 lead=warningOrigin[leader],extent=warningSize[leader];
    float along=dot(warningWorld-lead.xy,lead.zw);
    float front=mix(0.,extent.y+extent.x,clamp(warningTime[leader].x,.12,1.));
-   float edge=abs(along-front);
+   float crosswind=dot(warningWorld-lead.xy,vec2(-lead.w,lead.z));
+   float side=clamp(crosswind/max(.001,extent.x),-1.,1.);
+   // The centre leads two slipping shoulders. Broken splinters peel
+   // back from the advancing pressure wave, all inside the same union.
+   float shoulderLag=side*side*min(.73,.59*extent.x);
+   float gust=sin(side*7.7+phase*6.)*.033+.018*grain;
+   float edge=abs(along-front+shoulderLag+gust);
    float hull=1.-smoothstep(-.015,.035,boundary);
-   float stroke=hull*(1.-smoothstep(.021+.005*pulse,.045+.005*pulse,edge));
-   // Short chevrons point down the lane. The front follows the leader
-   // of the union, even if several enemies are charging together.
-   float barb=abs(fract((along+.52*abs(q.y)-.45*progress)/.88)-.5);
-   float shoulder=smoothstep(.34,.85,abs(q.y)/sz.x);
-   float vanes=(1.-smoothstep(.104*shoulder,.028+.104*shoulder,barb))*shoulder;
-   float glow=1.-smoothstep(.03,.46,edge);
-   sweepInk=max(sweepInk,inside*focus*(.49*vanes+.21*glow)*warningFillScale);
-   core=max(core,stroke*(primary ? .68+.21*urgent : .41));
+   float stroke=hull*(1.-smoothstep(.032+.005*pulse,.085+.014*pulse,edge));
+   // Short hot filings race down the shoulders of a charge. Its leading
+   // edge still follows the first enemy in the native union.
+   float gusts=sin(q.x*2.7-phase*7.+q.y*2.4);
+   float rake=q.y*19.+1.37*gusts+.29*grain;
+   float skip=sin(along*5.5-18.*phase+1.3*sin(q.y*13.));
+   float fleck=smoothstep(.39,1.,sin(rake)*.82+.42*skip+.26*grain);
+   float shoulder=smoothstep(.23,.83,abs(q.y)/sz.x);
+   float filings=fleck*shoulder*max(.29,.64+.37*skip);
+   float glow=1.-smoothstep(.03,.47,edge);
+   float wake=1.-smoothstep(.011,.045,abs(along-front+.24+shoulderLag+gust*1.7+.15*side));
+   float behind=front-along-shoulderLag;
+   float roll=smoothstep(-.1,.33,behind)*(1.-smoothstep(.4,2.46,behind));
+   float peel=abs(abs(side)-.94+.34/(1.+max(0.,behind)*2.)+.54*gust);
+   float jets=roll*(1.-smoothstep(.01,.094,peel));
+   float blade=(1.-smoothstep(.009,.073,edge))*smoothstep(-.9,.09,side+.52+.37*grain);
+   // A shadow immediately ahead of the crest separates it from lamps
+   // in Freight Hold. The centre travels on the native warning clock.
+   float ridge=1.-smoothstep(.012,.154,abs(behind+.064-gust));
+   key=max(key,inside*focus*.68*ridge);
+   crest=max(crest,inside*focus*max(.88*blade,.95*jets));
+   laneHeat=max(laneHeat,focus*smoothstep(-.64,.94,.71*gusts+.52*skip+.29*grain));
+   laneSparks=max(laneSparks,inside*focus*(.33+.52*fleck+.15*skip));
+   sweepInk=max(sweepInk,inside*focus*max(.72*filings+.22*glow,.61*wake*shoulder)*warningFillScale);
+   core=max(core,stroke*(.72+.28*abs(side))*(primary ? .68+.21*urgent : .41));
    pulseInk=max(pulseInk,stroke*pulse);
+  }else if(sz.w>1.5){
+   // Strike from the heel of a curved talon to the tip. Feather the
+   // sides back to the foot. The native distance still clips every mark.
+   float depth=sz.x-radial;
+   float u=clamp(.5+.5*swing,0.,1.);
+   float arch=4.*u*(1.-u);
+   float head=phase*1.14-.07;
+   float whip=1.-smoothstep(.018,.28,abs(u-head));
+   float after=smoothstep(-.05,.17,head-u)*(1.-smoothstep(.2,.7,head-u));
+   float drag=sin(q.y*8.6+q.x*3.1+phase*3.8);
+   float tooth=smoothstep(-.58,.81,.62*grain+.54*drag);
+   float wet=.012*drag+.016*grain;
+   float depthScale=min(1.,.51*sz.x);
+   float shoulder=arch*(1.17-.53*u);
+   float brush=depthScale*shoulder*(.12+.14*whip+.083*after+.09*tooth);
+   float blade=1.-smoothstep(.01,.048+brush,depth+wet);
+   float tip=1.-smoothstep(.004,.027+.036*whip,abs(depth-.016+wet*.59));
+   // Splinter the broad shoulder into two uneven, curved undercuts.
+   float hook=depthScale*(.065+.41*arch+.44*(1.-u)*(1.-u));
+   float split=abs(depth-hook+.036*grain-.045*drag);
+   float spur=1.-smoothstep(.005,.014+.089*shoulder,split);
+   float tine=1.-smoothstep(.006,.056,abs(depth-1.42*hook+.036*drag));
+   float rake=(.73*spur+.49*tine)*arch*(.46+.33*tooth+.55*after+.42*whip);
+   // Leave a scorched, soft edge down the flanks, with only short
+   // trailing streaks in the direction of the blow.
+   float side=(1.-abs(swing))*radial*sz.z;
+   float feather=smoothstep(-.004,.126+.25*(1.-tooth),side);
+   float flank=1.-smoothstep(.013,.16+.27*tooth,abs(side-.16-.16*drag-.15*grain));
+   float ember=flank*tooth*(.11+.42*advance);
+   float front=sz.x*(.10+.90*phase);
+   float wash=1.-smoothstep(.026,.22,abs(radial-front+.081*grain+.046*drag));
+   float heat=max(ember,max(rake,blade*(.50+.32*tooth+.17*after)))*feather;
+   float soot=1.-smoothstep(.032,.128+brush,abs(depth));
+   key=max(key,focus*soot*(.55+.18*charge)*feather*(1.-smoothstep(.0,.061,boundary)));
+   sweepInk=max(sweepInk,inside*focus*max(heat,wash*(.08+.29*tooth)*feather)*warningFillScale);
+   float bevel=(1.-smoothstep(.003,.023,boundary))*tip*(.29+.76*arch);
+   core=max(core,focus*bevel*(.54+.19*urgent+.08*pulse));
+   crest=max(crest,inside*focus*whip*blade*(.39+.32*tooth+.13*pulse)*feather);
+   pulseInk=max(pulseInk,max(bevel*pulse,inside*whip*blade*focus*.63));
   }else{
    float edge=abs(boundary);
    float limit=1.-smoothstep(.003,.032,boundary);
-   key=max(key,(primary?.52:.29)*(1.-smoothstep(.026,.066,abs(boundary))));
+   float front=sz.x*(.10+.90*phase);
+   float curl=sin(q.y*11.7+q.x*3.3+phase*4.1);
+   float chips=smoothstep(-.41,.84,.43*curl+.87*grain);
+   float sweep=1.-smoothstep(.009,.17,abs(radial-front+.064*grain+.039*curl));
    float stroke=limit*(1.-smoothstep(.008+.005*pulse,.028+.006*pulse,edge));
-   // A dim inner front moves to the fixed, authoritative impact edge.
-   // No animation extends the damage silhouette into a safe lane.
-   float front=sz.x*(.10+.90*progress);
-   float sweep=1.-smoothstep(.015,.083,abs(radial-front));
-   float tooth=abs(fract(atan(q.y,q.x)*2.546479+.5)-.5);
-   float ribs=(1.-smoothstep(.14,.20,edge+.44*tooth))*smoothstep(.05,.07,edge);
-   float skirt=1.-smoothstep(.02,.23,edge);
-   sweepInk=max(sweepInk,inside*focus*(.31*ribs+.18*sweep+.12*skirt)*warningFillScale);
+   float dark=1.-smoothstep(.029,.083+.049*chips,edge);
+   key=max(key,(primary?.72:.42)*dark);
+   float lip=1.-smoothstep(.019,.083+.26*chips,edge);
+   float rake=sin(21.*q.y+1.5*curl-1.6*q.x*q.x+.4*grain);
+   float scratch=smoothstep(.64,.99,rake)*smoothstep(.23,.82,advance+.21*grain);
+   float streak=(.061+.22*chips)*scratch*(.4+.6*charge);
+   float fire=lip*(.16+.45*chips)+sweep*(.083+.3*chips);
+   sweepInk=max(sweepInk,inside*focus*max(streak,fire)*warningFillScale);
    core=max(core,stroke*(primary?.58+.19*urgent+.08*pulse:.36));
    pulseInk=max(pulseInk,stroke*pulse);
   }
  }
- float hullDistance=abs(laneBoundary);
- // A near-black keyline keeps the hot edge legible on amber deck lights.
- float hullInk=(.38+.48*laneFocus)*(1.-smoothstep(.017,.036,hullDistance));
- key=max(key,(.20+.47*laneFocus)*(1.-smoothstep(.041,.077,hullDistance)));
+ if(!painted&&queuedInk<.003)discard;
+ // Draw the torn wake against the outside of the merged lanes. An
+ // uninterrupted hairline at the true limit stays visible between sparks.
+ float hullInk=0.,emberLip=0.;
+ if(laneFocus>0.){
+  float hullDistance=abs(laneBoundary);
+  float hair=1.-smoothstep(.004,.023+.012*laneHeat,hullDistance);
+  float lick=1.-smoothstep(.018,.083+.29*laneHeat,hullDistance);
+  float peel=abs(laneBoundary+.056+.23*laneHeat+.033*grain);
+  float shard=1.-smoothstep(.008,.028+.054*laneHeat,peel);
+  emberLip=max(lick*(.37+.63*laneHeat),shard*(.31+.77*laneHeat))*laneSparks;
+  hullInk=max(hair*(.17+.13*laneFocus+.39*laneHeat),emberLip);
+  float soot=1.-smoothstep(.024,.068+.048*laneHeat,hullDistance);
+  key=max(key,soot*(.17+.34*laneFocus+.24*laneHeat));
+ }
  vec3 ember=vec3(.94,.066,.023);
  vec3 primaryEmber=vec3(1.,.32,.08);
  float ink=max(fill,key);
  color=mix(vec3(.012,.008,.009),vec3(.36,.09,.06),fill/max(.001,fill+key));
- color=mix(color,ember,clamp(hullInk*2.2,0.,1.));
- color=mix(color,mix(ember,primaryEmber,clamp(pulseInk+.35,0.,1.)),clamp(core*1.8,0.,1.));
+ color=mix(color,mix(ember,primaryEmber,emberLip*.9),clamp(hullInk*2.2,0.,1.));
+ color=mix(color,mix(ember,primaryEmber,clamp(pulseInk+.31+.21*grain,0.,1.)),clamp(core*1.8,0.,1.));
  alpha=max(max(ink,hullInk),core);
- if(sweepInk>alpha){color=mix(ember,primaryEmber,.32);alpha=sweepInk;}
+ float paint=smoothstep(.04,.17,sweepInk)*smoothstep(-.24,.05,sweepInk-alpha);
+ color=mix(color,mix(ember,primaryEmber,clamp(.24+.27*grain+.64*pulseInk,0.,1.)),paint);
+ alpha=max(alpha,sweepInk);
+ color=mix(color,vec3(1.,.51,.12),crest);
+ alpha=max(alpha,crest);
  if(queuedInk>alpha){color=vec3(.38,.13,.10);alpha=queuedInk;}
  if(leakFill>alpha){color=vec3(.63,.10,.018);alpha=leakFill;}
  if(leakBase>alpha){color=vec3(.018,.008,.004);alpha=.92*leakBase;}
- float ventInk=max(leakRim,leakTeeth);
- color=mix(color,mix(vec3(1.,.24,.035),vec3(1.,.50,.075),leakTeeth),ventInk);
+ float ventInk=max(leakRim,leakFoam);
+ color=mix(color,mix(vec3(1.,.19,.022),vec3(1.,.60,.075),leakFoam),ventInk);
  alpha=max(alpha,.96*ventInk);
 }
 if(alpha<.003)discard;gl_FragColor=vec4(color,alpha);
@@ -285,21 +410,25 @@ export class AttackEffects {
   private readonly priorityPoint = new T.Vector3();
   private readonly warningMarineShape: { kind: 'cone' | 'line'; range: number; width: number; halfAngle: number } = { kind: 'cone', range: 0, width: 0, halfAngle: 0 };
   private readonly primaryWarning = { value: -1 };
-  private readonly warningOrigins = Array.from({ length: 57 }, () => new T.Vector4());
-  private readonly warningSizes = Array.from({ length: 57 }, () => new T.Vector4());
-  private readonly warningTimes = Array.from({ length: 57 }, () => new T.Vector4());
+  private readonly warningOrigins = Array.from({ length: WARNING_LIMIT }, () => new T.Vector4());
+  private readonly warningSizes = Array.from({ length: WARNING_LIMIT }, () => new T.Vector4());
+  private readonly warningTimes = Array.from({ length: WARNING_LIMIT }, () => new T.Vector4());
   private readonly originBuffer = new Float32Array(this.warningOrigins.length * 4);
   private readonly sizeBuffer = new Float32Array(this.warningSizes.length * 4);
   private readonly timeBuffer = new Float32Array(this.warningTimes.length * 4);
   private lastStrikeOwner = -1;
   private releaseStrength = 0;
-  private readonly warningOwners = new Int32Array(57);
-  private readonly warningFamilies: string[] = Array(57).fill('');
-  private readonly warningParents = new Int16Array(57);
-  private readonly warningSoonest = new Int16Array(57);
-  private readonly unionCount = { value: 0 };
+  private readonly warningOwners = new Int32Array(WARNING_LIMIT);
+  private readonly warningFamilies: string[] = Array(WARNING_LIMIT).fill('');
+  private readonly warningParents = new Int16Array(WARNING_LIMIT);
+  private readonly warningSoonest = new Int16Array(WARNING_LIMIT);
+  private warningCount = 0;
+  private readonly patches = Array.from({ length: WARNING_LIMIT }, () => ({
+    minX: 0, minZ: 0, maxX: 0, maxZ: 0, first: 0, end: 0,
+  }));
+  private patchCount = 0;
   private readonly unionFillScale = { value: 1 };
-  private warningMinX = 0; private warningMinZ = 0; private warningMaxX = 0; private warningMaxZ = 0; private warningCoverage = 0;
+  private warningCoverage = 0;
 
   private readonly dummy = new T.Object3D();
   private readonly forward = new T.Vector3();
@@ -389,11 +518,9 @@ export class AttackEffects {
     this.hostileWarningMesh.renderOrder = 30;
     (this.hostileWarningMesh.material as T.Material).depthTest = true;
     Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms, {
-      warningMarine: { value: new T.Vector2() },
       warningOrigin: { value: this.originBuffer },
       warningSize: { value: this.sizeBuffer },
       warningTime: { value: this.timeBuffer },
-      warningCount: this.unionCount,
       primaryWarning: this.primaryWarning,
       warningFillScale: this.unionFillScale,
     });
@@ -761,6 +888,7 @@ export class AttackEffects {
       const pal: VfxPaletteId = acid || toxic ? 'hostileAcid' : icy ? 'cryo' : 'pyro';
       const allowDist = !acid && !this.warningNear(p.x, p.z, r) && this.options.distortion !== false && !this.options.reducedMotion;
       this.vfx.emitExplosion(p.x, 0.52, p.z, Math.max(1.2, r * 0.92), angle, pal, {
+        source: e.grenade ? 'grenade' : e.weapon === 'rocket' && e.angle !== undefined ? 'rocket' : undefined,
         decal: true,
         chunks: !acid && !toxic,
         distortion: allowDist,
@@ -897,14 +1025,14 @@ export class AttackEffects {
   }
 
   private queueWarning(x: number, z: number, radius: number, length: number, angle: number, arc: number, kind: number, progress: number, remaining: number, heavy: boolean, marineX: number, marineZ: number, marineRadius: number, family = '', outlineOnly = false, owner = -1) {
-    const i = this.unionCount.value;
-    if (i >= 57 || radius <= 0) return;
+    const i = this.warningCount;
+    if (i >= WARNING_LIMIT || radius <= 0) return;
     this.warningOwners[i] = owner;
     this.warningFamilies[i] = family;
     this.warningOrigins[i].set(x, z, Math.cos(angle), Math.sin(angle));
     this.warningSizes[i].set(radius, length, arc, kind);
     this.warningTimes[i].set(progress, Math.max(0, remaining) / 1000, outlineOnly ? -1 : family === 'leak' ? 2 : heavy ? 1 : 0, 0);
-    this.unionCount.value++;
+    this.warningCount++;
     const shape = this.warningMarineShape;
     shape.kind = kind === 1 ? 'line' : 'cone'; shape.range = kind === 1 ? length : radius; shape.width = radius * 2; shape.halfAngle = arc;
     const hits = kind === 0 ? Math.hypot(marineX - x, marineZ - z) <= radius + marineRadius : meleeStrikeContains(shape, x, z, angle, marineX, marineZ, marineRadius);
@@ -912,8 +1040,7 @@ export class AttackEffects {
     if (!outlineOnly && hits && (previous < 0 || remaining / 1000 < this.warningTimes[previous].y)) this.primaryWarning.value = i;
     const reach = radius + .14, endX = x + (kind === 1 ? Math.cos(angle) * length : 0), endZ = z + (kind === 1 ? Math.sin(angle) * length : 0);
     const minX = Math.min(x, endX) - reach, maxX = Math.max(x, endX) + reach, minZ = Math.min(z, endZ) - reach, maxZ = Math.max(z, endZ) + reach;
-    this.warningMinX = Math.min(this.warningMinX, minX); this.warningMaxX = Math.max(this.warningMaxX, maxX);
-    this.warningMinZ = Math.min(this.warningMinZ, minZ); this.warningMaxZ = Math.max(this.warningMaxZ, maxZ);
+    this.coverWarning(i, minX, minZ, maxX, maxZ);
     if (this.priorityCamera) {
       let l = 1, r = -1, t = 1, b = -1;
       for (let k = 0; k < 4; k++) {
@@ -926,9 +1053,33 @@ export class AttackEffects {
     }
   }
 
+  /** One quad per disjoint region, still a single draw. Intersecting bounds
+   * must coalesce, including intersections created by a merge, or overlapping
+   * warnings would blend twice. Preserve the global leader and timing indices. */
+  private coverWarning(index: number, minX: number, minZ: number, maxX: number, maxZ: number) {
+    let first = index;
+    for (let j = 0; j < this.patchCount;) {
+      const patch = this.patches[j];
+      if (maxX < patch.minX || maxZ < patch.minZ || minX > patch.maxX || minZ > patch.maxZ) {
+        j++;
+        continue;
+      }
+      minX = Math.min(minX, patch.minX); maxX = Math.max(maxX, patch.maxX);
+      minZ = Math.min(minZ, patch.minZ); maxZ = Math.max(maxZ, patch.maxZ);
+      first = Math.min(first, patch.first);
+      this.patches[j] = this.patches[--this.patchCount];
+      this.patches[this.patchCount] = patch;
+      j = 0;
+    }
+    const patch = this.patches[this.patchCount++];
+    patch.minX = minX; patch.maxX = maxX;
+    patch.minZ = minZ; patch.maxZ = maxZ;
+    patch.first = first; patch.end = index + 1;
+  }
+
   private warningRoot(i: number): number { while (this.warningParents[i] !== i) i = this.warningParents[i]; return i; }
   private groupWarnings() {
-    const n = this.unionCount.value;
+    const n = this.warningCount;
     for (let i = 0; i < n; i++) { this.warningParents[i] = i; this.warningSoonest[i] = i; }
     for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
       if (this.warningTimes[i].z < 0 || this.warningTimes[j].z < 0) continue;
@@ -1223,8 +1374,8 @@ export class AttackEffects {
     this.boons.update(dt, game, this.warningFrustum, low, calm, flash);
     this.vfx.update(dt, camera);
 
-    this.primaryWarning.value = -1; this.unionCount.value = 0; this.warningCoverage = 0;
-    this.warningMinX = this.warningMinZ = Infinity; this.warningMaxX = this.warningMaxZ = -Infinity;
+    this.primaryWarning.value = -1;
+    this.warningCount = this.patchCount = this.warningCoverage = 0;
     let write = 0;
     for (const w of this.stableWarnings) {
       w.age += dt;
@@ -1257,17 +1408,21 @@ export class AttackEffects {
       if (this.warningVisible(w.x, w.z, w.radius)) this.queueWarning(w.x, w.z, w.radius, 0, 0, 0, 0, w.progress, (1 - w.progress) * 1000, true, marineX, marineZ, marineRadius);
     }
     this.groupWarnings();
-    (this.hostileWarningMesh.material as T.ShaderMaterial).uniforms.warningMarine.value.set(marineX, marineZ);
     this.unionFillScale.value = Math.min(1, .028 / Math.max(.028, this.warningCoverage));
-    if (this.unionCount.value) {
-      this.dummy.position.set((this.warningMinX + this.warningMaxX) * .5, .04, (this.warningMinZ + this.warningMaxZ) * .5);
+    const attributes = this.hostileWarningMesh.geometry.attributes;
+    for (let i = 0; i < this.patchCount; i++) {
+      const { minX, minZ, maxX, maxZ, first, end } = this.patches[i];
+      this.dummy.position.set((minX + maxX) * .5, .04, (minZ + maxZ) * .5);
       this.dummy.rotation.set(-Math.PI / 2, 0, 0);
-      this.dummy.scale.set((this.warningMaxX - this.warningMinX) * .5, (this.warningMaxZ - this.warningMinZ) * .5, 1);
+      this.dummy.scale.set((maxX - minX) * .5, (maxZ - minZ) * .5, 1);
       this.dummy.updateMatrix();
-      this.hostileWarningMesh.setMatrixAt(0, this.dummy.matrix);
-      this.hostileWarningMesh.setColorAt(0, WHITE);
+      this.hostileWarningMesh.setMatrixAt(i, this.dummy.matrix);
+      this.hostileWarningMesh.setColorAt(i, WHITE);
+      attributes.effectShape.setXYZW(i, first, end, 0, 0);
+      attributes.effectFrame.setX(i, 0);
+      attributes.effectAlpha.setX(i, 1);
     }
-    const cues = this.drawShooterCues(this.unionCount.value ? 1 : 0, dt, camera, viewport);
+    const cues = this.drawShooterCues(this.patchCount, dt, camera, viewport);
     this.nativeCount = this.drawRecovery(this.drawFirstLimb(cues, targets, strikePosition), targets, actorPosition);
     this.finish(this.hostileWarningMesh, this.elite.draw(this.hostileWarningMesh, this.nativeCount, dt));
   }
@@ -1279,13 +1434,15 @@ export class AttackEffects {
       const radius = enemy.radius / 32;
       const position = actorPosition?.(enemy.id);
       this.dummy.position.set(position?.x ?? enemy.x / 32, .065, position?.z ?? enemy.y / 32);
-      this.dummy.rotation.set(-Math.PI / 2, 0, 0);
-      this.dummy.scale.set(radius * 1.23, radius * 1.23, 1);
+      this.dummy.rotation.set(-Math.PI / 2, 0, -enemy.meleeAngle);
+      this.dummy.scale.set(radius * 1.53, radius * 1.53, 1);
       this.dummy.updateMatrix();
       mesh.setMatrixAt(count, this.dummy.matrix);
       mesh.setColorAt(count, WHITE);
       (mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(count, 3);
-      (mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(count, .48 * Math.min(1, enemy.exposedMs / 100));
+      (mesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(count,
+        this.options.reducedMotion ? .39 : enemy.exposedMs * .001, hash1(enemy.id), 0, 0);
+      (mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(count, .88 * Math.min(1, enemy.exposedMs / 100));
       count++;
     }
     return count;
@@ -1310,7 +1467,6 @@ export class AttackEffects {
     const frame = mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute;
     const shape = mesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute;
     const alpha = mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;
-    frame.setX(0, 0); alpha.setX(0, 1);
     for (const [id, cue] of this.shooters) {
       if (cue.fade >= 0) {
         cue.fade = Math.max(0, cue.fade - dt);
@@ -1347,7 +1503,7 @@ export class AttackEffects {
     this.rocketTrails.clear(); this.liveRockets.clear();
     this.shooters.clear(); this.activeShooters.clear(); this.stableWarnings.length = 0;
     for (const warning of this.nativeWarnings) warning.active = false;
-    this.unionCount.value = 0; this.bossWarning = null;
+    this.warningCount = this.patchCount = 0; this.bossWarning = null;
     this.boons.clear(); this.ichor.clear(); this.vfx.clear();
     this.hostileMesh.count = 0; this.hostileWarningMesh.count = 0;
   }

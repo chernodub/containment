@@ -55,6 +55,48 @@ if (weaponHit.z > 0.) {
 
 export const WEAPON_HIT_LIGHT = weaponHitLight(false);
 
+/** A grazing key travels across the posed plates. The fine break-up is locked
+ * to bind space so the bright seams bend with the limbs. Contact.w carries
+ * pose progress here and the incoming bearing during a power accent. */
+export function elementalContactLight(position: 'finishPosition' | 'actorPosition') {
+  return /* glsl */ `
+    float phase = actorContact.w;
+    vec3 n = normalize(normal);
+    float edge = 1. - abs(dot(n, normalize(vViewPosition)));
+    vec3 key = normalize(vec3(1.25 - 2.8 * phase, .46 + .7 * phase, .30));
+    float grazing = smoothstep(.02, .87, dot(key, n));
+    float vein = dot(${position},vec3(3.17, 2.26, -1.84));
+    float fold = dot(${position},vec3(-.84, 5.38, 4.17));
+    float crest = sin(vein + .69 * sin(fold + 1.7 * phase) - phase * 7.6);
+    float ridge = smoothstep(.41, .96, crest);
+    float filament = smoothstep(.922, .998, crest);
+    float rimKey = smoothstep(.19, .84, edge) * (.32 + .68 * grazing);
+    vec3 ink = actorContact.x < 1.5 ? vec3(.16,.71,1.) : actorContact.x < 2.5
+      ? vec3(1.,.247,.044) : actorContact.x < 3.5 ? vec3(.42,.17,.98) : vec3(.94,.57,.17);
+    float seam = filament * (.12 + .20 * grazing + .68 * rimKey);
+    float paint = smoothstep(.002,.021,dot(outgoingLight,vec3(.30,.59,.11)));
+    vec3 reflection = ink * (rimKey * (.43 + .29 * ridge) + .17 * grazing * ridge)
+                    + mix(ink,vec3(1.),.61) * seam * paint;
+    outgoingLight += reflection * actorContact.y * actorFlashIntensity * actorCamouflage * (1.-actorDissolve);
+  `;
+}
+
+/** Spotter Sight reflects off the live shell. One soft key rolls along the
+ * shoulder, with a much narrower reflection on the opposing cutting edges.
+ * The light direction arrives precomputed, shared across every skin mesh. */
+export const SPOTTER_LIGHT = /* glsl */ `
+if (spotterLight.z > 0.) {
+  vec3 shell = normalize(normal);
+  float facing = abs(dot(shell, normalize(vViewPosition)));
+  float edge = 1. - smoothstep(.13, .57, facing);
+  float key = dot(shell.xy, spotterLight.xy);
+  float wash = smoothstep(.23, .95, key);
+  float glint = smoothstep(.67, .93, abs(key)) * edge;
+  vec3 pearl = mix(vec3(.016,.86,.54), vec3(.56,1.15,.99), glint);
+  outgoingLight += pearl * spotterLight.z * actorCamouflage * (1.-actorDissolve)
+    * (.065 * wash + edge * (.29 + .5 * wash) + .47 * glint);
+}`;
+
 /** Keep glTF base colour, roughness, metallic response and normal maps.
  * Gameplay feedback is layered over the lit skin in the same opaque draw. */
 export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniforms: Record<string, IUniform>) {
@@ -98,6 +140,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       uniform float actorColdState;
       uniform vec4 actorStrikeLight;
       uniform vec4 actorContact;
+      ${marine ? '' : 'uniform vec3 spotterLight;'}
       varying vec3 finishPosition;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (actorDissolve > 0.) {
@@ -118,9 +161,12 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       outgoingLight *= actorStageLight * actorCamouflage;
       outgoingLight += vec3(.64, .79, 1.) * actorReveal * rim * .32;
+      ${marine ? '' : SPOTTER_LIGHT}
       ${ACTOR_FLASH_LIGHT}
       ${weaponHitLight(!!uniforms.broodWounds)}
-      if (actorContact.y + actorContact.z > 0.) {
+      ${marine ? '' : `if (actorContact.z == 0. && actorContact.w > 0. && actorContact.y > 0.) {
+        ${elementalContactLight('finishPosition')}
+      } else`} if (actorContact.y + actorContact.z > 0.) {
         vec3 tint = actorContact.x < 1.5 ? vec3(.27,.66,.90) : actorContact.x < 2.5 ?
           vec3(1.,.68,.18) : actorContact.x < 3.5 ? vec3(.49,.23,.81) : vec3(.79,.50,.19);
         outgoingLight += tint * (.07 + rim) * max(actorContact.y, actorContact.z) * actorFlashIntensity;
@@ -137,7 +183,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       #include <opaque_fragment>`);
   };
-  const finish = marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v1' : ':authored-actor-finish-v3';
+  const finish = marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v3' : ':authored-actor-finish-v5';
   material.customProgramCacheKey = () => key + (pose ? ':uniform-pose' : '') + finish;
 }
 

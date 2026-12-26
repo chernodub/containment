@@ -186,7 +186,8 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         denial.style.left=`${Math.max(85,Math.min(innerWidth-85,pointerX))}px`;
         denial.style.top=`${Math.max(10,Math.min(innerHeight-80,pointerY))}px`;
     };
-    const combatText = new CombatText(el('combat-text'), renderer, id => game.enemies.getSnapshot(id), () => game.player);
+    const combatText = new CombatText(el('combat-text'), renderer,
+        id => game.enemies.getSnapshot(id), () => game.player, () => game.enemies.snapshot.enemies);
     const encounterCues = new EncounterCues();
     const targetMarkers = new TargetMarkers(el('threat-indicators'));
     const siegeLabel = new SiegeLabel(el('threat-indicators'));
@@ -1042,7 +1043,15 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 spotterReading=undefined;
             }
         }
-        if (game.status === 'playing') {encounterCues.tick(elapsed);capstones.tick(elapsed);}
+        // Reserve the visible key before placing either station feedback or
+        // status and damage text, using this frame's camera throughout.
+        const key = game.status === 'playing' && !game.inScene
+            ? masteryHints.tick(renderer, mastery, !lessonActive && preferences().masteryHints !== false, elapsed)
+            : undefined;
+        if (game.status === 'playing') {
+            encounterCues.tick(elapsed);
+            capstones.tick(elapsed, key);
+        }
         workStrip.tick(elapsed);
         for (const warning of warnings) warning.life = Math.max(0, warning.life - elapsed);
         buildReveal=Math.max(0,buildReveal-elapsed);
@@ -1082,7 +1091,6 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         width('hp-lag', hpGhost / 100);
         width('armor-lag', armorGhost / Math.max(1, maxArmor));
         protect();
-        masteryHints.tick(renderer, game.status==='playing' ? mastery : null, !lessonActive && preferences().masteryHints !== false, elapsed);
         const marked = onboarding.markedEnemyId;
         const markedEnemy = marked === null ? undefined : game.enemies.getSnapshot(marked);
         const anchor = markedEnemy && projectWorld(renderer, markedEnemy.x, markedEnemy.y, projected, 1.5);
@@ -1099,7 +1107,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             if (committed) committedBodies.push(body);
             if (protectAggregate) allBodies.push(body);
         }
-        combatText.tick(elapsed, bounds, committedBodies, allBodies);
+        combatText.tick(elapsed, bounds, committedBodies, allBodies, threats, key);
         threats.tick(elapsed);
         toasts.tick(elapsed);
     };

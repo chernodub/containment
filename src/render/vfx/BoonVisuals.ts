@@ -11,7 +11,7 @@ import { EvolutionArt } from './EvolutionArt';
 import type { VfxEngine } from './core/VfxEngine';
 import type { VfxPaletteId } from './core/VfxPalette';
 import { StampKind, StampOrient } from './core/VfxStampPool';
-import { RibbonOrient } from './core/VfxRibbonPool';
+import { RibbonOrient, RibbonProfile } from './core/VfxRibbonPool';
 import { DECK_Y_ZONE } from './core/VfxMotion';
 import { drawPyroBoon, drawPyroBurst, drawPyroRelay, isPyroProtocolId } from './pyroFx';
 import { upsertPyroZoneRim } from './pyroFields';
@@ -472,9 +472,9 @@ export class BoonVisuals {
       if (target) {
         this.activeLive = true;
         this.vfx.upsertPersistentStamp(`boon-focus:${focus.target}`, {
-          kind: StampKind.FrostHex, palette: 'cryo',
+          kind: StampKind.FrostHex, palette: 'cryo', follow: true,
           x: target.x / UNIT, y: DECK_Y_ZONE, z: target.y / UNIT,
-          scale: 0.92, rotation: this.phase * 0.28,
+          scale: 0.92,
           orient: StampOrient.Deck, inkWidth: 0.015, hdr: auraHdr * 0.78,
           fadeInSec: 0.12, fadeOutSec: 0.20,
         });
@@ -502,95 +502,33 @@ export class BoonVisuals {
       upsertOrdnanceBullRush(this.vfx, 'boon-bullrush', px, pz, rush.angle, rush.form, rush.inBurst);
     }
 
-    // Logistics live buffs: calm subtle persistent aura rings (zero 5.5 Hz ShockRing / drawArcBurst spam!)
+    // Two short, fraying jets catch at the heels. Let movement pull
+    // them into a wake, then fold them back toward the boots at rest.
     if (game.supportSurgeMs > 0 || game.blitzRemainingMs > 0) {
       this.activeLive = true;
-      this.vfx.upsertPersistentStamp('boon-surge', {
-        kind: StampKind.TacticalZone, follow: true, palette: 'logistics',
-        x: px, y: DECK_Y_ZONE, z: pz,
-        scale: 1.55 + Math.sin(this.phase * 2.4) * 0.06,
-        rotation: this.phase * 0.30,
-        orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.74,
-        fadeInSec: 0.14, fadeOutSec: 0.24,
-      });
+      const { angle, vx, vy } = game.player;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const wake = (reducedMotion ? .20 : .78) / Math.max(210, Math.hypot(vx, vy));
+      for (let side = -1; side <= 1; side += 2) {
+        const x = px - dx * .14 - dz * side * .27;
+        const z = pz - dz * .14 + dx * side * .27;
+        const lift = .38 + .09 * Math.sin(this.phase * 5 + side * 1.14);
+        this.vfx.upsertPersistentRibbon(side > 0 ? 'boon-surge:r' : 'boon-surge:l', {
+          profile: RibbonProfile.Exhaust, follow: true, palette: 'logistics',
+          x0: x - vx * wake - dx * .17 - dz * side * .10, y0: lift,
+          z0: z - vy * wake - dz * .17 + dx * side * .10,
+          x1: x, y1: .12, z1: z, w0: .13, w1: .073, inkWidth: .08,
+          orient: RibbonOrient.CameraFacing, hdr: auraHdr * .91, fadeInSec: .09, fadeOutSec: .17,
+        });
+      }
     }
     if (game.supportShockCarrierMs > 0) {
       this.activeLive = true;
       upsertArcCharge(this.vfx, px, pz, false);
     }
 
-    // Support Salvage / Return / Riposte / Carry / CrossBore markers
-    const salvage = game.supportSalvage;
-    if (salvage && salvage.remainingMs > 0) {
-      this.activeLive = true;
-      this.vfx.upsertPersistentStamp('boon-salvage', {
-        kind: StampKind.TacticalZone, follow: true, palette: 'vitality',
-        x: salvage.at.x / UNIT, y: DECK_Y_ZONE, z: salvage.at.y / UNIT,
-        scale: 1.38 + Math.sin(this.phase * 2.0) * 0.06,
-        rotation: this.phase * 0.28,
-        orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.78,
-        fadeInSec: 0.14, fadeOutSec: 0.24,
-      });
-    }
-    const ret = game.supportReturnMark;
-    if (ret && ret.remainingMs > 0) {
-      const t = enemies.find(en => en.id === ret.id && en.health > 0);
-      if (t) {
-        this.activeLive = true;
-        this.vfx.upsertPersistentStamp(`boon-return:${ret.id}`, {
-          kind: StampKind.TacticalZone, follow: true, palette: 'logistics',
-          x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT,
-          scale: 0.96, rotation: this.phase * 0.25,
-          orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.74,
-          fadeInSec: 0.12, fadeOutSec: 0.20,
-        });
-      }
-    }
-    const ripostes = game.supportRiposteMarks;
-    if (ripostes.length) {
-      for (const m of ripostes) {
-        const t = enemies.find(en => en.id === m.id && en.health > 0);
-        if (!t) continue;
-        this.activeLive = true;
-        this.vfx.upsertPersistentStamp(`boon-riposte:${m.id}`, {
-          kind: StampKind.TacticalZone, follow: true, palette: m.fireNow ? 'vitality' : 'logistics',
-          x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT,
-          scale: m.fireNow ? 1.04 : 0.94, rotation: this.phase * 0.30,
-          orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.76,
-          fadeInSec: 0.12, fadeOutSec: 0.20,
-        });
-      }
-    }
-    const carry = game.supportCarryAlignment;
-    if (carry) {
-      const front = enemies.find(en => en.id === carry.front && en.health > 0);
-      const rear = enemies.find(en => en.id === carry.rear && en.health > 0);
-      if (front && rear) {
-        this.activeLive = true;
-        this.vfx.upsertPersistentRibbon('boon-carry', {
-          palette: 'breacher', follow: true,
-          x0: front.x / UNIT, y0: 0.52, z0: front.y / UNIT,
-          x1: rear.x / UNIT, y1: 0.52, z1: rear.y / UNIT,
-          w0: 0.12, w1: 0.12, orient: RibbonOrient.CameraFacing, hdr: auraHdr,
-          fadeInSec: 0.10, fadeOutSec: 0.18,
-        });
-      }
-    }
-    const primer = game.supportCrossBorePrimer;
-    if (primer && primer.remainingMs > 0) {
-      const t = enemies.find(en => en.id === primer.id && en.health > 0);
-      if (t) {
-        this.activeLive = true;
-        this.vfx.upsertPersistentStamp(`boon-crossbore:${primer.id}`, {
-          kind: StampKind.ReticleMarker, palette: 'breacher', follow: true,
-          x: t.x / UNIT, y: 0.85, z: t.y / UNIT,
-          scale: 0.56, rotation: 0.785,
-          orient: StampOrient.Billboard, inkWidth: 0.0, hdr: auraHdr,
-          fadeInSec: 0.12, fadeOutSec: 0.20,
-        });
-      }
-    }
-
+    // SupportSetupMarkers owns salvage and the live setup glints on
+    // each eligible actor. Only a fired round draws a travelling stroke.
     // Edition 18 Live Station Sites & Gunnery Alignment Cues
     const pad = game.flightDeckSite;
     if (pad && pad.remainingMs > 0 && pad.landing) {
