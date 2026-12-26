@@ -2,7 +2,7 @@ import type { VfxEngine } from './core/VfxEngine';
 import { StampKind, StampOrient } from './core/VfxStampPool';
 import { RibbonOrient } from './core/VfxRibbonPool';
 import { ParticleKind } from './core/VfxParticlePool';
-import { DECK_Y_BURST, DECK_Y_ZONE, hash1 } from './core/VfxMotion';
+import { DECK_Y_BURST, DECK_Y_ZONE, hash1, keyHash01 } from './core/VfxMotion';
 import { emitCastPulse } from '../lighting/CastPulse';
 import { VFX_PALETTE } from './core/VfxPalette';
 import type { EscalationProfile } from './BoonEscalation';
@@ -237,31 +237,47 @@ export function drawCryoNovaSpireRing(vfx: VfxEngine, x: number, z: number, radi
   }
 }
 
-/** The clustered GLB has a 1.12m plinth on local X. Socket adjacent bases
- * along the fitted collider and use smaller leaning blades to break its ridge. */
+/** Keep both fitted ends fixed. Break the span at uneven seams, interlock
+ * the feet and drive the blades out of the seams in a pair of fans. */
 export function upsertCryoGlacierWall(vfx: VfxEngine, key: string, x: number, z: number, angle: number, length: number, health: number): void {
   const tx = -Math.sin(angle), tz = Math.cos(angle);
   const count = Math.max(2, Math.ceil(length / (vfx.isLow ? 1.28 : .95)));
   const spacing = length / count;
   const facing = -angle - Math.PI / 2;
+  const vein = keyHash01(key) * 317;
+  const peak = .32 + .36 * hash1(vein);
+  let start = 0;
   for (let i = 0; i < count; i++) {
-    const along = (i + .5) * spacing - length * .5;
-    const seed = hash1(i + 13.);
-    const px = x + tx * along, pz = z + tz * along;
-    const tall = 1.18 + .48 * seed + .28 * (1 - Math.abs(2 * along / length));
-    const shine = .91 + .095 * Math.sin(vfx.motionTime * 2.55 + i * .72);
+    const seed = hash1(vein + i + 1), cut = hash1(vein + 37 + i);
+    const end = i === count - 1 ? length : spacing * (i + .82 + .36 * seed);
+    const span = end - start, along = start + span * .5 - length * .5;
+    start = end;
+    const u = along / length + .5;
+    const shoulder = Math.max(0, 1 - 3.8 * Math.abs(u - peak));
+    const bank = cut - .5;
+    const px = x + tx * along + tz * bank * .21, pz = z + tz * along - tx * bank * .21;
+    const tall = (.98 + .72 * seed + .67 * shoulder) * (.8 + .2 * health);
+    const shine = .9 + .12 * Math.sin(vfx.motionTime * 2.55 - u * 6.8 + bank);
+    const rise = .085 + .18 * Math.abs(u - peak) + cut * .038;
+    // Alternate the exposed crystal faces. The plinth is wider at its
+    // foot than at the shoulder, so overlap the shoulders at each seam.
     vfx.upsertPersistentMesh(`${key}:plinth${i}`, {
       kind: 'ice_wall', palette: 'cryo', x: px, y: -.046, z: pz,
-      scale: [spacing * 1.14, tall * (.82 + .18 * health), .87],
-      rotY: facing + (seed - .5) * .17, rotZ: (seed - .5) * .27, hdr: shine,
-      fadeInSec: .09 + .11 * Math.abs(2 * along / length), fadeOutSec: .16,
+      scale: [span * 1.21, tall, .73 + cut * .35],
+      rotY: facing + (i % 2) * Math.PI + bank * .78, rotZ: (seed - .5) * .22, hdr: shine,
+      fadeInSec: rise, fadeOutSec: .16,
     });
-    if (i % 2 === 0 || !vfx.isLow) vfx.upsertPersistentMesh(`${key}:cleave${i}`, {
-      kind: 'crystal_spire', palette: 'cryo',
-      x: px + tz * .12 + tx * spacing * .33, y: -.06, z: pz - tx * .12 + tz * spacing * .33,
-      scale: [.87, (.82 + seed * .66) * tall, .84], rotY: facing - .29, rotZ: -.11 - .21 * seed,
-      hdr: shine + .12, fadeInSec: .10 + seed * .12, fadeOutSec: .14,
-    });
+    if (i % 2 === 0 || !vfx.isLow) {
+      const lean = u < peak ? 1 : -1;
+      const offset = lean * span * (.24 + .18 * cut);
+      vfx.upsertPersistentMesh(`${key}:cleave${i}`, {
+        kind: 'crystal_spire', palette: 'cryo',
+        x: px - tz * bank * .52 + tx * offset, y: -.06, z: pz + tx * bank * .52 + tz * offset,
+        scale: [.65 + .52 * cut, (.75 + cut * .59) * tall, .77 + .25 * seed],
+        rotY: facing + bank * 1.18, rotZ: lean * (.14 + .35 * (1 - seed)),
+        hdr: shine + .12, fadeInSec: rise + .054, fadeOutSec: .14,
+      });
+    }
   }
   const width = 1.64;
   vfx.upsertPersistentStamp(`${key}:base`, {
