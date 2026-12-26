@@ -35,7 +35,7 @@ const markup = `
   </section>
   <button type="button" class="scene-act"><kbd>X</kbd><b></b></button>
   <div class="scene-subtitles">
-    <div role="status" aria-live="polite" aria-atomic="true">
+    <div class="scene-caption">
       <strong class="scene-speaker"></strong><p></p>
     </div>
     <div class="scene-keys">
@@ -53,6 +53,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 /** Keep the scene in the live world. Only speech and the control within reach take pointer input. */
 export class CampaignHud {
   private host = document.createElement('section');
+  private announcement = document.createElement('span');
   private canopy: CryoCanopy;
   private location: HTMLElement;
   private task: HTMLElement;
@@ -126,6 +127,13 @@ export class CampaignHud {
     this.next = find('[data-next]');
     this.skip = find('[data-skip]');
     parent.append(host);
+    // Keep an empty live region mounted before the first subtitle. The HUD
+    // itself can be hidden or inert when a recording becomes unavailable.
+    this.announcement.className = 'sr-only';
+    this.announcement.setAttribute('role', 'status');
+    this.announcement.setAttribute('aria-live', 'polite');
+    this.announcement.setAttribute('aria-atomic', 'true');
+    parent.after(this.announcement);
     const bind = (selector: string, press: () => void) => {
       const button = find(selector);
       button.addEventListener('pointerdown', event => event.preventDefault());
@@ -172,6 +180,7 @@ export class CampaignHud {
     if (!frame?.quiet || game.status !== 'playing') {
       if (!host.hidden) {
         host.hidden = true;
+        set(this.announcement, '');
         set(this.warning, '');
         this.canopy.update(null, 0, true, 0);
         document.body.removeAttribute('data-scene');
@@ -223,20 +232,17 @@ export class CampaignHud {
     this.canopy.update(pod, seconds, reduced, flash);
     this.subtitles.hidden = !line;
     if (line) {
-      // Screen readers can always browse the subtitle. Avoid speaking over
-      // the actor, while preserving spoken access on a muted or absent device.
-      const live = this.voicesAvailable() ? 'off' : 'polite';
-      const status = this.speech.parentElement!;
-      if (status.getAttribute('aria-live') !== live) status.setAttribute('aria-live', live);
       const [name, text] = line;
       const speaker = name === AI && (pod || beat === 'meridian') ? 'PURSER · Ship AI' : name;
+      // Changing aria-live alone would miss a failure after the text appeared.
+      set(this.announcement, !this.voicesAvailable() && this.ready() && !document.hidden ? speaker + '. ' + text : '');
       this.next.hidden = this.skip.hidden = !!action && frame.lineIndex === (frame.current?.lines?.length ?? 0) - 1;
       if (this.speaker.textContent !== speaker) {
         this.subtitles.dataset.who = name === AI ? 'ship' : name === PILOT ? 'player' : 'record';
         set(this.speaker, speaker);
       }
       set(this.speech, text);
-    }
+    } else set(this.announcement, '');
     const near = frame.inReach(game.player);
     this.action.hidden = !near || !!action?.cross || !!action?.turnKey || !!action?.aimDish;
     this.action.disabled = seconds < (frame.current?.minimum ?? 0);

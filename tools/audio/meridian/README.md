@@ -74,6 +74,8 @@ The game track is one indexed resource with speech envelopes and timed effects r
 
 On slow connections the game stops waiting for the track after 45 seconds. The download can continue for up to three minutes in total. A failed transfer or a truncated response triggers a fresh request that bypasses the browser and service worker caches. For a production rehearsal, use `?debug=1&sw=1` to include the deployed cache behavior.
 
+If offline decoding is unavailable, the menu can open silently. A desktop gesture opens a live device and starts loading the track in the background. The first click uses a procedural cue. A disconnect during decoding allows one retry on the replacement device. With no audio device, the story, controls and transcript remain available. Muted or unavailable lines also reach a screen reader through a separate live region.
+
 ### Recording new material costs credits
 
 Only [record.py](record.py) contacts ElevenLabs. A single operator uses a restricted key read from a private file via `ELEVENLABS_API_KEY_FILE`. Keep that file outside the repository. The input is a private JSON array of objects with a unique `id`, a `kind` of `speech`, `effect` or `score`, and an API request `body`. Speech also needs a stock `voice` ID.

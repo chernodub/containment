@@ -189,7 +189,7 @@ body[data-state=complete]:has([data-memorial]):not(:has(.result-details[open])) 
   text-align: center;
   text-shadow: 0 2px 4px #000;
 }
-.scene-subtitles [role=status] {
+.scene-caption {
   display: inline-block;
   max-width: 100%;
   padding: .45em 1.2em .64em;

@@ -111,7 +111,8 @@ export function pauseRoomRecords(game: DepthGame, playback = ''): string {
     // The title ends this run's transcript. Keep its audio controls here on the debrief.
     const levels = playback ? `<div class="system-settings dialogue-levels" role="group" aria-label="Audio settings">${playback}</div>` : '';
     return chapters ? `<section class="room-record-archive dialogue-archive" aria-label="Dialogue">
-      <h3>Dialogue <small class="dialogue-muted" role="status" hidden></small></h3>${levels}${chapters}</section>` : '';
+      <h3>Dialogue <small class="dialogue-muted" role="status" hidden></small></h3>
+      <span class="sr-only" role="status" data-review-status></span>${levels}${chapters}</section>` : '';
   }
   const entry = (room: StoryRoom) => `<details><summary>${room===current?'Current room':escape(room.name)}</summary>${recordText(room)}</details>`;
   return `<section class="room-record-archive" aria-label="Room records"><h3>Room records</h3>${current ? entry(current) : ''}${earlier.length ? `<details class="earlier-records"><summary>Earlier records · ${earlier.length}</summary>${earlier.map(room => entry(room)).join('')}</details>` : ''}</section>`;

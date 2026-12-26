@@ -73,11 +73,25 @@ export function createDialogueReview(root: HTMLElement, audio: AudioSystem) {
     audio.stopReview();
   }
 
+  function failure(button?: HTMLButtonElement) {
+    root.querySelector('.review-failure')?.remove();
+    const message = button ? 'Recording unavailable. Try again.' : '';
+    // The HQ archive already has a live region. Pause and debrief have
+    // their own status inside the modal, ready before a request can fail.
+    const status = root.querySelector<HTMLElement>('[data-review-status]');
+    if (status) status.textContent = message;
+    if (!button) return;
+    const note = document.createElement('small');
+    note.className = 'review-failure';
+    note.textContent = message;
+    (button.closest('.dialogue-line') ?? button).after(note);
+  }
+
   async function toggle(button: HTMLButtonElement) {
     const stopping = active?.button === button;
     stop();
     if (stopping || document.hidden) return;
-    root.querySelector('.review-failure')?.remove();
+    failure();
     const request = {button};
     active = request;
     label(button, true);
@@ -85,13 +99,7 @@ export function createDialogueReview(root: HTMLElement, audio: AudioSystem) {
       if (active !== request) return;
       active = undefined;
       label(button, false);
-      if (!played) {
-        const note = document.createElement('small');
-        note.className = 'review-failure';
-        note.setAttribute('role', 'status');
-        note.textContent = 'Recording unavailable. Try again.';
-        (button.closest('.dialogue-line') ?? button).after(note);
-      }
+      if (!played) failure(button);
     };
     try {
       const ready = await audio.unlock();
@@ -106,7 +114,7 @@ export function createDialogueReview(root: HTMLElement, audio: AudioSystem) {
     const location = root.querySelector('.dialogue-levels') ? '' : ' in Settings';
     const guidance = audio.voiceMuted ? (voiceGuidance || 'Check audio') + location : '';
     // A replay can still be waiting for a device unlock when the player mutes it.
-    if (guidance) stop();
+    if (guidance) { stop(); failure(); }
     const notice = root.querySelector<HTMLElement>('.dialogue-muted');
     if (notice) {
       notice.hidden = !guidance;
