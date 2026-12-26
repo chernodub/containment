@@ -1486,7 +1486,7 @@ export class DepthRenderer {
   model:ActorModel,dirX:number,dirZ:number,speed:number,
  ){
   const family=e.champion??e.type,kg=bodyClass(family).kg;
-  if(e.champion!=='warden'){
+  if(e.champion!=='warden'&&e.type!=='ram'){
    const jolt=T.MathUtils.clamp(speed*.52,3.4,5.5);
    model.springs?.brace(dirX*jolt,-2.4,dirZ*jolt);
   }
@@ -1800,7 +1800,10 @@ export class DepthRenderer {
    const lance=power?.id==='lance'?power.remainingMs:0;
    model.setThreat?.(e.windupMs||lance||(e.broodRemainingMs??0),e.broodRemainingMs||lance?'spit':e.pendingAttack,
     e.champion,e.alpha,lance?power?.durationMs:e.windupDurationMs||undefined);
-   /* I13: presentation follows authoritative guardian clocks. */model.setBossState?.(e.champion||e.type==='ram'||(plated(e.type)&&e.maxArmor>0&&e.armor<=0)?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined);if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
+   const showStun=e.champion||e.type==='ram'||(plated(e.type)&&e.maxArmor>0&&e.armor<=0);
+   model.setBossState?.(showStun?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,
+    e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined,e.wallStunAngle!==undefined);
+   if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
    model.damage?.update(e,this.remains.release);
    model.setPlateOpen?.(e.maxArmor>0?Math.floor(3*(1-e.armor/e.maxArmor))/3:0);
    const ranged=e.engagement==='ranged';

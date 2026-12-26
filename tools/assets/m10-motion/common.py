@@ -226,6 +226,8 @@ def rebase_animation_only(source,exported,output,names):
         authored_action=bpy.data.actions.get(canonical)
         marker=authored_action.get('m10_impact_seconds') if authored_action else None
         if marker is not None:anim['extras']={'m10ImpactSeconds':float(marker)}
+        stride=authored_action.get('m10_stride_units') if authored_action else None
+        if stride is not None:anim.setdefault('extras',{})['m10StrideUnits']=float(stride)
         for i,paths in tracks.items():
             for path,values in paths.items():
                 # Omit genuinely static source channels; shared bones retain exact bind locals.

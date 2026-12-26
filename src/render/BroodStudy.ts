@@ -34,14 +34,14 @@ const familyOf = (id: Species) => id==='warden' ? 'brute' : id==='matron' ? 'car
 type Stage = readonly [radius:number, forward:number, rise?:number];
 const attacks: Partial<Record<Species,Stage>> = {
   crawler:[.89,.16], skate:[.747,.17,2.34], needle:[.758,.17,1.14], leech:[.85,.268,1.414], blister:[.801,-.023,1.32],
-  stalker:[1.21,.45,1.38], reaper:[1.205,.39,1.6], harrier:[.905,.276,2.14], viper:[.79,.11,1.1],
+  stalker:[1.21,.45,1.38], reaper:[1.205,.39,1.6], harrier:[.905,.276,2.14], viper:[.752,.045,1.1],
   spitter:[.73,-.08], mortar:[.728,-.03,1.025], siren:[.72,0,1.25], quillback:[.73,0,1.10],
   carrier:[.75,.06], choir:[.696,-.02,1.12], bell:[.69,0,1.12], weaver:[.68,-.03,1.18],
-  brute:[1.06,.31,1.31], mauler:[.995,.32,1.27], bastion:[.817,.292,1.05], matron:[.67,0,1.21],
+  brute:[1.06,.31,1.31], ram:[.665,.012,1.16], mauler:[.995,.32,1.27], bastion:[.817,.292,1.05], matron:[.67,0,1.21],
 };
 const strides: Partial<Record<Species,Stage>> = {
-  crawler:[.72,0], leech:[.71,0], blister:[.72,0], skate:[.68,0,1.32],
-  stalker:[.79,-.105], reaper:[.79,-.105], harrier:[.67,0,1.45],
+  crawler:[.72,0], leech:[.72,.037,1.08], blister:[.727,.04,1.09], skate:[.69,.035,1.46], needle:[.665,0,1.1],
+  stalker:[.79,-.105], viper:[.749,-.115,1.08], reaper:[.79,-.105], harrier:[.67,0,1.45],
   mortar:[.84,0], spitter:[.84,0], siren:[.80,0], quillback:[.8,0],
   mauler:[.73,.03], bell:[.75,-.04],
 };

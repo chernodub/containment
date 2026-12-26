@@ -180,8 +180,34 @@ for s, suffix in arms:
     )
     for j in range(3):
         q = V((2.427 + j * 0.431, (0.823 - 0.073 * j) * s, 4.145 - 0.188 * j))
+        # The gill bed stays in the throat while each ivory operculum
+        # opens on a separate hinge. Exhalation runs towards the muzzle.
+        vent = hinge(
+            "baffle" + str(j) + suffix,
+            "head",
+            q,
+            (0.614 * s, 0, 0.789 * s),
+            3.2,
+            6.4,
+            33 - 3 * j,
+            -8,
+            0.042 + 0.093 * j,
+            1.53,
+        )
         hood(
             "head",
+            q - front * 0.075,
+            q + front * 0.612 + y * 0.256 - up * 0.53,
+            0.24,
+            0.173,
+            "gill" if not elite else "pollen",
+            y,
+            0.49,
+            2,
+            10,
+        )
+        hood(
+            vent,
             q,
             q + front * 0.621 + y * 0.34 - up * 0.562,
             0.251,
@@ -193,7 +219,7 @@ for s, suffix in arms:
             12,
         )
         rib(
-            "head",
+            vent,
             [
                 q + y * 0.147,
                 q + front * 0.26 + y * 0.437 - up * 0.133,

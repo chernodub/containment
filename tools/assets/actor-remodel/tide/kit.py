@@ -28,7 +28,7 @@ hinges = []
 sides = ((-1, ".R"), (1, ".L"))
 
 
-def hinge(name, parent, point, axis, idle, walk, load, snap, lag=0, rate=1, *, bank=0):
+def hinge(name, parent, point, axis, idle, walk, load, snap, lag=0, rate=1, *, bank=0, trim=0, slide=None):
     """Parent-space flexion. Strike, release and recovery use the native clocks."""
     if species == "matron":
         # The Matron template is Y up, with the mouth on the Z axis.
@@ -49,6 +49,10 @@ def hinge(name, parent, point, axis, idle, walk, load, snap, lag=0, rate=1, *, b
     )
     if bank:
         hinges[-1]["bank"] = bank
+    if trim:
+        hinges[-1]["trim"] = trim
+    if slide:
+        hinges[-1]["slide"] = slide
     return name
 
 

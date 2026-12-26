@@ -23,7 +23,7 @@ const contacts = {
   bell:      ['tendril.R', 8.158, -3.622, 2.514],
   brute:     ['claw.r', 3.226, -2.971, 1.184],
   bastion:   ['head', 3.974, 0, 3.938],
-  ram:       ['claw.r', 3.038, -3.367, 1.018],
+  ram:       ['tine', 5.803, 0, 4.843],
   mauler:    ['claw.r', 3.812, -2.971, 1.934],
   matron:    ['skull', 1.422, 0, .71],
 };
@@ -39,7 +39,7 @@ export function positionSockets(root, id, joints, names, matrices) {
     node.setTranslation(point.applyMatrix4(matrices[index]).toArray());
   }
   for (const socket of ['attack', 'attack_elite', 'club']) place(socket, contacts[id]);
-  if (id === 'ram') place('ram', ['tine', 5.803, 0, 4.843]);
+  if (id === 'ram') place('ram', contacts.ram);
   if (id === 'carrier') place('brood', ['tip', -8.332, 0, 10.109]);
   // Descendants of the brood carrier retain its second marker. Move
   // the outlet to the actual spindle and the tallest pipe of the crown.

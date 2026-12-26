@@ -101,6 +101,7 @@ export const LUNGES: Partial<Record<StandardEnemyId, Lunge>> = {
   harrier: {duration: 165, reach: 71, standOff: 7},
   viper:   {duration: 136, reach: 65, standOff: 0},
   mauler:  {duration: 182, reach: 23, standOff: 7},
+  ram:     {duration: 201, reach: 34, standOff: 7},
   bastion: {duration: 207, reach: 28, standOff: 4},
 };
 

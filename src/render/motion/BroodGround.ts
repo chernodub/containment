@@ -47,9 +47,9 @@ export function broodGround(root: T.Object3D, skin: T.SkinnedMesh) {
         p.adjusted = false;
       }
     },
-    apply(allowPlant = true) {
+    apply(stance: 'walk' | 'flight' | 'ranked' = 'walk') {
       for (const p of pivots) {
-        if (p.plant && !allowPlant) continue;
+        if (p.plant && stance === 'ranked') continue;
         // Pull the deck plane down the chain. This needs only the live
         // pose, including manually composed locals, with no hierarchy
         // update, skin scan or assumptions about scale or stage placement.
@@ -67,35 +67,41 @@ export function broodGround(root: T.Object3D, skin: T.SkinnedMesh) {
         const floor = -height / scale;
         // A heavy forearm bears weight only near the floor. Ease the
         // heel into its stance and keep the original height on the swing.
-        let pitch = 0;
-        for (const {child, local, pad} of p.guides) {
-          v.copy(local);
-          if (child) v.multiply(child.scale).applyQuaternion(child.quaternion).add(child.position);
-          v.multiply(joint.scale).applyQuaternion(joint.quaternion);
-          const level = up.dot(v);
-          const gap = level - (floor + pad);
-          const heel = p.plant > 0 && local === p.guides[0].local;
-          if (gap >= 0 && ((!heel && pitch >= 0) || gap >= 2 * p.plant)) continue;
-          const length = v.length();
-          if (length < 1e-6) continue;
-          // A short inner hook can require more rotation than a long
-          // point even when the latter penetrates farther.
-          let lift = Math.asin(T.MathUtils.clamp((floor + pad) / length, -1, 1))
-            - Math.asin(T.MathUtils.clamp(level / length, -1, 1));
-          if (heel && lift < 0)
-            lift = Math.max(-.12, lift) * (1 - T.MathUtils.smoothstep(gap, p.plant, 2 * p.plant));
-          if (heel || lift > pitch) {
-            pitch = lift;
-            axis.copy(v);
+        // A rolling pad can touch on opposite corners. After the first
+        // contact, check the other points in the corrected frame. Only
+        // the first pass may lower a heel towards the deck.
+        for (let pass = 0; pass < 3; pass++) {
+          let pitch = 0;
+          for (const {child, local, pad} of p.guides) {
+            v.copy(local);
+            if (child) v.multiply(child.scale).applyQuaternion(child.quaternion).add(child.position);
+            v.multiply(joint.scale).applyQuaternion(joint.quaternion);
+            const level = up.dot(v);
+            const gap = level - (floor + pad);
+            const heel = pass === 0 && stance === 'walk' && p.plant > 0 && local === p.guides[0].local;
+            if (gap >= 0 && ((!heel && pitch >= 0) || gap >= 2 * p.plant)) continue;
+            const length = v.length();
+            if (length < 1e-6) continue;
+            // A short inner hook can require more rotation than a long
+            // point even when the latter penetrates farther.
+            let lift = Math.asin(T.MathUtils.clamp((floor + pad) / length, -1, 1))
+              - Math.asin(T.MathUtils.clamp(level / length, -1, 1));
+            if (heel && lift < 0)
+              lift = Math.max(-.12, lift) * (1 - T.MathUtils.smoothstep(gap, p.plant, 2 * p.plant));
+            if (heel || lift > pitch) {
+              pitch = lift;
+              axis.copy(v);
+            }
           }
+          if (Math.abs(pitch) < .00001) break;
+          axis.cross(up);
+          if (axis.lengthSq() < 1e-12) break;
+          if (!pass) p.original.copy(joint.quaternion);
+          p.adjusted = true;
+          joint.quaternion.premultiply(turn.setFromAxisAngle(axis.normalize(), Math.min(1.17, pitch)));
+          if (p.guides.length === 1) break;
         }
-        if (!pitch) continue;
-        axis.cross(up);
-        if (axis.lengthSq() < 1e-12) continue;
-        p.original.copy(joint.quaternion);
-        p.adjusted = true;
-        joint.quaternion.premultiply(turn.setFromAxisAngle(axis.normalize(), Math.min(1.17, pitch)));
-        joint.updateMatrix();
+        if (p.adjusted) joint.updateMatrix();
       }
     },
   };

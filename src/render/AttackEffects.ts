@@ -1048,6 +1048,21 @@ export class AttackEffects {
           w0:split?.101:.157,w1:.048,life:.149,capStart:true,capEnd:true,hdr:.87,
         });
       }
+    }else if(id==='ram'){
+      // The short butt drives forward, then lifts at the neck. Follow
+      // the outer tines through the hook, clear of the straight charge.
+      const arc=this.clawArc;
+      for(let side=-1;side<=1;side+=2){
+        arc.length=0;
+        for(let i=0;i<=6;i++){
+          const t=i/6, along=reach*(.27+.54*t-.24*t*t*t);
+          const across=side*(shape.width/64)*(.49-.22*t);
+          arc.push(p.x+cos*along-sin*across,.32+.97*t*t,p.z+sin*along+cos*across);
+        }
+        this.vfx.ribbons.polyline(arc,palette,.095,.023,.174,{
+          profile:RibbonProfile.HostileStrike,headDurationFrac:.53,tailStartFrac:.12,hdr:.85,
+        });
+      }
     }else if(id==='mauler'||id==='bastion'){
       // Both clubs meet on the centre line. The Bastion drives its
       // closed upper valve straight ahead, then sheds force sideways.

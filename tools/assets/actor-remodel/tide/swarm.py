@@ -2,7 +2,8 @@
 
 import math
 from enemy_heavy import FWD, UP, SIDE, Keys
-from enemy_light import Light
+from enemy_light import K, Light, bump
+from mathutils import Vector
 
 
 class SwarmAttack(Light):
@@ -20,11 +21,16 @@ class SwarmAttack(Light):
             "skate": (17, 9, 4, 22),
             "blister": (34, 8, 4, 25),
         }[species]
+        # Distances in bind units. The same take scales to the fitted foot
+        # spacing of an elite, a full-sized combatant and a vent hatchling.
+        self.stride = {"skate": 2.25, "leech": 1.92, "blister": 1.78, "needle": 2.32}[species]
         super().__init__(arm, "crawler")
 
     def pose(self, action, t, seconds):
         if not self._ready:
             return super().pose(action, t, seconds)
+        if action == "m10-run":
+            return self.travel(t)
         stage = action.rsplit("-", 1)[-1]
         f = t * self.TAKES[action][1] + {"windup": 0, "strike": self.w, "recovery": self.w + self.s}[stage]
         self.start()
@@ -39,6 +45,96 @@ class SwarmAttack(Light):
             self.drill(f)
         else:
             self.feed(f)
+
+    def register_tips(self):
+        # The lowest 3% patch used by the broad attack pose includes
+        # part of the angled shin. Track only the actual contact point
+        # while a walking pad rolls. Each foot keeps its original bones.
+        height = self.stand_skin[:, 1]
+        for limb in self.limbs:
+            low = height[limb["verts"]].max()
+            patch = limb["verts"] & (height >= low - 0.004)
+            toe = Vector(self.stand_skin[patch].mean(0))
+            limb["tip_local"] = self.base_matrices[limb["bones"][-1]].inverted_safe() @ toe
+            limb["rest"] = toe.copy()
+            limb["ground"] = toe - UP * (self.deck - low)
+            limb["patch"] = patch
+
+    def travel(self, t):
+        self.start()
+        waist = self.center
+        wave = math.tau * t
+        if self.species == "skate":
+            # Low diagonal skate. The outer paddle carries the body across
+            # the planted pair and the tail countersteers the next stroke.
+            phase, stance, lift = (0, 0, 0.435, 0.935, 0, 0.5), 0.515, 0.133
+            lean = math.cos(wave - 0.64)
+            self.move(waist, SIDE * (0.069 * lean) - UP * (0.036 + 0.023 * math.sin(2 * wave)))
+            self.rotate(waist, FWD, 0.135 * lean)
+            self.rotate(waist, UP, 0.085 * math.sin(wave - 0.9))
+            self.rotate("tail", UP, -0.185 * math.sin(wave - 1.6))
+            self.rotate("tail", FWD, -0.09 * lean)
+        elif self.species == "needle":
+            # Hocks fire just before the opposite front leg. Keep the
+            # lance close to horizontal through the two vaults.
+            phase, stance, lift = (0, 0, 0.392, 0.892, 0, 0.5), 0.426, 0.205
+            vault = math.cos(2 * (wave - 0.51))
+            self.move(waist, UP * (0.031 - 0.061 * vault))
+            self.rotate(waist, FWD, 0.059 * math.sin(wave))
+            self.rotate(waist, SIDE, -0.014 + 0.025 * math.cos(2 * wave))
+            self.rotate("tail", UP, 0.12 * math.sin(wave - 0.34))
+            self.rotate("tail", SIDE, 0.11 * math.sin(2 * wave - 0.62))
+        elif self.species == "leech":
+            # Pull with the mouth end, compress the crop, then drive the
+            # head forward as the pads under the crop catch up.
+            phase, stance, lift = (0, 0, 0.29, 0.79, 0, 0.5), 0.551, 0.123
+            pull = math.cos(2 * (wave - 0.27))
+            self.move(waist, FWD * 0.047 * pull - UP * (0.034 + 0.029 * math.sin(2 * wave)))
+            self.rotate(waist, UP, 0.074 * math.sin(wave))
+            self.rotate(waist, SIDE, 0.085 * pull)
+            self.rotate("tail", SIDE, -0.13 * math.cos(2 * wave - 1.29))
+            self.local_scale("tail", 1 + 0.094 * pull, 1 + 0.067 * pull, 1 - 0.10 * pull)
+        else:
+            # Three contacts per side, in two overlapping waves. Let the
+            # full sack bob a few frames later than the stance change.
+            phase, stance, lift = (0, 0.545, 0.09, 0.59, 0.045, 0.5), 0.598, 0.15
+            lag = math.sin(2 * wave - 0.97)
+            self.move(waist, UP * (0.018 - 0.036 * lag) + SIDE * 0.033 * math.sin(wave))
+            self.rotate(waist, FWD, 0.085 * math.cos(wave - 1.59))
+            self.rotate(waist, UP, 0.062 * math.sin(wave - 0.31))
+            self.rotate(waist, SIDE, -0.059 * math.sin(2 * wave))
+            self.local_scale(waist, 1 - 0.034 * lag, 1 + 0.024 * lag)
+
+        targets = {}
+        for limb in self.limbs:
+            i = limb["index"]
+            p = (t - phase[i]) % 1
+            base = limb["ground"]
+            # Shift the sweep in towards the hip so that the last
+            # load-bearing frame still has some bend in the knee.
+            bias = (limb["hip"].x - base.x) * 0.39
+            # The Leech rolls from its bulbous heel onto either of two
+            # nails. Compensate for the measured travel of that contact
+            # across the pad; the other three species land on a point.
+            rear_pad = self.species == "leech" and i in (2, 3)
+            sweep = self.stride
+            if self.species == "leech":
+                sweep *= 1.064 if rear_pad else 0.977
+            half = sweep * stance * 0.5
+            out = 0.0
+            if p < stance:
+                x, h = half - sweep * p, 0.0
+            else:
+                u = (p - stance) / (1 - stance)
+                v = -sweep * (1 - stance)
+                x = K(u, [(0, -half, v), (0.8, half * 1.11, "f"), (1, half, v)])
+                h = lift * bump(u, 0.51)
+                out = (0.079 if self.species == "skate" else 0.042) * bump(u)
+            if rear_pad:
+                out -= 0.019 * x
+            target = base + FWD * (bias + x) + UP * h + SIDE * limb["side"] * out
+            targets[limb["name"]] = (target, p < stance)
+        self.finish(targets)
 
     def push(self, f, reach, draw, width, raise_front, step_height):
         """Short rear push, forefeet fold under the breast, then a diagonal

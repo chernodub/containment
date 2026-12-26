@@ -30,6 +30,13 @@ export function deckGuides(id, joints, names, matrices) {
       const arm = suffix.toLowerCase();
       guide('forearm' + arm, 'claw' + arm, ...heel).plant = .205;
     }
+    if (id === 'ram') {
+      // A wall can arrest a bound at any phase. Register the middle
+      // nail, both outer nails and heel through the inertia of the hock.
+      const foot = 'foot.back' + suffix.toLowerCase();
+      guide(foot, foot, [-.965,2.53*s,.052], [-1.10,2.147*s,.053],
+        [-.965,1.764*s,.052], [-2.538,2.141*s,.082]);
+    }
     if (id === 'bastion') {
       const valve = 'guard' + suffix.toLowerCase();
       guide(valve, valve, [2.771, 4.353*s, 2.147]);

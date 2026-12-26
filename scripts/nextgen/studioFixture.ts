@@ -10,6 +10,7 @@ import type {DepthGame, GameEffect} from '../../src/DepthGame';
 import type {RigId, AbilityEvent, AbilitiesSnapshot} from '../../src/game/abilities/contract';
 import type {WeaponId} from '../../src/game/combat/types';
 import type {StandardEnemyId} from '../../src/game/enemies/types';
+import {RAM_STUN_MS} from '../../src/game/enemies/speciesTactics';
 import {MELEE_ATTACKS} from '../../src/game/enemies/meleeAttacks';
 import {marine} from '../../src/render/models';
 import {loadPickupModels,pickupModel} from '../../src/render/PickupModels';
@@ -215,7 +216,11 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
             }
           }
           if(subject.pose==='charge')actor.setBossState?.(0,0,250);
-          if(subject.pose==='stun')actor.setBossState?.(650,0,0);
+          if(subject.pose==='stun'){
+            if(subject.family==='ram')
+              actor.setBossState?.(RAM_STUN_MS*(1-(subject.frame??.16)),0,0,0,0,true);
+            else actor.setBossState?.(650,0,0);
+          }
           if(subject.pose==='hit')actor.hit?.(.85,subject.aim??-2,true);
           if(subject.pose==='frozen'||subject.burning||subject.poisoned||subject.shocked){
             actor.setAffliction?.({chilled:subject.pose==='frozen',frozen:subject.pose==='frozen',burning:!!subject.burning,poisoned:!!subject.poisoned,shocked:!!subject.shocked});

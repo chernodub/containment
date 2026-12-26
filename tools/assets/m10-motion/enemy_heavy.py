@@ -837,7 +837,7 @@ class BruteMotion(HeavyCreature):
         self.goals = {k: v.copy() for k, v in self.sole.items()}
         self.pad_rot = {0: Quaternion(), 1: Quaternion()}
         self.B = Matrix.Identity(4)
-        warden = action.startswith(('m10-warden-', 'm10-ram-', 'm10-wall-'))
+        warden = 'boss' in self.skin and action.startswith(('m10-warden-', 'm10-ram-', 'm10-wall-'))
         method, frames = self.TAKES[action]
         getattr(self, method)(action, t * frames, warden)
         if method == 'ram':

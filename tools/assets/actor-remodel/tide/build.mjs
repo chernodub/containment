@@ -45,6 +45,10 @@ function hingeBones(doc, ranks, id) {
     const p = names.get(parent);
     if (p === undefined || names.has(name)) throw Error('Invalid hinge ' + parent + ' / ' + name);
     const local = new Vector3(...point).applyMatrix4(matrices[p]);
+    if (action.slide) {
+      const { axis, ...curve } = action.slide;
+      action.slide = { ...curve, axis: new Vector3(...axis).transformDirection(matrices[p]).toArray() };
+    }
     const bone = doc.createNode(name).setTranslation(local.toArray()).setExtras({
       broodHinge: { ...action, axis: new Vector3(...axis).transformDirection(matrices[p]).toArray() },
     });

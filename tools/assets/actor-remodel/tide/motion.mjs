@@ -42,7 +42,7 @@ function combatStand(source, bank) {
 // Author only species-specific actions. Bake against both real contact
 // surfaces, then map curves back by joint name, never by Blender bone order.
 export async function strikes(io, doc, id) {
-  if (!['mauler', 'bastion', 'harrier', 'reaper', 'skate', 'leech', 'needle', 'blister',
+  if (!['mauler', 'bastion', 'ram', 'harrier', 'reaper', 'skate', 'leech', 'needle', 'blister',
     'mortar', 'quillback', 'siren', 'weaver', 'choir', 'bell'].includes(id)) return;
   const dir = await mkdtemp(join(tmpdir(), 'tide-motion-'));
   try {

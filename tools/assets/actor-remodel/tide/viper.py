@@ -1,7 +1,7 @@
 """Viper. A continuous weight-painted spine runs all the way from a low
 sliding S to the raised neck. The dorsal fan is folded until a strike."""
 
-from math import floor
+from math import atan2, cos, degrees, floor, hypot, radians, sin, tau
 from kit import V, up, side, front, sides, elite, hinge, sweep, rib, hood, fang, hook, ease
 from anatomy import mouth
 
@@ -26,37 +26,71 @@ spine = [
 ]
 # An anchored, articulated fork. The borrowed stalker bank translates its
 # torso through a full leap. This animal keeps a continuous coil on the deck.
-axis = hinge("vertebra", "origin", (0.006, 0.347, 0.324), (0, 0, 1), 2, 8, 7, -4, 0.09)
+# Bend over one complete wavelength from the throat to the rattle. The
+# leading point slides sideways, and the head turns only a fraction of
+# the tail angle so the eyes stay on the marine.
+wavelength = 3.74
+swing = 0.72
+k = tau / wavelength
+# Project the travelling curve onto the direction of travel (mean cosine
+# of the tangent). Cycle distance is measured in armature units.
+advance = wavelength * (1 - swing**2 / 4 + swing**4 / 64)
+weave = dict(axis=(0, 1, 0), radius=(swing - swing**3 / 8) / k, advance=advance)
+axis = hinge("vertebra", "origin", (0.006, 0.347, 0.324), (0, 0, 1), 2, 8, 7, -4, 0.09, slide=weave)
 pelvis = hinge("girdle", axis, (0, 0.301, 0.469), (0, 1, 0), 2, 4, -26, 39, 0.19)
 trunk = hinge("chord", pelvis, (-0.302, 0.152, 1.016), (0, 1, 0), 2, 6, 11, 17, 0.346)
 neck = hinge("nape", trunk, (0.276, 0, 1.694), (0, 1, 0), 4, 5, -9, -18, 0.39)
 skull = hinge("headCrest", neck, (0.704, 0, 2.185), (0, 1, 0), 2, 4, 6, -19, 0.512)
 bite = hinge("jawLatch", skull, (0.827, 0, 2.017), (0, 1, 0), 3, 4, 29, -5, 0.62)
-body = hinge("coil", axis, (-0.174, 0.259, 0.304), (0, 0, 1), 7, 14, -16, 11, 0.14)
-tail = hinge("whip", body, (-0.921, 0.071, 0.282), (0, 0, 1), 11, 23, 19, -24, 0.311)
-end = hinge("rattle", tail, (-1.978, -0.413, 0.158), (0, 0, 1), 15, 32, -14, 19, 0.49)
-joints = [
-    skull,
-    neck,
-    trunk,
-    trunk,
-    pelvis,
-    pelvis,
-    axis,
-    axis,
-    body,
-    body,
-    tail,
-    tail,
-    tail,
-    end,
-    end,
-    end,
-]
+# Solve a travelling bend along the actual curve. For each segment, turn
+# the tangent towards the next position of the head. Subtract the upstream
+# harmonic so a local hinge never repeats the parent's yaw. Store the
+# result as a single sine and a constant trim per segment.
+joints = [skull, neck, trunk, trunk, pelvis, pelvis, axis, axis]
+markers = ("coil", "bend", "whip", "keel", "rattle", "tip", "barb")
+rest, previous = 0.0, radians(8) * complex(cos(tau * 0.09), -sin(tau * 0.09))
+distance = 0.0
+for n, name in enumerate(markers):
+    j = n + 8
+    pt = V(spine[j][:3])
+    link = pt - V(spine[j + 1][:3])
+    length = hypot(link.x, link.y)
+    tangent = atan2(link.y, link.x)
+    phase = k * (distance + length * 0.5)
+    amplitude = swing * complex(cos(phase), -sin(phase))
+    wave = amplitude - previous
+    previous = amplitude
+    distance += length
+    # Retain part of the S in the running pose. At rest or just before
+    # a strike the whole animal settles back to the original coil.
+    bias = -0.79 * tangent
+    trim, rest = degrees(bias - rest), bias
+    idle = (4, 2, 6, 3, 5, 6, 9)[n]
+    load = (-13, -3, 11, 6, -8, -9, 3)[n]
+    snap = (12, -3, -15, -7, 9, 13, -6)[n]
+    joint = hinge(
+        name,
+        joints[-1],
+        pt,
+        (0, 0, 1),
+        idle,
+        degrees(abs(wave)),
+        load,
+        snap,
+        -atan2(wave.imag, wave.real) / tau,
+        trim=trim,
+    )
+    joints.append(joint)
+joints.append(joints[-1])
+end = joints[-1]
 
 
 def flex(p, t, u):
     x = t * (len(joints) - 1)
+    # Centre the blend on the pivot so each flexible cross-section
+    # shares the motion of the vertebra immediately ahead and behind.
+    if x > 7:
+        x -= 0.5 * ease(x - 7)
     lo = floor(x)
     a = joints[lo]
     b = joints[min(lo + 1, len(joints) - 1)]
