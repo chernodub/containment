@@ -76,7 +76,9 @@ On slow connections the game stops waiting for the track after 45 seconds. The d
 
 ### Recording new material costs credits
 
-Only [record.py](record.py) contacts ElevenLabs. A single operator uses a restricted key read from a private file via `ELEVENLABS_API_KEY_FILE`. Keep that file outside the repository. The input is a private JSON array of objects with a unique `id`, a `kind` of `speech`, `effect` or `score`, and an API request `body`. Speech also needs a stock `voice` ID. The operator must supply a positive `--reserve` in included credits and check music generation and download minutes separately. Never run multiple sessions against the same budget.
+Only [record.py](record.py) contacts ElevenLabs. A single operator uses a restricted key read from a private file via `ELEVENLABS_API_KEY_FILE`. Keep that file outside the repository. The input is a private JSON array of objects with a unique `id`, a `kind` of `speech`, `effect` or `score`, and an API request `body`. Speech also needs a stock `voice` ID.
+
+Keep **8,000 included credits** in reserve. The recorder requires `--reserve 8000` or higher and stops before a take whose estimated cost would cross the reserve. Check music generation and download minutes separately. Never run multiple sessions against the same budget.
 
 The recorder checks for a paid plan with overages disabled, tracks a conservative balance, skips exact cached takes and refuses to overwrite an existing ID. A pending receipt can mean a response was lost. Reconcile it against account history before making another request. A recut of existing takes does not use this tool.
 

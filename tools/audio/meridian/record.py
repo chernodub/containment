@@ -15,6 +15,7 @@ ROOT = Path('artifacts/sound')
 TAKES = ROOT / 'takes'
 SERVICE = 'https://api.elevenlabs.io/v1/'
 FORMAT = 'mp3_44100_128'
+MINIMUM_RESERVE = 8_000
 
 
 def call(session, method, endpoint, **options):
@@ -69,7 +70,7 @@ def record(session, item, tier, before, reserve):
             print('Cached',name, flush=True)
             return 0
         raise SystemExit(f'{name} already recorded or pending. Choose a new take ID.')
-    if before < reserve+estimate:
+    if before - estimate < max(MINIMUM_RESERVE, reserve):
         raise SystemExit(f'Insufficient unreserved credits for {name} ({before} remaining).')
     with receipt.open('x') as out:
         json.dump({'started':datetime.now(timezone.utc).isoformat(),'request':item,'tier':tier}, out)
@@ -91,10 +92,11 @@ def record(session, item, tier, before, reserve):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sheet', type=Path, help='Private JSON array of explicitly directed takes')
-    parser.add_argument('--reserve', type=int, required=True, help='Do not spend the last N included credits')
+    parser.add_argument('--reserve', type=int, required=True,
+                        help=f'Keep at least N included credits available (minimum {MINIMUM_RESERVE})')
     args = parser.parse_args()
-    if args.reserve < 1:
-        raise SystemExit('Provide a positive reserve')
+    if args.reserve < MINIMUM_RESERVE:
+        raise SystemExit(f'Reserve at least {MINIMUM_RESERVE:,} included credits.')
     os.umask(0o077)
     TAKES.mkdir(parents=True,exist_ok=True)
     sheet = json.loads(args.sheet.read_text())
