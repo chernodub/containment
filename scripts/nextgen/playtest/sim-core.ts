@@ -28,6 +28,7 @@ import * as T from 'three';
 import { DepthGame, type GameEffect, type GameInput } from '../../../src/DepthGame';
 import { GameFeel } from '../../../src/ui/feel';
 import { enemyShotRadius } from '../../../src/game/combat/enemyContact';
+import { ElementKit } from '../../../src/render/abilities/ElementKit';
 import { createBreacherPresentation } from '../../../src/render/abilities/breacher';
 import { createCryoPresentation } from '../../../src/render/abilities/cryo';
 import { createPyroPresentation } from '../../../src/render/abilities/pyro';
@@ -206,9 +207,9 @@ export function runSimulation(options: SimOptions) {
     const events: Array<GameEffect & {
         at: number;
     }> = [];
-    const kit = new Proxy({ fx: { spawn: () => ({ seed: 0, live: true }) }, time: 0, low: false, reducedMotion: false, camera(weight = .12, angle?: number) { camera.rig.addTrauma(weight); if (weight > .2)
-            camera.rig.punch(Math.min(.035, weight * .06), 220); if (angle !== undefined)
-            camera.rig.kick(angle, weight * .1); }, anticipate(ms: number, amount = .012) { camera.rig.punch(amount, ms); } }, { get: (target, key) => key in target ? Reflect.get(target, key) : () => { } }) as any;
+    // Presenters own real scene nodes even without a WebGL context. Leave
+    // the optional VFX engine unbound, so headless runs skip GPU submissions.
+    const kit = new ElementKit(new T.Group());
     const presentations = { breacher: createBreacherPresentation(kit), cryo: createCryoPresentation(kit), pyro: createPyroPresentation(kit), arc: createArcPresentation(kit) };
     const systemPresentation = createSystemPresentation(kit);
     const context = () => ({ dashing: game.abilities.dashing, critical: game.combat.snapshot.health <= 25, remaining: game.encounterRemaining });
@@ -911,6 +912,9 @@ export function runSimulation(options: SimOptions) {
         noCombatProgressOver45s: game.elapsed - lastProgressElapsed > 45,
         recentDecisions};
     report.wallSeconds = (performance.now() - started) / 1000;
+    for (const presentation of Object.values(presentations)) presentation.dispose();
+    systemPresentation.dispose();
+    kit.dispose();
     return report;
 }
 function median(values: number[]) { const a = values.filter(Number.isFinite).sort((a, b) => a - b), i = Math.floor(a.length / 2); return a.length ? a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2 : null; }
