@@ -48,7 +48,7 @@ export class TargetMarkers {
     private readonly origin = {x: 0, y: 0, visible: false};
     private readonly reflection = {x: 0, y: 0, visible: false};
     private readonly motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    private readonly resistance = new Map<number,{started:number;active:boolean}>();
+    private readonly resistance = new Map<number,{started:number;active:boolean;angle:number}>();
     private room = -1;
     private readonly banked = document.createElement('div');
     private readonly broodIcons = {
@@ -220,34 +220,19 @@ export class TargetMarkers {
             let resisted = false;
             if(enemy.controlResistant){
                 const active = game.boonStatuses(enemy.id).controlResisted;
-                const state = this.resistance.get(enemy.id) ?? {started:-Infinity,active:false};
-                if(active&&!state.active&&game.elapsed-state.started>=1.1)state.started=game.elapsed;
+                const state = this.resistance.get(enemy.id) ?? {started:-Infinity,active:false,angle:0};
+                if(active&&!state.active&&game.elapsed-state.started>=1.1) {
+                    state.started=game.elapsed;
+                    const p = projectWorld(renderer, game.player.x, game.player.y, this.marine, 1);
+                    state.angle = Math.atan2(p.y - (body.top + body.bottom) * .5, p.x - x);
+                }
                 state.active=active;
                 this.resistance.set(enemy.id,state);
                 const age = game.elapsed-state.started;
                 resisted = age<.42;
                 if (resisted && !hudObstructs(body.left,body.top,body.right,body.bottom)) {
-                    tokens ??= getComputedStyle(this.canvas);
                     this.painted=true;
-                    ctx.save();
-                    ctx.globalAlpha=1-age/.5;
-                    ctx.strokeStyle=tokens.getPropertyValue('--arc').trim();
-                    ctx.lineWidth=3;
-                    const cy=(body.top+body.bottom)/2;
-                    const radius=Math.max(12,(body.right-body.left)/2)+age*42;
-                    for(const side of [-1,1]){
-                        ctx.beginPath();
-                        ctx.moveTo(x+side*radius*.4,cy-radius*.65);
-                        ctx.lineTo(x+side*radius,cy-radius*.4);
-                        ctx.lineTo(x+side*radius*.85,cy+radius*.3);
-                        ctx.lineTo(x+side*radius*.35,cy+radius*.65);
-                        ctx.stroke();
-                    }
-                    ctx.font = '700 20px Barlow, sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.fillStyle = tokens.getPropertyValue('--text').trim();
-                    ctx.fillText('RESISTED', x, cy);
-                    ctx.restore();
+                    this.deflect(ctx, renderer, state.angle, age / .42, calm);
                 }
             }
             if (x < 20 || x > width - 20 || y < 34 || y > height - 20 ||
@@ -280,6 +265,62 @@ export class TargetMarkers {
         setHudHidden(this.banked, !showBanked);
         setHudHidden(this.broodIcons.relay, !showRelay);
         setHudHidden(this.broodIcons.supply, !showSupply);
+    }
+
+    /** A glancing impact catches one edge of the armour. The contact follows
+     * the body but the sparks keep the bearing from the start of the hit. */
+    private deflect(ctx: CanvasRenderingContext2D, renderer: DepthRenderer, angle: number, age: number, calm: boolean) {
+        const {left, top, right, bottom} = this.body;
+        const x = (left + right) * .5, y = (top + bottom) * .5;
+        const rx = Math.max(12, (right - left) * .36), ry = Math.max(10, (bottom - top) * .14);
+        const cx = x + Math.cos(angle + .69) * rx, cy = y + Math.sin(angle + .69) * ry;
+        const t = calm ? .39 : 1 - .78 * (1 - age) ** 2;
+        const fade = 1 - age ** 3;
+        const light = calm ? 0 : getGraphicsOptions(renderer).flashIntensity;
+        // The glancing slash contracts first. The fragments continue outward.
+        const span = Math.min(58, rx * 1.12) * (1 - .55 * t * t);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle + .46);
+        if (light > 0) {
+            const glow = ctx.createRadialGradient(0,0,0,0,0,span);
+            glow.addColorStop(0, '#f5ecff');
+            glow.addColorStop(.31, '#bf96f6c4');
+            glow.addColorStop(1, '#853ded00');
+            ctx.globalAlpha = (1 - age) ** 3 * light;
+            ctx.fillStyle = glow;
+            ctx.fillRect(-span,-span,span * 2,span * 2);
+        }
+        ctx.globalAlpha = fade * (.8 + .2 * light) * (calm ? 1 : 1 - age * age);
+        glint(ctx, -span * .82, -span * 1.3, 0, span * .24, 11, '#b281f9', -span * .47);
+        glint(ctx, -span * .35, span * .98, 3, -span * .12, 6, '#a6d9fc', span * .22);
+        glint(ctx, -span * .51, -5, 16, 5, 6, paleCrest, 2);
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = fade * (.7 + .3 * light);
+        const tail = calm ? .08 : Math.max(0, t - .49 * (1 - age));
+        for (const [spread, speed] of cinders) {
+            const a = angle + spread * 1.54;
+            const vx = speed * Math.cos(a) * 3.2, vy = speed * Math.sin(a) * 2.85 - 26;
+            glint(ctx, cx + vx * tail, cy + vy * tail + 48 * tail * tail,
+                cx + vx * t, cy + vy * t + 48 * t * t, 4.9, spread < 0 ? violet : '#a9deff', -spread * 5);
+        }
+        // Keep the short readout clear of the shield pip and the actor's face.
+        const labelY = top + Math.min(21, (bottom - top) * .11);
+        const clear = labelY > 13 && x > 45 && x < getViewportWidth(renderer) - 45 &&
+            !hudObstructs(x-45,labelY-12,x+45,labelY+12) && !presentationObstructs(x-45,labelY-12,x+45,labelY+12) &&
+            !renderer.healthBarObstructs(x-45,labelY-12,x+45,labelY+12);
+        ctx.globalAlpha = fade;
+        ctx.font = '700 16px Barlow, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#211730';
+        ctx.fillStyle = '#f2e7ff';
+        ctx.strokeText('RESISTED', x, clear ? labelY : y);
+        ctx.fillText('RESISTED', x, clear ? labelY : y);
+        ctx.restore();
     }
 
     private relay(ctx: CanvasRenderingContext2D, renderer: DepthRenderer, game: DepthGame,
