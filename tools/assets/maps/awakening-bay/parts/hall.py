@@ -371,7 +371,8 @@ def headrest(kit):
 def drip_stand(kit):
     """Pole on a weighted foot, two hooks, one bag."""
     kit.lathe([(0, 0), (.17, 0), (.165, .035), (.05, .065), (.03, .10), (0, .10)], 16, finish="cream")
-    kit.lathe([(0, .05), (.024, .05), (.024, 1.5), (0, 1.5)], 8, finish="cream", wear=0)
+    # The pole passes through the hook bar and ends 10 mm above its crown.
+    kit.lathe([(0, .05), (.024, .05), (.024, 1.513), (0, 1.513)], 8, finish="cream", wear=0)
     kit.lathe([(0, .86), (.042, .86), (.042, .95), (0, .95)], 8, finish="steel", wear=0)
     kit.sweep(round_bar(.015, n=6), [(-.17, 0, 1.545), (-.17, 0, 1.49), (.17, 0, 1.49), (.17, 0, 1.545)], .03, finish="steel")
     bag = [(.03, .025, 1.50), (.075, .03, 1.46), (.09, .05, 1.38), (.09, .06, 1.27), (.06, .045, 1.20), (.02, .02, 1.16)]
@@ -440,10 +441,13 @@ def recliners(kit):
 def rail_post(kit):
     """Telescoping post: a fixed sleeve, a steel tube sliding in it, a collar with a clamp screw toward -X."""
     kit.lathe([(0, -.02), (.085, -.02), (.08, .02), (.045, .04), (.045, .07), (.045, .47), (0, .47)], 12, finish="cream", wear=.4)
-    kit.lathe([(0, .44), (.03, .44), (.03, .80), (0, .80)], 10, finish="cream", wear=.8)
-    kit.lathe([(0, .44), (.056, .44), (.056, .53), (.04, .545), (0, .545)], 12, finish="steel")
+    # Seat the inner tube deeper than the collar so their underside caps
+    # never share a plane, including after vertex quantization.
+    kit.lathe([(0, .414), (.03, .414), (.03, .80), (0, .80)], 10, finish="cream", wear=.8)
+    kit.lathe([(0, .432), (.056, .432), (.056, .53), (.04, .545), (0, .545)], 12, finish="steel")
     kit.lathe([(0, .03), (.02, .03), (.02, .075), (.045, .08), (.04, .12), (0, .12)], 8, finish="leather", at=(0, 0, .485), turn=(0, -90, 0))
-    kit.plate(rect(.05, .16, .02), .03, finish="steel", at=(0, 0, .775))  # saddle under the grip
+    # The saddle covers the full diameter of the tube below the wooden grip.
+    kit.plate(rect(.074, .146, .02), .036, finish="steel", at=(0, 0, .773))
 
 
 def grip(kit, x):
