@@ -63,6 +63,10 @@ export class DialoguePlayer {
     this.hold();
     if (!mixer) this.stopReview();
     this.mixer = mixer;
+    if (mixer && this.decoder?.state === 'closed') {
+      this.decoder = mixer.context;
+      this.recover();
+    }
     this.run();
   }
 

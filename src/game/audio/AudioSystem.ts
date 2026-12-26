@@ -53,6 +53,12 @@ export type AudioVolumes = Readonly<{ master: number; music: number; effects: nu
 /** Context injection supports real OfflineAudioContext rendering without a fake playback path. */
 export type AudioSystemOptions = { context?: BaseAudioContext; loadSamples?: boolean; prewarm?: boolean };
 type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
+function offlineDecoder(channels: number, sampleRate: number): OfflineAudioContext | undefined {
+  // Browsers can expose Web Audio but refuse an offline context.
+  try {
+    if (typeof OfflineAudioContext !== 'undefined') return new OfflineAudioContext(channels, 1, sampleRate);
+  } catch { /* Use the playback context once a gesture opens it. */ }
+}
 const clamp01 = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 const MENU_CUES = new Set<UiCue>([
   'hover', 'select', 'confirm', 'back', 'tab', 'toggle', 'slider', 'denied', 'purchase',
@@ -90,6 +96,7 @@ export class AudioSystem implements GameAudioDirector {
   private readonly cueBuffers = new Map<string, AudioBuffer>();
   private readonly elementalBuffers = new Map<ElementalCue, AudioBuffer>();
   private loading: Promise<void> | null = null;
+  private decodeOnDevice = false;
   private decoder?: BaseAudioContext;
   private missingEffects?: BaseAudioContext;
   private retryEffectsAfter = 0;
@@ -173,18 +180,21 @@ export class AudioSystem implements GameAudioDirector {
   /** AudioBuffers can be shared across contexts. Decode without opening a
    * playback device or waiting for the browser's first user gesture. */
   preload(progress: (fraction:number) => void = () => {}): Promise<void> {
-    return this.loading ??= this.prepareBank(progress);
+    if (this.loading) return this.loading;
+    if (this.destroyed) return Promise.resolve();
+    const decoder = offlineDecoder(1, 32000) ?? this.context ?? this.options.context;
+    if (!decoder) {
+      // Let the menu open silently. Leave loading unset so unlock() can
+      // prepare the bank with the first working device.
+      this.decodeOnDevice = true;
+      progress(1);
+      return Promise.resolve();
+    }
+    return this.loading = this.prepareBank(decoder, progress);
   }
 
-  private async prepareBank(progress: (fraction:number) => void) {
-    if (this.destroyed) return;
-    if (!this.context && !this.options.context && typeof OfflineAudioContext === 'undefined') {
-      // Playback stays optional on desktops without Web Audio.
-      progress(1);
-      return;
-    }
-    const decoder = this.decoder = typeof OfflineAudioContext !== 'undefined'
-      ? new OfflineAudioContext(1, 1, 32000) : (this.context ?? this.options.context)!;
+  private async prepareBank(decoder: BaseAudioContext, progress: (fraction:number) => void) {
+    this.decoder = decoder;
     const jobs = this.options.prewarm === false ? [] : AUDIO_RECIPES.map(recipe => ({recipe, variant: 0}));
     if (jobs.length) {
       for (const weapon of ['pistol','rifle','shotgun','plasma','rocket'] as const)
@@ -214,7 +224,7 @@ export class AudioSystem implements GameAudioDirector {
       if (!this.requestWorkerBuffer(recipe, done, variant)) setTimeout(done, 0);
     }));
     try {
-      const musicDecoder = typeof OfflineAudioContext !== 'undefined' ? new OfflineAudioContext(2, 1, 44100) : decoder;
+      const musicDecoder = offlineDecoder(2, 44100) ?? decoder;
       const voices = silent ? Promise.resolve() : this.dialogue.preload(decoder);
       const score = silent ? Promise.resolve() : this.score.preload(musicDecoder);
       await Promise.all([...synthesized, samples.then(() => {effects = 1; publish();}),
@@ -245,7 +255,8 @@ export class AudioSystem implements GameAudioDirector {
 
   private recoverEffects() {
     if (!this.missingEffects || this.destroyed || performance.now() < this.retryEffectsAfter) return;
-    const decoder = this.missingEffects;
+    const decoder = this.missingEffects.state === 'closed' ? this.context : this.missingEffects;
+    if (!decoder) return;
     this.missingEffects = undefined;
     void this.prepareEffects(decoder);
   }
@@ -267,7 +278,11 @@ export class AudioSystem implements GameAudioDirector {
           if (typeof window === 'undefined') return false;
           const Audio = window.AudioContext ?? (window as AudioWindow).webkitAudioContext;
           if (!Audio) return false;
-          context = new Audio();
+          // A high-rate interface needn't inflate the entire decoded bank.
+          if (this.decodeOnDevice) {
+            try { context = new Audio({sampleRate: 44100}); } catch { /* Try the device default. */ }
+          }
+          context ??= new Audio();
         }
         this.context = context; this.mixer = new MixEngine(context, this.volumes);
         for (const [bus, value] of this.busVolumes) this.mixer.setBusVolume(bus, value);

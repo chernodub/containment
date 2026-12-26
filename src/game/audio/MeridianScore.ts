@@ -39,7 +39,7 @@ export class MeridianScore {
     theme: 0, berth: 0, drive: 0, breach: 0, undertow: 0, overload: 0, orchard: 0,
   };
   private bytes = 0;
-  private resampler?: OfflineAudioContext;
+  private resampler?: BaseAudioContext;
   private mixer?: MixEngine;
   private active?: Passage;
   private frame?: AudioCombatState;
@@ -72,13 +72,13 @@ export class MeridianScore {
    * the player is still walking, drafting or speaking with PURSER. */
   preload(decoder: BaseAudioContext) {
     if (this.destroyed || this.cache.has('theme')) return Promise.resolve();
+    if ('startRendering' in decoder) this.resampler = decoder;
     return this.pending.get('theme') ?? this.decode('theme', decoder);
   }
   private decode(id: Cue, decoder: BaseAudioContext): Promise<void> {
-    // A 96 or 192 kHz output device need not multiply the size of every
-    // 44.1 kHz recording. Web Audio resamples the playing source at the DAC.
-    const bank = decoder.sampleRate > 48000 && typeof OfflineAudioContext !== 'undefined'
-      ? this.resampler ??= new OfflineAudioContext(1, 1, 44100) : decoder;
+    // Reuse the title decoder on high-rate devices. A context creation
+    // failure mid-fight must never interrupt the game loop.
+    const bank = decoder.sampleRate > 48000 && this.resampler ? this.resampler : decoder;
     const job = this.read('score/' + id + '.mp3').then(bytes => bank.decodeAudioData(bytes)).then(buffer => {
       if (this.destroyed) return;
       if (id !== this.wanted && id !== this.upcoming && this.cache.size >= 2) return;
