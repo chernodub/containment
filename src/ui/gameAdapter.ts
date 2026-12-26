@@ -16,6 +16,7 @@ import {DRAFT_TUNING} from '../game/roguelike/cacheDraft';
 import {abilityDivision, boonMeta, kitOf} from '../game/roguelike/divisions';
 import {orderRoom} from '../game/roguelike/orderJunctions';
 import {storyBeats} from '../game/waves/authoredEncounters';
+import {dialogueId, upcomingDialogue} from '../game/campaign/dialogue';
 import {hudObstructs} from './hud/layout';
 import {createEncounterPlan} from '../game/waves/EncounterDirector';
 import type {RunNode} from '../game/roguelike/types';
@@ -443,7 +444,7 @@ type LegacyAudio = {
   playConfirmedHit(armor: boolean): void;
   playPistol(): void; playRifle(): void; playShotgun(): void; playPlasma(): void; playRocket(): void;
   playBodyImpact(): void; playExplosion(): void; playPickup(): void;
-  playElemental(kind: 'shatter' | 'reactor'): void;
+  playElemental(kind: 'freeze' | 'shatter' | 'reactor'): void;
   setMusicIntensity(value: number): void;
 };
 
@@ -524,7 +525,7 @@ const capstoneCues = new WeakSet<DepthGame>();
 export const requestCapstoneCue = (game: DepthGame) => {capstoneCues.add(game);};
 type AudioLifecycleOptions = Readonly<{paused?: boolean; loading?: boolean}>;
 
-/** Keep the same musical clock across the title, rooms and draft screens. */
+/** Keep the transport alive across room loads and supply the current cinematic listener. */
 export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: AudioLifecycleOptions = {}): void {
   // Keep the music and menu tails alive through room preparation. Defer
   // encounter, reward and checkpoint edges until the room is ready.
@@ -545,6 +546,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   const transport = audio as GameAudioDirector & {
     pauseMusic?: () => void; resumeMusic?: () => void;
     playAlert?: (cue: AlertCue, pan?: number, distance?: number) => void;
+    syncWarnings?: (enemies: ReadonlyMap<number, EnemySnapshot>) => void;
     setBossPhase?: (phase: typeof boss.phase) => void;
   };
   // Preserve an already announced boss through user pause; defer its first edge until audible.
@@ -553,8 +555,15 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     : playing && boss.active;
   const abilities = game.abilities.snapshot;
   const maximum = game.combat.mutationResources().maxHealth;
-  const scoreScene = playing ? 'combat' : game.status === 'menu' ? 'menu' : 'intermission';
+  const scoreScene = playing ? 'combat' : game.status === 'menu' ? 'menu' : game.status === 'dead' ? 'dead' : 'intermission';
+  const survival = getInfinite(game);
+  const sector = game.infiniteTiles?.[4];
   audio.setCombatState({scoreScene, intensity, boss: bossPresent, overdrive: playing && abilities.overdrive.active,
+    preparing: options.loading, roomId: sector?.template.id ?? game.node.templateId,
+    roomListener: scene?.current?.shot ?? game.player, sectorOrigin: sector,
+    campaignBeat: scene && game.status === 'complete' ? 'aftermath' : scene?.beat,
+    infiniteWave: survival?.wave, infinitePressure: survival?.pressure,
+    activeAbilities: playing && !paused && !scene?.quiet ? abilities : undefined,
     walker: playing && !paused && !abilities.dashing ? game.player : undefined,
     danger: playing ? Math.max(0, Math.min(1, 1 - game.combat.snapshot.health / Math.max(1, maximum))) : 0,
     hostileTimeScale: playing ? abilities.hostileTimeScale : 1, paused: suspended});
@@ -569,6 +578,12 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
       audio.syncCampaign(scene.lineIndex===0?beat?.cue??null:null, scene.revision, mix,
         source?(source.x-game.player.x)/460:0, scene.line?.[0]==='PURSER');
     } else audio.syncCampaign(null,0,silentEnding?'silence':'normal');
+  }
+  // The receiving desk speaks after the combat and environment buses go
+  // quiet. Loading holds the line at its stored age and can warm the next one.
+  if (audio.syncDialogue) {
+    const story = game.status === 'playing' || game.status === 'paused' ? scene : undefined;
+    audio.syncDialogue(dialogueId(story?.line), story?.lineAge ?? 0, paused, upcomingDialogue(story));
   }
   // Terminal stingers clear their own loops and must precede any whole-engine stop.
   if (lifecycle.status !== game.status && !paused) {
@@ -586,7 +601,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     lifecycle.revision = game.roomRevision;
   }
   if (inRoom && !lifecycle.inRoom) {
-    audio.setEnvironment(game.storyRoom?.environment ?? (isInfiniteGame(game) ? legacyRoomEnvironment(game.node.templateId) : null) ?? null);
+    audio.setEnvironment(game.storyRoom?.environment ?? legacyRoomEnvironment(game.node.templateId) ?? null);
     lifecycle.inRoom = true;
     if (playing && !paused && !scene?.quiet) audio.playUi('room-enter');
   }
@@ -601,7 +616,6 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     const enemies = lifecycle.spareEnemies ?? new Map<number, EnemySnapshot>();
     lifecycle.spareEnemies = previous?.enemies;
     enemies.clear();
-    const survival = getInfinite(game);
     const next: AudioRoomEdges = {
       condition: condition?.condition.id, beat: survival?.wave ?? encounter.beat,
       ventWarning: survival?.leakWarning ?? condition?.ventWarning, ventLive: condition?.ventLive,
@@ -619,11 +633,15 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     if (previous?.sealed && !next.sealed) transport.playAlert('release');
     if ((next.canceled ?? 0) > (previous?.canceled ?? 0)) transport.playAlert('resolved');
     const plateBrokenIds = plateBrokenAudioIds.get(audio);
+    let freeze = false;
     for (const enemy of game.enemies.snapshot.enemies) {
       enemies.set(enemy.id, enemy);
       const before = previous?.enemies.get(enemy.id);
       const announced = !before && (enemy.champion || enemy.elite);
       const alive = enemy.health > 0;
+      // Check status only at a standstill edge. A whole frozen pack makes
+      // a single impact and pods or ordinary stuns cannot trigger it.
+      if (!freeze && alive && !enemy.pod && !enemy.speed && before?.speed && game.boonStatuses(enemy.id).frozen) freeze = true;
       const armorEdge = alive && before && before.armor > 0 && enemy.armor <= 0;
       const hadPlateBreak = plateBrokenIds?.size ? plateBrokenIds.delete(enemy.id) : false;
       const armor = armorEdge && !hadPlateBreak;
@@ -641,6 +659,8 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
       if (pod) transport.playAlert('pod', pan, distance);
       if (hatch) transport.playAlert('hatch', pan, distance);
     }
+    if (freeze) audio.playElemental('freeze');
+    transport.syncWarnings?.(enemies);
     lifecycle.room = next;
   }
   lifecycle.boss = bossPresent;

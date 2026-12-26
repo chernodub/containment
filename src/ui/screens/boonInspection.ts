@@ -4,7 +4,7 @@ export function dismissesBoonInspection(key: string, draftVisible: boolean, insp
 }
 
 /** Deliberate draft inspection never changes a choice or consumes native Tab navigation. */
-export function installBoonInspection(root: HTMLElement): () => void {
+export function installBoonInspection(root: HTMLElement, play: (cue: 'tab'|'select'|'back') => void): () => void {
   const held = new Set<string>();
   let pinned: HTMLElement | null = null;
   let preview: HTMLElement | null = null;
@@ -33,7 +33,7 @@ export function installBoonInspection(root: HTMLElement): () => void {
     if (previous) delete previous.dataset.inspect;
     pinned = null;
     syncButton();
-    if (restore && previous && root.contains(previous)) previous.focus();
+    if (restore && previous && root.contains(previous)) {play('back');previous.focus();}
     sync();
   }
   /** A pointer or focus can establish the current card before the footer gets focus. */
@@ -41,6 +41,7 @@ export function installBoonInspection(root: HTMLElement): () => void {
     const target = card ?? (lastCard && root.contains(lastCard) ? lastCard : root.querySelector<HTMLElement>('[data-reward-step="cards"] [data-mutation]'));
     if (!target) return;
     if (pinned !== target) {
+      play(pinned ? 'select' : 'tab');
       if (pinned) delete pinned.dataset.inspect;
       const detail = target.querySelector<HTMLElement>('.boon-inspect-detail');
       if (detail) detail.scrollTop = 0;

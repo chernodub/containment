@@ -42,7 +42,7 @@ export const volumeDial = `<button id="title-audio" aria-label="Master audio" ar
 </button>`;
 
 /** One object per rendered menu. The screen manager replaces the whole subtree. */
-export function bindConsole(root: HTMLElement, play: () => void) {
+export function bindConsole(root: HTMLElement) {
   const panel = root.querySelector<HTMLElement>('.fd-console');
   if (!panel) return;
   const tube = panel.querySelector<HTMLElement>('.tube-inner')!;
@@ -52,7 +52,7 @@ export function bindConsole(root: HTMLElement, play: () => void) {
   const keys = [...panel.querySelectorAll<HTMLElement>('button:enabled, summary')];
   const record = panel.querySelector<HTMLDetailsElement>('.title-field-record');
   let selected: HTMLElement | undefined;
-  const select = (key: HTMLElement, withSound = true) => {
+  const select = (key: HTMLElement) => {
     if (!key.classList.contains('action') || selected === key) return;
     selected?.classList.remove('lit');
     selected = key;
@@ -64,9 +64,8 @@ export function bindConsole(root: HTMLElement, play: () => void) {
     readout.classList.toggle('long', text.length > 18);
     segments.forEach((bar, i) => bar.classList.toggle('on', i < Number(key.dataset.progress)));
     panel.dataset.picture = key.id;
-    if (withSound) play();
   };
-  select(keys[0], false);
+  select(keys[0]);
   if (panel.inert) return;
   for (const key of keys) {
     key.addEventListener('focus', () => select(key));

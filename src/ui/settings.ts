@@ -23,6 +23,8 @@ export type UiPreferences = Readonly<{
   masteryHints?: boolean;
   music: number;
   effects: number;
+  voice: number;
+  voiceMuted: boolean;
 }>;
 export type GameplayPreferences = Pick<UiPreferences, 'combatText'|'combatTextDensity'|'radar'|'largeHudText'|'hints'|'masteryHints'>;
 function gameplayPreferences({combatText,combatTextDensity,radar,largeHudText,hints,masteryHints}:UiPreferences):GameplayPreferences {
@@ -64,6 +66,7 @@ export function loadUiPreferences(storage: PreferenceStorage, defaultTier: Graph
     hints: typeof saved.hints === 'boolean' ? saved.hints : true,
     radar: typeof saved.radar === 'boolean' ? saved.radar : false,
     music: unit(saved.music, .38), effects: unit(saved.effects, .8),
+    voice: unit(saved.voice, 1), voiceMuted: saved.voiceMuted === true,
   };
 }
 
@@ -89,9 +92,10 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
   };
   const applyGraphics = () => setGraphicsOptions(renderer, effectiveGraphics());
   const applyAudio = () => {
-    audio.setMasterVolume(sound.muted ? 0 : sound.master);
-    audio.setMusicVolume(state.music);
-    audio.setEffectsVolume(state.effects);
+    audio.setVolumes({
+      master: sound.muted ? 0 : sound.master, music: state.music, effects: state.effects,
+      voice: state.voiceMuted ? 0 : state.voice,
+    });
   };
   const persist = () => saveUiPreferences(storage, state);
   const sync = () => {
@@ -109,11 +113,13 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
           input.style.setProperty('--level', `${100 * (input.valueAsNumber - min) / (Number(input.max) - min)}%`);
         }
         output.value = `${Math.round(Number(value) * 100)}%`;
-        input.setAttribute('aria-valuetext', `${Math.round(Number(value) * 100)} percent${key === 'master' && sound.muted ? ', muted' : ''}`);
+        const muted = key === 'master' && sound.muted || key === 'voice' && state.voiceMuted;
+        input.setAttribute('aria-valuetext', `${Math.round(Number(value) * 100)} percent${muted ? ', muted' : ''}`);
       }
     }
-    const mute = root.querySelector<HTMLButtonElement>('#sound');
-    if (mute) {mute.textContent = sound.muted ? 'Unmute' : 'Mute'; mute.setAttribute('aria-pressed', String(sound.muted));}
+    // Keep the toggle name stable. The pressed state tells players which mute is active.
+    root.querySelector('#sound')?.setAttribute('aria-pressed', String(sound.muted));
+    root.querySelector('#mute-voice')?.setAttribute('aria-pressed', String(state.voiceMuted));
     syncFullscreenControls(root);
     const reduced = root.querySelector<HTMLElement>('[data-reduced-motion]');
     if (reduced) reduced.hidden = !media?.matches;
@@ -123,6 +129,13 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
 
   const settings = {
     get quality(): GraphicsTier {return state.tier;},
+    get voiceGuidance(): string {
+      if (sound.muted) return 'Unmute sound in Settings';
+      if (!sound.master) return 'Raise master volume in Settings';
+      if (state.voiceMuted) return 'Unmute dialogue in Settings';
+      if (!state.voice) return 'Raise dialogue volume in Settings';
+      return '';
+    },
     get preferences(): GameplayPreferences {return preferences;},
     /** Runtime values respect OS motion preferences without overwriting player choices. */
     get effectiveGraphicsOptions(): GraphicsOptions {return effectiveGraphics();},
@@ -154,7 +167,7 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
           const value = Number(input.value) / 100;
           if (!Number.isFinite(value) || value < 0 || value > 1) return;
           sound = {...sound, master: value}; applyAudio(); saveAudioPreferences(storage, sound);
-        } else if (key === 'music' || key === 'effects') {
+        } else if (key === 'music' || key === 'effects' || key === 'voice') {
           const value = Number(input.value) / 100;
           if (!Number.isFinite(value) || value < 0 || value > 1) return;
           state = {...state, [key]: value}; applyAudio(); persist();
@@ -184,8 +197,15 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
       const onClick = (event: MouseEvent) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
-        if (target.closest('#sound')) {
-          sound = {...sound, muted: !sound.muted}; applyAudio(); saveAudioPreferences(storage, sound); sync();
+        if (target.closest('#sound, #mute-voice')) {
+          if (target.closest('#mute-voice')) {
+            state = {...state, voiceMuted: !state.voiceMuted};
+            persist();
+          } else {
+            sound = {...sound, muted: !sound.muted};
+            saveAudioPreferences(storage, sound);
+          }
+          applyAudio(); sync();
           void audio.unlock();
           playUiCue(audio, 'toggle');
         }

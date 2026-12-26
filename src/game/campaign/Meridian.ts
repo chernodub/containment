@@ -1,5 +1,7 @@
 import type { StoryTemplateId } from '../roguelike/storyRooms';
+import { dialogueId } from './dialogue';
 import { DISH, sceneFor, type Beat, type Line, type SceneStage, type Site } from './screenplay';
+import voiceDurations from './voiceDurations.json';
 
 /** A room boundary, never a serialised script or a client-supplied command. */
 export type CampaignCheckpoint = 'wake' | 'meridian' | 'after' | 'armed';
@@ -7,6 +9,15 @@ export type CampaignFrame = Readonly<Pick<Meridian,
   'room' | 'stage' | 'seconds' | 'time' | 'beat' | 'line' | 'action' | 'current' | 'revision' |
   'quiet' | 'progress' | 'bearing' | 'authorized' | 'opening' | 'unarmed' | 'destroyed' | 'lineIndex' | 'lineAge' | 'inReach' | 'distance' | 'transcript'>>;
 const TURN_SECONDS = 2.4;
+const takeSeconds: Readonly<Record<string, number>> = voiceDurations;
+
+/** Give each line its full reading time and a breath after the performance.
+ * The offline cue sheet keeps the same timing when muted or disconnected. */
+function captionSeconds(line: Line) {
+  const words = line[1].split(/\s+/).length;
+  const spoken = takeSeconds[dialogueId(line) ?? ''] ?? 0;
+  return Math.max(2.9, .88 + words * .35, spoken + .32);
+}
 
 /**
  * The same fixed ticks that move the marine advance the script. Only quiet stages
@@ -151,8 +162,7 @@ export class Meridian {
         // Let the player study the object, or look away to find a key. The
         // prompt can be dismissed early and never times out mid-interaction.
         if (step.action && !step.action.cross && !step.action.turnKey && this.lineIndex === step.lines!.length - 1) return;
-        const words = this.line[1].split(/\s+/).length;
-        if (this.lineAge < Math.max(2.9, .88 + words * .35)) return;
+        if (this.lineAge < captionSeconds(this.line)) return;
         this.nextLine();
         if (this.line) return;
       }

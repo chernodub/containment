@@ -1,5 +1,6 @@
 import {RIG_CATALOG, RIG_IDS} from '../../game/abilities/catalog';
 import type {RigId} from '../../game/abilities/contract';
+import type {UiCue} from '../../game/audio/contract';
 import {MANUAL_CONTROLS, type InfiniteAssists, type InfiniteSnapshot} from '../../game/infinite/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
 import type {RunStatsSnapshot} from '../../game/abilities/RunStats';
@@ -104,8 +105,8 @@ export class InfiniteSetup {
     </form>`;
   }
 
-  bind(root: HTMLElement, select: () => void, deploy: (rig: RigId, seed: number, assists: InfiniteAssists) => void) {
-    bindAssists(root, value => {this.assists = value; select();});
+  bind(root: HTMLElement, play: (cue: UiCue) => void, deploy: (rig: RigId, seed: number, assists: InfiniteAssists) => void) {
+    bindAssists(root, value => {this.assists = value; play('toggle');});
     const form = root.querySelector<HTMLFormElement>('#infinite-setup')!;
     const seed = form.querySelector<HTMLInputElement>('#infinite-seed')!;
     const begin = form.querySelector<HTMLButtonElement>('#infinite-begin')!;
@@ -117,7 +118,12 @@ export class InfiniteSetup {
       this.rig = rig;
       for (const button of rigs) button.setAttribute('aria-pressed',String(button.dataset.infiniteRig === rig));
     };
-    rigs.forEach((button,index) => button.addEventListener('click', () => {selectRig(RIG_IDS[index]);button.focus({preventScroll:true});select();}));
+    rigs.forEach((button,index) => button.addEventListener('click', () => {
+      const changed = this.rig !== RIG_IDS[index];
+      selectRig(RIG_IDS[index]);
+      button.focus({preventScroll:true});
+      if (changed) play('rig-equip');
+    }));
     selectRig(this.rig);
     const updateSeed = () => {
       this.seed = seed.value.trim();
@@ -131,8 +137,8 @@ export class InfiniteSetup {
     };
     seed.addEventListener('input', updateSeed);
     seed.addEventListener('focus', () => seed.select());
-    form.querySelector('#infinite-shuffle')!.addEventListener('click', () => {seed.value = String(randomArenaSeed());updateSeed();select();});
-    daily.addEventListener('click', () => {seed.value = dailySeed();updateSeed();select();});
+    form.querySelector('#infinite-shuffle')!.addEventListener('click', () => {seed.value = String(randomArenaSeed());updateSeed();play('reroll');});
+    daily.addEventListener('click', () => {seed.value = dailySeed();updateSeed();play('signal-select');});
     updateSeed();
     form.addEventListener('submit', event => {
       event.preventDefault();

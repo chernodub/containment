@@ -238,22 +238,18 @@
   }
 }
 
-/* Optically quiet panels hold the three sound channels and the map. */
+/* Pair the two mute switches and align all four gain readouts. */
 #overlay .title-screen .system-settings .settings-primary-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 #overlay .configuration-drawer .settings-field {
-  grid-column: span 2;
   padding: 14px 15px 16px;
   gap: 12px;
   background: #11191be6;
   box-shadow: var(--fd-inset);
   border-radius: 6px;
-}
-#overlay .configuration-drawer .settings-field:nth-child(-n + 2) {
-  grid-column: span 3;
 }
 #overlay .system-settings .settings-field > label,
 #overlay .settings-group legend,
@@ -465,10 +461,6 @@
 @media (max-width: 1030px) {
   #overlay .configuration-drawer .settings-field {
     padding: 10px;
-    grid-column: span 3;
-  }
-  #overlay .configuration-drawer .settings-field:nth-child(3) {
-    grid-column: span 6;
   }
   #overlay #infinite-setup .infinite-seed-row {
     flex-wrap: wrap;

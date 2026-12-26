@@ -50,7 +50,7 @@ import {QueenBossSystem,type QueenBossEvent} from './game/enemies/QueenBossSyste
 import {ENEMIES,enemyBodyRadius} from './game/enemies/catalog';
 import {COUNTERATTACK_KILLS_PER_CREDIT,FODDER_DAMAGE_SCALE,FODDER_SIPHON_KILLS,fodderSiphon} from './game/waves/swarmTuning';
 import type {StandardEnemyId} from './game/enemies/types';
-import {PickupSystem} from './game/pickups/PickupSystem';
+import {PickupSystem,type PickupKind} from './game/pickups/PickupSystem';
 import {EncounterDirector,type EncounterEvent} from './game/waves/EncounterDirector';
 import {armoryGuardian} from './game/roguelike/economy';
 import {FacilityNavigation,type IngressNavigation} from './game/world/FacilityNavigation';
@@ -95,7 +95,7 @@ export type GameEffect={
  form?:import('./game/roguelike/evolutions').Form;
  elementalImpact?:ElementalImpact;
  bodyImpact?:true;
- leak?:true; shardXp?:number;
+ leak?:true; shardXp?:number; pickupKind?:PickupKind;
  /** Presentation-only outward surface normal at impact. */
  hitNormal?:{readonly x:number;readonly y:number};
  /** Presentation-only damage / target health ratios & splits for impact scaling. */
@@ -1802,7 +1802,7 @@ export class DepthGame {
     this.combat.setCredits(this.combat.snapshot.credits+credits);
     this.runStats.recordCredits(credits);
    }
-   this.presentation.push({type:'pickup',x:p.x,y:p.y,shardXp:r.kind==='xp'?r.amount:undefined});
+   this.presentation.push({type:'pickup',x:p.x,y:p.y,pickupKind:r.kind,shardXp:r.kind==='xp'?r.amount:undefined});
   }
  }
 
@@ -2569,6 +2569,9 @@ export class DepthGame {
    reserveCut:{count:queued.length,family:queued[0].enemyId}}};
  }
 
+ private attackGuardian(family:StandardEnemyId,id:number){
+  return family==='brute'||family==='carrier'?this.enemies.getSnapshot(id)?.champion:undefined;
+ }
  private readonly broodStarted=new Set<number>();
  private enemyEvents(events:readonly EnemyEvent[]){this.exchangeHistory.record(events,this.elapsed,2*SPITTER_PROJECTILE_RADIUS);for(const e of events){if(e.type==='melee-warning'||e.type==='attack-warning')this.support.beginAttack(e.enemyId);if(this.roomCondition?.condition.id==='dark'&&(e.type==='attack-warning'||e.type==='melee-warning'||e.type==='contact-attack'||e.type==='hazard-attack'))this.roomCondition.openedAttacks.add(e.enemyId);if(e.type==='elite-power'){
   const p=e.power,phase=e.broken?'break':p.phase==='warning'?'warning':'active';
@@ -2618,7 +2621,7 @@ export class DepthGame {
   }
   if(!retreating)this.pickups.rollEnemyDrop(e.enemyType,e.x,e.y,e.dropChance/(ENEMIES[e.enemyType].dropChance||1));
  }
- this.presentation.push({type:'corpse',guardian:e.guardian,pod:e.pod,encounterCue:e.priority?'priority':undefined,id:e.enemyId,x:e.x,y:e.y,vx:e.impulse?.x??0,vy:e.impulse?.y??0,family:e.enemyType,elite:e.elite});}else if(e.type==='contact-attack'&&this.dodgeDrill?.id===e.enemyId){const drill=this.dodgeDrill;drill.caught=(drill.caught??0)+1;if(drill.caught>=3)this.finishAwakeningDrill(false);}else if(e.type==='contact-attack'){const attacker=this.enemies.getSnapshot(e.enemyId);this.hurt(e.damage,attacker??undefined,{source:e.attack==='charge'?'enemy-charge':'enemy-contact',enemyFamily:e.enemyType},attacker?.champion,e.enemyId); }else if(e.type==='melee-warning'){this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low',durationMs:e.durationMs});}else if(e.type==='melee-strike'){const drill=this.dodgeDrill;if(drill?.id===e.enemyId)drill.evaded=drill.entered&&!meleeStrikeContains(e.shape,e.x,e.y,e.angle,this.player.x,this.player.y,this.player.radius);this.presentation.push({type:'enemy-attack',arrivalSwing:e.arrivalSwing?'strike':undefined,id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low'});}else if(e.type==='spawn-request'){
+ this.presentation.push({type:'corpse',guardian:e.guardian,pod:e.pod,encounterCue:e.priority?'priority':undefined,id:e.enemyId,x:e.x,y:e.y,vx:e.impulse?.x??0,vy:e.impulse?.y??0,family:e.enemyType,elite:e.elite});}else if(e.type==='contact-attack'&&this.dodgeDrill?.id===e.enemyId){const drill=this.dodgeDrill;drill.caught=(drill.caught??0)+1;if(drill.caught>=3)this.finishAwakeningDrill(false);}else if(e.type==='contact-attack'){const attacker=this.enemies.getSnapshot(e.enemyId);this.hurt(e.damage,attacker??undefined,{source:e.attack==='charge'?'enemy-charge':'enemy-contact',enemyFamily:e.enemyType},attacker?.champion,e.enemyId); }else if(e.type==='melee-warning'){this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,guardian:this.attackGuardian(e.enemyType,e.enemyId),x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low',durationMs:e.durationMs});}else if(e.type==='melee-strike'){const drill=this.dodgeDrill;if(drill?.id===e.enemyId)drill.evaded=drill.entered&&!meleeStrikeContains(e.shape,e.x,e.y,e.angle,this.player.x,this.player.y,this.player.radius);this.presentation.push({type:'enemy-attack',arrivalSwing:e.arrivalSwing?'strike':undefined,id:e.enemyId,family:e.enemyType,guardian:this.attackGuardian(e.enemyType,e.enemyId),x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low'});}else if(e.type==='spawn-request'){
  const broodChoice=e.pod&&this.node.templateId==='swarm-junction'&&!this.broodChoiceUsed;
  const point=broodChoice?this.stageBroodChoice(e.requestIndex,e):e;
  // The only non-pod spawn requests are the Carrier's reserved children on death.
@@ -2630,7 +2633,7 @@ export class DepthGame {
  if(broodChoice&&e.requestIndex===1)this.broodChoiceUsed=true;
  }else if(e.type==='attack-warning'){
   if(e.enemyType==='carrier'&&!this.survival){this.broodPodsDestroyed=0;this.broodStarted.add(e.enemyId);}
-  this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,targetX:e.targetX,targetY:e.targetY,durationMs:e.durationMs,radius:32,...(e.empowered?{elitePower:'charge',elitePhase:'warning',elite:true}:{})});
+  this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,guardian:this.attackGuardian(e.enemyType,e.enemyId),x:e.x,y:e.y,targetX:e.targetX,targetY:e.targetY,durationMs:e.durationMs,radius:32,...(e.empowered?{elitePower:'charge',elitePhase:'warning',elite:true}:{})});
   if(e.spread){
    const away=this.node.depth<=3?e:{x:2*this.player.x-e.x,y:2*this.player.y-e.y};
    const hatch=this.openBreaches.filter(breach=>canOccupyExpedition(this.geometry,hatchLanding(breach),enemyBodyRadius('brute',false))&&

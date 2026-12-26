@@ -15,7 +15,7 @@
 
 **Containment** is a top-down 3D action roguelike for desktop browsers. Wake up on an infested colony ship, fight your way to the uplink, build a combat suit one questionable decision at a time, and find out exactly what the AI means by *purge*.
 
-> **Yes, we slopped it hard.** AI had its hands all over this game. There’s a [Python script just for the helmet](tools/assets/k12-hero/helmet.py), [another that conducts the orchestra](tools/audio/score/score.py), and a [bot that plays the campaign](scripts/nextgen/playtest/runner.mjs). We even outsourced this confession.
+> **Yes, we slopped it hard.** AI had its hands all over this game. There’s a [Python script just for the helmet](tools/assets/k12-hero/helmet.py), [another that puts the growl in the Warden](tools/audio/meridian/creatures.py), and a [bot that plays the campaign](scripts/nextgen/playtest/runner.mjs). We even outsourced this confession.
 
 <a href="https://containment-nine.vercel.app/containment.mp4">
   <picture>
@@ -24,7 +24,7 @@
   </picture>
 </a>
 
-*Recorded in-game with staged encounters. The trailer uses both layers of [Last Signal](tools/audio/score/README.md), the game’s original score.*
+*Recorded in-game with staged encounters. The soundtrack comes from [Two Knocks](public/audio-credits.html), the new score for Containment.*
 
 ## You cleared the Armory. Pick one.
 
@@ -65,7 +65,7 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 **Expedition** takes you through 20 rooms across 10 environments. Your first run starts with a rifle and Thruster Evade. Standard and Veteran pilots get 35 armor and one medkit. Relaxed starts with 50 armor and two medkits. The Starting Cache deals three random perks. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
 
-**Want to meet the passengers?** Switch on **Meridian story** when you choose a difficulty. Break out of pod 4112, get the cooling pumps running and aim the ship’s dish at New Earth. PURSER will light the way. All dialogue is text. The story is off by default and works on every difficulty.
+**Want to meet the passengers?** Switch on **Meridian story** when you choose a difficulty. Break out of pod 4112, get the cooling pumps running and aim the ship’s dish at New Earth. Follow PURSER’s light and listen for two knocks. All 20 rooms have voiced scenes with subtitles. Press **J** to pause and replay a line. The story is off by default and works on every difficulty.
 
 Your suit shows your two strongest Divisions on the helmet and shoulders. The leading Division supplies the backpack. Its lights brighten as Overdrive charges. Three cards from one Division paint the gauntlet on its side, and five paint the knee. Logistics adds ivory cuffs.
 
@@ -79,7 +79,7 @@ Your suit shows your two strongest Divisions on the helmet and shoulders. The le
 
 - **Armory** lets you equip one permanent weapon specialization. Fifth Rail and Deadeye are available immediately. Clear sectors 2, 4 and 6 to recover plans for Twin Feed, Redline and Fast Fuse. All five base guns remain available in combat, and you can still draft weapon evolutions.
 - **Suit perks** stack. Field Weld repairs armor after a clear, Trauma Case adds medkits at launch, Grenade Press replenishes grenades and Second Pulse brings you back from one lethal hit per run. Buy higher ranks to strengthen each perk.
-- **Service bays** supply one extra benefit. Restore the Foundry for 25 armor, Relay for 75 credits or Nursery for a medkit. Upgrade a bay to recall a discovered Dash, Overdrive or Power Core at a cost of 35 starting armor. Select the monitors to inspect scans, pin blueprints and read passenger recordings.
+- **Service bays** supply one extra benefit. Restore the Foundry for 25 armor, Relay for 75 credits or Nursery for a medkit. Upgrade a bay to recall a discovered Dash, Overdrive or Power Core at a cost of 35 starting armor. Select the monitors to inspect scans, pin blueprints and hear the passengers’ recordings with transcripts.
 
 Each defeat or victory pays one part, plus one on your first return or a run with a new scan, blueprint or distance record. Every two sectors cleared add one part. Victory adds two more. Infinite earns parts every three levels gained, up to five extra, and keeps its own starting conditions. Parts stop accruing when you can afford every remaining upgrade.
 
@@ -135,7 +135,7 @@ Each column is a slot. Mix across rows as you draft. Logistics adds support perk
 
 [Ability descriptions and timing](src/game/abilities/catalog.ts) · [Division and Cross-link guide](docs/nextgen/02-DIVISION-PROTOCOL.md)
 
-In **Settings**, adjust camera shake, flash intensity, combat text, threat radar and audio levels. Try **Low** for lighter graphics. **High** enables adaptive resolution by default. Both presets let you adjust render scale from 50% to 100%, change ink outlines and tune individual effects. Choosing a preset resets its picture options.
+In **Settings**, adjust camera shake, flash intensity, combat text, threat radar and audio levels. Music, effects and dialogue have separate controls. Muting dialogue keeps all subtitles and prompts on screen. Try **Low** for lighter graphics. **High** enables adaptive resolution by default. Both presets let you adjust render scale from 50% to 100%, change ink outlines and tune individual effects. Choosing a preset resets its picture options.
 
 </details>
 
@@ -177,14 +177,14 @@ The smoke run plays three rooms. The full campaign bot prefers Power Grid with `
 
 [@chernodub](https://github.com/chernodub) created the original *Containment* and its standalone continuation, *Containment / Depth*.
 
-The original code, overhaul artwork, models, effects, synthesized audio and score use the [MIT license](LICENSE). **Third-party media has separate terms**, including noncommercial restrictions on some sound effects.
+The original code, overhaul artwork, models and procedural audio use the [MIT license](LICENSE). **Third-party media and the AI-assisted soundtrack have separate terms.** The licensed performances, score and recorded effects in the game and trailer are excluded from the MIT grant. See the [audio notice](THIRD_PARTY/Audio-NOTICE.md).
 
 <details>
 <summary><strong>Credits and third-party notices</strong></summary>
 
 - [Three.js](THIRD_PARTY/Three-LICENSE.txt) uses MIT. Both [Rapier 3D](THIRD_PARTY/Rapier-LICENSE.txt) builds use Apache 2.0. Self-hosted Barlow and Barlow Condensed use [SIL OFL 1.1](THIRD_PARTY/Barlow-OFL.txt).
 - The original marine, creatures and equipment retain some Unvanquished skeletons, sockets, inverse bind data and legacy animation clips under their Creative Commons terms. See the [character notice](THIRD_PARTY/Character-assets-NOTICE.md) and [model and animation credits](public/asset-credits.html). The Brood Matron and brood pod are original throughout.
-- *Last Signal* combines synthesis with [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) instruments (CC0). The game uses edited [ElevenLabs Sound Effects](https://elevenlabs.io/sound-effects) for effects and ambience, including free-plan material for noncommercial use. The retained Joth tracks are CC0. See the [audio credits](public/audio-credits.html), [inventory](public/assets/audio/manifest.json) and [score session](tools/audio/score/README.md).
+- *Two Knocks* combines an original score, directed voices and recorded effects with procedural sound. The retained Joth tracks are CC0. See the [audio credits](public/audio-credits.html) and [inventory](public/assets/audio/manifest.json).
 - The [VFX atlas](public/assets/vfx/containment-v6/CREDITS.md) combines CC0 particles and flipbooks with original masks. Kenney and Quaternius [room kits](public/assets/kits/) and Poly Haven [environment textures](public/assets/environment/CREDITS.md) keep their CC0 dedications.
 - Development tools include [glTF Transform](THIRD_PARTY/glTF-Transform-LICENSE.txt), [meshoptimizer](THIRD_PARTY/meshoptimizer-LICENSE.txt) and [KTX-Software](THIRD_PARTY/KTX-Software-LICENSE.md). See [all third-party notices](THIRD_PARTY/).
 

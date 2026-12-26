@@ -3,22 +3,20 @@ import type { SfxClipSpec } from '../sfxCatalogTypes';
 import type { AudioBus } from '../synthesis';
 
 type EnemyPhase = 'warning' | 'attack' | 'death';
-type Caste = 'crawler' | 'stalker' | 'spitter' | 'brute' | 'carrier' | 'boss';
+type Caste = 'crawler' | 'stalker' | 'spitter' | 'brute' | 'carrier' | 'warden' | 'matron' | 'boss';
 
-const SUFFIX = ', isolated dark sci-fi game foley, warm low-mid focus, no high screech, no music, no human voice';
+const SUFFIX = ', immediate onset, clean close sound effect, dry, no music, no human voice';
 
-const warning = (caste: Caste, durationSeconds: number, targetPeak: number, prompt: string): SfxClipSpec => ({
-  id: `enemy-${caste}-warning`, tier: 1, bus: 'danger', dsp: 'creature', prompt: prompt + SUFFIX,
-  durationSeconds, promptInfluence: .65, targetPeak, rmsCap: .19,
-});
-const attack = (caste: Caste, durationSeconds: number, targetPeak: number, prompt: string): SfxClipSpec => ({
-  id: `enemy-${caste}-attack`, tier: 1, bus: 'enemies', dsp: 'creature', prompt: prompt + SUFFIX,
-  durationSeconds, promptInfluence: .6, targetPeak, rmsCap: .18,
-});
-const death = (caste: Caste, durationSeconds: number, targetPeak: number, prompt: string): SfxClipSpec => ({
-  id: `enemy-${caste}-death`, tier: 2, bus: 'enemies', dsp: 'creature', prompt: prompt + SUFFIX,
-  durationSeconds, promptInfluence: .55, targetPeak, rmsCap: .17,
-});
+function creature(caste: Caste, phase: EnemyPhase, durationSeconds: number, maxDurationSec: number,
+  targetPeak: number, prompt: string): SfxClipSpec {
+  const warning = phase === 'warning', death = phase === 'death';
+  return {
+    id: `enemy-${caste}-${phase}`, tier: death ? 2 : 1, bus: warning ? 'danger' : 'enemies',
+    dsp: 'creature', prompt: prompt + SUFFIX, durationSeconds, maxDurationSec, promptInfluence: .78,
+    targetPeak, rmsCap: warning ? .18 : death ? .14 : .155,
+  };
+}
+
 const alert = (
   name: string, bus: AudioBus, dsp: SfxClipSpec['dsp'], durationSeconds: number, maxDurationSec: number,
   targetPeak: number, rmsCap: number, prompt: string,
@@ -27,43 +25,101 @@ const alert = (
   durationSeconds, promptInfluence: .65, targetPeak, rmsCap, maxDurationSec,
 });
 
-export const CREATURE_ALERT_SFX_CLIPS: readonly SfxClipSpec[] = Object.freeze([
-  // Tier 1: warnings must read cleanly over gunfire without high-frequency ear pain.
-  warning('crawler', .5, .74, 'Dry chitinous beetle mandibles clattering rapidly in short woody clicks, low hollow insect rasp, dark close foley'),
-  warning('stalker', .6, .75, 'Deep gravelly big-cat predator growl tightening into a dry low throat snarl, tense breathy exhale, no high hiss'),
-  warning('spitter', .6, .74, 'Heavy thick mud and viscous acid churning low in a swollen throat sac, deep pressurized glottal rumble and a muffled wet valve hiss, no high squeal'),
-  warning('brute', 1.0, .82, 'Huge armoured alien beast warning, immediate massive chest guttural bellow swelling in intensity, deep wet jaw rasp, heavy and menacing'),
-  warning('carrier', .75, .74, 'Huge swollen hive sac stretching with a deep rubbery membrane creak and a hollow wet pulse, muffled subterranean brood throb'),
-  warning('boss', 1.0, .78, 'Colossal armored alien behemoth drawing a massive deep sub-bass chest rumble and grinding chitinous jaws, low terrifying bellow'),
-  attack('crawler', .5, .68, 'Big beetle creature lunging, a dull wet crunch and a heavy chitin thump, no clicking'),
-  attack('stalker', .55, .72, 'Fast heavy predator claw slash through air with a short guttural catlike snarl and firm meaty swipe'),
-  attack('spitter', .6, .70, 'Pressurized wet sac compression firing a heavy glob of thick mucus with a low damp whoosh and short muffled acid splash'),
-  attack('brute', .75, .80, 'Huge alien beast melee attack, short guttural bellow into a heavy body slam thud with wet jaw rasp'),
-  attack('carrier', .7, .73, 'Bloated alien brood carrier attack, hollow gurgling heave, wet sac slap and a scatter of chittering clicks'),
-  attack('boss', .9, .76, 'Massive heavy monster jaw slam and deep resonant bone-shaking chest roar with a blunt floor thud'),
+export const creatureAndAlertClips = (): readonly SfxClipSpec[] => [
+  // The intake is the tell. The strike needs its own shape, and the final
+  // exhale must leave the sound of the actual body landing to BodyFoley.
+  creature('crawler', 'warning', .55, .29, .72,
+    'Insect predator, two very fast dry mandible clicks climbing into a short woody ratchet, like a crab claw opening'),
+  creature('crawler', 'attack', .5, .2, .62,
+    'Insect mandibles bite shut with a tight snapping clack and a scrape of brittle shell'),
+  creature('crawler', 'death', .55, .31, .62,
+    'A beetle shell gives way with a small sharp crack, the last little leg rattles fading quickly'),
 
-  // Tier 2
-  death('crawler', .55, .68, 'Dry brittle crab shell crunch collapsing onto steel deck with three quick fading wooden carapace taps'),
-  death('stalker', .65, .70, 'Breathy low animal exhale collapsing into a weak muffled growl and soft limp leather thud on steel'),
-  death('spitter', .7, .70, 'Heavy wet membrane rupture tearing open and deflating with a low soggy splatter and brief fizzing slime, no straw bubbles'),
-  death('brute', .95, .76, 'Huge alien beast dying, deep falling guttural groan, wet rattling exhale and a heavy body collapse thud'),
-  death('carrier', .9, .72, 'Large bloated sack splitting with a heavy low-end wet splat and a sinking hollow air sigh fading out'),
-  death('boss', 1.2, .74, 'Huge creature collapsing onto metal decking with a deep chest rumble fading out and heavy body thud'),
+  creature('stalker', 'warning', .7, .435, .76,
+    'Alien ambush predator inhaling through clenched fangs. A raspy sucked breath tightens and climbs into a wildcat snarl'),
+  creature('stalker', 'attack', .6, .33, .71,
+    'Sickle claws slash past the microphone, a whip of air with a single clipped feline snarl'),
+  creature('stalker', 'death', .85, .68, .69,
+    'Exhausted predatory cat, a coarse snarl sinks into a rasping final breath, intimate and airy'),
 
-  // Tier 4
-  alert('pickup', 'ui', 'ui', .5, .30, .48, .13, 'Compact dark steel magnetic supply latch snapping shut with a warm low-mid electronic wooden knock, subtle tactile UI'),
-  alert('armor-break', 'confirm', 'mechanical', .5, .28, .72, .18, 'Combat armour plate breaking, hard metallic crack with splintering ceramic fragments, dry and urgent'),
-  alert('critical', 'danger', 'ui', .6, .45, .64, .16, 'Low warm submarine bulkhead two-pulse brass buzzer, muted mid-range caution thump-thump around 380 Hz, urgent but soft on ears, no siren'),
-  alert('flank', 'enemies', 'ui', .5, .32, .56, .14, 'Two muted dark submarine radar sonar thumps around 420 Hz on a tactile metal console, warm low-mid directional tap, no whistle'),
-  alert('ambush', 'ui', 'ui', .55, .35, .58, .15, 'Quick double muted low-mid tactical console thump and heavy relay clack around 350 Hz, tense dry hardware transient, no alarm screech'),
-  alert('resolved', 'ui', 'ui', .55, .35, .48, .13, 'Two muted low-mid magnetic relay clicks descending gently, warm dull mechanical acknowledgment on steel console, no bell, no chime, no musical note'),
-  alert('exposed', 'ui', 'ui', .5, .32, .52, .14, 'Two low muffled mechanical clunks of a heavy lock, short and dull'),
-  alert('elite', 'enemies', 'creature', .65, .48, .72, .18, 'Elite alien arrival signature, three pulse distorted throaty alien bark over a low resonant growl'),
-  alert('hazard-steam', 'danger', 'heavy-impact', .6, .45, .62, .16, 'Heavy cast-iron boiler hatch thudding open with a deep low-frequency furnace draft rumble and warm low-mid pressure whoomph, no steam hiss, no whistle'),
-  alert('hazard-arc', 'danger', 'energy', .55, .40, .62, .16, 'Thick electrical transformer breaker clunk with three low-mid 200 Hz transformer buzz snaps, grounded heavy current, no treble crackle'),
-  alert('hazard-coolant', 'ui', 'energy', .6, .42, .52, .14, 'Heavy cryogenic manifold latch release with a cold low rush of dense gas and dull muted frost thud, no high hiss'),
-  alert('hazard-hatch', 'enemies', 'mechanical', .6, .45, .68, .17, 'Spaceship maintenance hatch forced open, heavy latch clunk, scraping metal and a short pneumatic burst'),
-]);
+  creature('spitter', 'warning', .7, .49, .76,
+    'A large reptile inflates a wet throat sac. A fast rising liquid gurgle presses against a taut squeaking membrane'),
+  creature('spitter', 'attack', .65, .38, .68,
+    'Thick spit propelled from a pressurized valve with a single wet pop and a narrow jet rushing past'),
+  creature('spitter', 'death', .75, .59, .66,
+    'A swollen wet sac rips. Air leaks with a falling gurgle through a few large viscous bubbles'),
+
+  creature('brute', 'warning', 1.05, .75, .82,
+    'Giant armored predator, grinding tooth scrape immediately into a rising guttural bull bellow. The chest vibrates in rough pulses'),
+  creature('brute', 'attack', .8, .51, .77,
+    'A massive horned beast swings, a short forceful grunt and the broad rush of an armored limb displacing air'),
+  creature('brute', 'death', 1.15, .95, .75,
+    'One mighty guttural bellow cracks halfway through and descends into a thick rattling animal exhale'),
+
+  creature('carrier', 'warning', .85, .64, .75,
+    'Brood carrier beast, two hollow throbs of a huge leathery sac stretching, many tiny scuttling noises stirring inside'),
+  creature('carrier', 'attack', .75, .44, .7,
+    'A swollen leathery flank snaps forward with a hollow flap and a quick flurry of insect wings'),
+  creature('carrier', 'death', .95, .76, .68,
+    'Large leathery egg case tears wide with a wet zipper crack, a little swarm of insect wings flutters out'),
+
+  creature('warden', 'warning', 1.1, .84, .83,
+    'Colossal armored guardian, two enormous shell plates knock together, then a roaring metallic throat rasp like a ship horn drawing breath'),
+  creature('warden', 'attack', 1, .67, .79,
+    'Armored giant throws its weight forward. Abrupt foghorn-like bark, venting breath and the scrape of interlocking armor'),
+  creature('warden', 'death', 1.55, 1.3, .78,
+    'Huge armored leviathan lets out one terminal horn-like bellow that collapses into choking pulses and rattling hollow armor plates'),
+
+  creature('matron', 'warning', 1.1, .82, .81,
+    'Insect hive mother draws breath, three uneven trills of cicada wings swelling over a deep trembling throat sac'),
+  creature('matron', 'attack', .9, .56, .76,
+    'Insect hive mother, a chattering shriek cuts into one wet whip of a heavy membrane, frantic wing flutter'),
+  creature('matron', 'death', 1.5, 1.3, .76,
+    'An enormous cicada swarm winds down in pitch and speed, a hollow animal moan ruptures into a few stranded wingbeats'),
+
+  creature('boss', 'warning', 1.1, .85, .8,
+    'Colossal insect monarch draws a deep breath, many jaws grinding over one abyssal throaty rumble'),
+  creature('boss', 'attack', 1, .7, .77,
+    'Many huge insect jaws slam together with a single deep roaring exhale'),
+  creature('boss', 'death', 1.4, 1.15, .75,
+    'The last call of a monstrous insect, a vast hollow roar splinters into rattling chitin and silence'),
+
+  // Supplies are distinguished by the material the gloved hand would feel.
+  alert('pickup', 'ui', 'mechanical', .55, .25, .48, .115,
+    'Compact ammo box pulled against magnetic webbing, polite double clack and just a hint of rattling cartridges'),
+  alert('medical', 'ui', 'ui', .65, .4, .52, .12,
+    'Small medical auto injector clicks in, a quick soft puff of pressure and a warm rising electronic chirp'),
+  alert('plate', 'ui', 'mechanical', .6, .33, .53, .125,
+    'Heavy ceramic plate slots into a padded vest, soft scrape and two snug ceramic knocks'),
+  alert('credit', 'ui', 'ui', .5, .19, .45, .11,
+    'A tiny metal token falls through a counting machine, a short bright double tick with a damped bronze ring'),
+  alert('shard', 'ui', 'ui', .5, .14, .39, .09,
+    'A single rounded glass bead dropped into a felt cup, clean quiet resonant plip with a slight upward bend'),
+  alert('armor-break', 'confirm', 'mechanical', .55, .27, .7, .165,
+    'Thick ceramic armor splinters in two with a sharp close brittle crack and brief gritty crumble'),
+  alert('critical', 'danger', 'ui', .67, .5, .64, .16,
+    'A sealed helmet medical warning. Two uneven short low rasping buzzer pulses in quick succession, urgent yet restrained'),
+  alert('flank', 'enemies', 'ui', .5, .28, .53, .13,
+    'Two directional sonar taps from a small helmet speaker, hollow and muted, the second answering slightly higher'),
+  alert('ambush', 'ui', 'ui', .6, .38, .59, .145,
+    'Fast stuttering contact alarm on a vintage aircraft panel, three compact relay taps with a warm rising edge'),
+  alert('resolved', 'ui', 'ui', .55, .32, .48, .12,
+    'A spring relay relaxing, a pair of dry descending ticks with a soft resonant tail'),
+  alert('exposed', 'ui', 'mechanical', .5, .27, .53, .13,
+    'A steel latch slips out of its socket with a crisp two-part mechanical snap'),
+  alert('elite', 'enemies', 'creature', .72, .52, .7, .16,
+    'Three closely spaced throaty alien barks with rough vibrating overtones, an animal challenging its rival'),
+  alert('charge', 'danger', 'heavy-impact', .8, .56, .74, .17,
+    'Huge armored creature breaks into a sprint, two thunderous stomps with accelerating rush of air and grinding claw scrape'),
+  alert('hazard-steam', 'danger', 'heavy-impact', .75, .57, .64, .15,
+    'Industrial relief valve jumps open. A chesty bark and a quick loud rush of hot turbulent steam'),
+  alert('hazard-arc', 'danger', 'energy', .6, .43, .64, .16,
+    'Power cable shorts to a steel rail, an abrupt tearing arc spits out three irregular buzzing sparks'),
+  alert('hazard-coolant', 'ui', 'energy', .65, .48, .52, .125,
+    'A brittle pipe splits and releases a thin spray of freezing gas, a short crackling breath with icy ticks'),
+  alert('hazard-hatch', 'enemies', 'mechanical', .8, .62, .68, .16,
+    'A seized maintenance hatch is pried open from behind, bolts pop free with a scrape of heavy steel and a hollow clang'),
+];
 
 type EnemySfx = {
   clipId: string; baseRate: number; level: number; priority: number; interval: number; bus: 'danger' | 'enemies';
@@ -76,8 +132,8 @@ const ENEMY_VOICES: ReadonlyMap<string, Readonly<{ caste: Caste; rate: number }>
   ['brute', { caste: 'brute', rate: 1 }],
   ['carrier', { caste: 'carrier', rate: 1 }],
   ['champion', { caste: 'boss', rate: .88 }],
-  ['warden', { caste: 'boss', rate: .94 }],
-  ['matron', { caste: 'boss', rate: .98 }],
+  ['warden', { caste: 'warden', rate: 1 }],
+  ['matron', { caste: 'matron', rate: 1 }],
   ['queen', { caste: 'boss', rate: .84 }],
   ['queen-phase-2', { caste: 'boss', rate: .94 }],
   ['queen-phase-3', { caste: 'boss', rate: 1.04 }],
@@ -86,19 +142,17 @@ const ENEMY_VOICES: ReadonlyMap<string, Readonly<{ caste: Caste; rate: number }>
 /** Native enemy family, champion identity or Queen phase; unknown families use the crawler voice. */
 export function resolveEnemySfx(family: string, phase: EnemyPhase, elite = false): EnemySfx {
   const { caste, rate } = ENEMY_VOICES.get(family) ?? { caste: 'crawler' as const, rate: 1 };
-  const isWarning = phase === 'warning', isDeath = phase === 'death', boss = caste === 'boss';
-  // Priorities and retrigger intervals follow the synthesized recipes in combatCues.ts.
+  const isWarning = phase === 'warning', isDeath = phase === 'death', boss = caste === 'boss' || caste === 'warden' || caste === 'matron';
   const priority = isDeath ? (boss ? 76 : 36)
-    : caste === 'brute' ? 84
-    : boss ? (isWarning ? 77 : 76)
-    : caste === 'crawler' ? 65 : 78;
-  const interval = boss && phase === 'attack' ? .16 : caste === 'crawler' ? .10 : .12;
-  const level = isWarning ? (caste === 'crawler' ? .59 : .78)
+    : isWarning ? (boss ? 94 : caste === 'crawler' ? 74 : 86)
+    : boss || caste === 'brute' ? 72 : caste === 'crawler' ? 38 : 54;
+  const interval = isWarning ? .095 : caste === 'crawler' ? .17 : .14;
+  const level = isWarning ? (caste === 'crawler' ? .74 : .89)
     : boss || caste === 'brute' ? .78
     : caste === 'crawler' ? .52 : .69;
   return {
     clipId: `enemy-${caste}-${phase}`,
-    baseRate: elite ? rate * .86 : rate,
+    baseRate: elite && !boss ? rate * .9 : rate,
     level: isDeath ? level * .74 : level,
     priority, interval,
     bus: isWarning ? 'danger' : 'enemies',
@@ -115,9 +169,9 @@ const route = (clipId: string, rate: number, level: number, bus: AudioBus): Aler
 /** Every native alert cue; related cues share a clip and separate by playback rate. */
 export const ALERT_SFX_MAP: Readonly<Record<AlertCue, AlertSfx>> = Object.freeze({
   elite: route('alert-elite', 1, .95, 'enemies'),
-  warden: { ...route('enemy-boss-warning', .92, .78, 'enemies'), priority: 52 },
-  matron: { ...route('enemy-boss-warning', 1.02, .76, 'enemies'), priority: 52 },
-  charge: route('enemy-brute-warning', .94, .80, 'danger'),
+  warden: { ...route('enemy-warden-attack', .83, .74, 'enemies'), priority: 72 },
+  matron: { ...route('enemy-matron-attack', .81, .74, 'enemies'), priority: 72 },
+  charge: route('alert-charge', 1, .8, 'danger'),
   exposed: route('alert-exposed', 1, .74, 'ui'),
   pod: route('alert-hazard-hatch', 1.04, .72, 'danger'),
   hatch: route('alert-hazard-hatch', .96, .78, 'enemies'),

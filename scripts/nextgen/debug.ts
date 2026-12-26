@@ -121,7 +121,7 @@ function inspectMapStability(world:T.Object3D|undefined,roomId:string,kitState:s
  return {roomId,kitState,visibleKitFallbacks,unhookedDoubleSidedOpaque,coplanarDifferentMaterialPairs,skippedComplexMeshes:skippedComplex,pairLimitReached:coplanarDifferentMaterialPairs.length>=PAIR_LIMIT};
 }
 export type PerformanceSample = {frame:number;updateStart:number;update:number;render:number;hud:number;audio:number};
-export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void,beforePrepare:()=>void, uiEvent:(event:Record<string,unknown>)=>void=()=>{},advanceUi:(dt:number)=>void=()=>{},presentation?:PresentationDebug,nativeRead?:()=>GameInput,nativeReady?:()=>boolean,liveObservation=false,observePerformance?:(listener:((sample:PerformanceSample)=>void)|undefined)=>void,seedFieldRecord?:(record:FieldRecord)=>void){
+export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void,beforePrepare:()=>void, uiEvent:(event:Record<string,unknown>)=>void=()=>{},advanceUi:(dt:number)=>void=()=>{},presentation?:PresentationDebug,nativeRead?:()=>GameInput,nativeReady?:()=>boolean,liveObservation=false,observePerformance?:(listener:((sample:PerformanceSample)=>void)|undefined)=>void,seedFieldRecord?:(record:FieldRecord)=>void,inspectAudio?:()=>unknown){
  let presentationEnabled=false;
  const update=game.update.bind(game),render=renderer.render.bind(renderer),hurt=game.hurt.bind(game),effect=renderer.effect.bind(renderer);
  const events:Array<GameEffect & {at:number}>=[];if(!liveObservation)renderer.effect=e=>{events.push({...e,at:game.elapsed});if(events.length>300)events.shift();effect(e);};
@@ -155,6 +155,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   get liveObservation(){return liveObservation;},
   /** Benchmark-only observer; the sample is reused and must be copied by consumers. */
   observePerformance,
+  inspectAudio,
   /** Opt-in live RAF benchmark; the normal game loop measures actual simulation/render work. */
   realtime(value:boolean){realtime=value;nativeRealtimeUiDt=null;},
   /** Read the real InputController each fixed tick; never inject bot controls. */

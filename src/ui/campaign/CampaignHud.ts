@@ -80,7 +80,8 @@ export class CampaignHud {
   private skip: HTMLElement;
   private lastBeat = '';
 
-  constructor(private game: DepthGame, private renderer: DepthRenderer, parent: HTMLElement, review: () => void, private ready: () => boolean) {
+  constructor(private game: DepthGame, private renderer: DepthRenderer, parent: HTMLElement, review: () => void,
+    private ready: () => boolean, private voicesAvailable: () => boolean) {
     const host = this.host;
     host.id = 'meridian';
     host.hidden = true;
@@ -222,6 +223,11 @@ export class CampaignHud {
     this.canopy.update(pod, seconds, reduced, flash);
     this.subtitles.hidden = !line;
     if (line) {
+      // Screen readers can always browse the subtitle. Avoid speaking over
+      // the actor, while preserving spoken access on a muted or absent device.
+      const live = this.voicesAvailable() ? 'off' : 'polite';
+      const status = this.speech.parentElement!;
+      if (status.getAttribute('aria-live') !== live) status.setAttribute('aria-live', live);
       const [name, text] = line;
       const speaker = name === AI && (pod || beat === 'meridian') ? 'PURSER · Ship AI' : name;
       this.next.hidden = this.skip.hidden = !!action && frame.lineIndex === (frame.current?.lines?.length ?? 0) - 1;

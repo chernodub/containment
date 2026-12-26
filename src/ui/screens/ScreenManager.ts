@@ -20,7 +20,7 @@ import type {DepthRenderer} from '../../render/DepthRenderer';
 import type {InputController} from '../../InputController';
 import type {AudioSystem} from '../../game/audio/AudioSystem';
 import {loadAudioPreferences, saveAudioPreferences} from '../../game/audio/preferences';
-import {loadCheckpoint} from '../../game/roguelike/checkpoints';
+import {CHECKPOINT_STORAGE_KEY, loadCheckpoint} from '../../game/roguelike/checkpoints';
 import {generateRun, runLength} from '../../game/roguelike/run';
 import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import type {HitConfirmation} from '../hud/HitConfirmation';
@@ -38,7 +38,9 @@ import '../styles/division-cache.css';
 import {RIG_CATALOG} from '../../game/abilities/catalog';
 import {boonMeta,CORE_DIVISION_IDS,DIVISIONS,type CoreDivisionId,type RewardSourceId} from '../../game/roguelike/divisions';
 import {clearRoomRecord} from '../storyPresentation';
+import {createDialogueReview} from '../campaign/dialogueReview';
 import {bindConsole} from './title/console';
+import {installControlSounds} from './controlSounds';
 import {installBoonInspection} from './boonInspection';
 import {comboFor,createRewardJuice,type PickPlan} from '../rewardJuice';
 
@@ -47,6 +49,7 @@ export type ScreenSettings = {
   bind(root: HTMLElement): void;
   reset?(): void;
   readonly quality: 'high'|'low';
+  readonly voiceGuidance?: string;
 };
 export type ScreenContext = {
   game: DepthGame;
@@ -71,6 +74,7 @@ export function createScreens(context: ScreenContext) {
   const shownStationLinks=new Set<StationLinkId>();
   let fieldRecord=loadFieldRecord(storage), fieldChange:ReturnType<typeof recordRunEnd>|undefined, fieldSeeded=false;
   const headquarters=new HeadquartersScreen(new HeadquartersStore(storage,fieldRecord));
+  const recordings=createDialogueReview(el('overlay'), audio);
   let recordedSession:ReadonlySet<string>|undefined;
   const launch=()=>equipped(headquarters.store.data,fieldRecord);
   const makeId=()=>crypto.randomUUID?.()??Date.now().toString(36);
@@ -91,7 +95,13 @@ export function createScreens(context: ScreenContext) {
     const updated=recordClaim(fieldRecord,id,fieldRunId());
     if(updated!==fieldRecord){fieldRecord=updated;saveField();}
   };
-  const disposeBoonInspection = installBoonInspection(el('overlay'));
+  const disposeBoonInspection = installBoonInspection(el('overlay'), cue => playUiCue(audio, cue));
+  const disposeSounds = installControlSounds(el('overlay'), cue => {
+    // Pointer movement may precede the first user gesture. It must not open
+    // the audio context or leave a pending tap to sound after the first click.
+    if (cue === 'hover') { if (hasAudioDirector(audio)) audio.playUi(cue); }
+    else playUiCue(audio, cue);
+  });
   const setup = new InfiniteSetup();
   let difficultyOpen = false;
   let campaign = false;
@@ -132,7 +142,7 @@ export function createScreens(context: ScreenContext) {
       <h2 id="difficulty-title">Choose difficulty</h2>
       <button type="button" id="campaign" role="switch" aria-checked="${campaign}" aria-labelledby="campaign-title" aria-describedby="campaign-info">
         <svg aria-hidden="true" viewBox="0 0 42 42"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M4 20a17 17 0 0 1 34 0c0 12-10 18-17 18S4 32 4 20ZM2 19h8m22 0h8M21 2v7"/><circle cx="21" cy="21" r="8" fill="currentColor"/><circle cx="18" cy="18" r="2" fill="#192025"/></svg>
-        <span><b id="campaign-title">Meridian story</b><small id="campaign-info">Playable scenes and text dialogue · All difficulties</small></span>
+        <span><b id="campaign-title">Meridian story</b><small id="campaign-info">Voiced scenes with subtitles · All difficulties</small></span>
         <span class="campaign-switch" aria-hidden="true"><i></i>${campaign?'On':'Off'}</span>
       </button>
     </div>
@@ -162,6 +172,8 @@ export function createScreens(context: ScreenContext) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let screenKey = '';
   let previousStatus = '';
+  let openChapters: string[] = [];
+  let resultExpanded = false;
   let dismissedRecord = '';
   let pendingHandling: {key:string; selected?:ModuleDecision; run:DepthGame['expedition']['run']} | undefined;
   let pauseTab: PauseTab = 'resume';
@@ -170,7 +182,7 @@ export function createScreens(context: ScreenContext) {
 
   // Retain the original audio controls until the persisted settings view is supplied.
   function legacySettings(): string {
-    return `<div class="settings"><label>Graphics<select id="quality"><option value="high" ${legacyQuality==='high'?'selected':''}>High</option><option value="low" ${legacyQuality==='low'?'selected':''}>Low</option></select></label><div class="sound-settings"><div class="sound-heading"><label for="master-volume">Master volume</label><output id="volume-value" for="master-volume">${Math.round(audioPreferences.master*100)}%</output></div><div class="sound-controls"><input id="master-volume" type="range" min="0" max="100" step="1" value="${Math.round(audioPreferences.master*100)}" aria-valuetext="${Math.round(audioPreferences.master*100)} percent${audioPreferences.muted?', muted':''}"><button id="sound" class="text-button" aria-label="Mute sound" aria-pressed="${audioPreferences.muted}">${audioPreferences.muted?'Unmute':'Mute'}</button></div></div>${controlsScreen()}<a href="${import.meta.env.BASE_URL}audio-credits.html" target="_blank" rel="noopener">Credits ↗</a></div>`;
+    return `<div class="settings"><label>Graphics<select id="quality"><option value="high" ${legacyQuality==='high'?'selected':''}>High</option><option value="low" ${legacyQuality==='low'?'selected':''}>Low</option></select></label><div class="sound-settings"><div class="sound-heading"><label for="master-volume">Master volume</label><output id="volume-value" for="master-volume">${Math.round(audioPreferences.master*100)}%</output></div><div class="sound-controls"><input id="master-volume" type="range" min="0" max="100" step="1" value="${Math.round(audioPreferences.master*100)}" aria-valuetext="${Math.round(audioPreferences.master*100)} percent${audioPreferences.muted?', muted':''}"><button id="sound" class="text-button" aria-label="Mute sound" aria-pressed="${audioPreferences.muted}" title="Toggle all sound">Mute</button></div></div>${controlsScreen()}<a href="${import.meta.env.BASE_URL}audio-credits.html" target="_blank" rel="noopener">Credits ↗</a></div>`;
   }
 
   function listen(id: string, callback: () => void): void {
@@ -200,7 +212,6 @@ export function createScreens(context: ScreenContext) {
     const percent=Math.round(audioPreferences.master*100);
     el('volume-value').textContent=`${percent}%`;
     el('master-volume').setAttribute('aria-valuetext',`${percent} percent${audioPreferences.muted?', muted':''}`);
-    el('sound').textContent=audioPreferences.muted?'Unmute':'Mute';
     el('sound').setAttribute('aria-pressed',String(audioPreferences.muted));
   }
 
@@ -222,14 +233,14 @@ export function createScreens(context: ScreenContext) {
     card.style.setProperty('--tooltip-shift',`${shift}px`);
   }
 
-  const juice=createRewardJuice({play:cue=>playUiCue(audio,cue)});
+  const juice=createRewardJuice({play:cue=>{
+    if(document.hasFocus()&&!document.hidden&&!context.graphicsLost()&&!recoveryPending)playUiCue(audio,cue);
+  }});
   const emptySlotCue=()=>playUiCue(audio,'slot-empty');
   emptySlotCues.set(game,emptySlotCue);
   let recipeReceipt: {revision:number;name:string;logistics:boolean}|undefined;
   let installedBonus: {node:string;offer:DepthGame['rewardOffers'][number]}|undefined;
-  let revealTimer: number|undefined;
   function revealDraft(): void {
-    window.clearTimeout(revealTimer);
     if(!game.rewardOffers.length) return;
     // The ceremony deals the cards in, plays their sounds and lights the rarer ones; it never gates a click or a key.
     juice.deal(el('overlay'));
@@ -238,6 +249,7 @@ export function createScreens(context: ScreenContext) {
   function commitReward(key?: string, form?: ModuleDecision): void {
     if(context.graphicsLost()||recoveryPending||game.status!=='reward') return;
     const picked=game.rewardOffers.find(offer=>offer.key===key),wasBonus=game.expedition.run.bonusDraft;
+    const salvage=key===undefined&&game.salvageValue>0;
     // Capture the cards before the pick rewrites the overlay: the ceremony animates copies, so the next screen is never delayed.
     const plan:PickPlan|null=key!==undefined&&picked?juice.prepare(el('overlay'),key,picked,comboFor(game,picked)):null;
     if(key!==undefined) {
@@ -245,7 +257,7 @@ export function createScreens(context: ScreenContext) {
       const pin=game.expedition.run.recipePin;
       const completing=pin&&picked?.station===pin&&!game.expedition.build.stationCards?.includes(pin);
       const logistics=game.rewardSource==='logistics';
-      if(!game.chooseOffer(key,form)) {if(plan)juice.abort(plan);return;}
+      if(!game.chooseOffer(key,form)) {if(plan)juice.abort(plan);playUiCue(audio,'denied');return;}
       if(completing&&game.expedition.build.stationCards?.includes(pin)) {
         const name=stationCard(pin)?.definition.name;
         if(name) recipeReceipt={revision:game.roomRevision,name,logistics};
@@ -256,15 +268,15 @@ export function createScreens(context: ScreenContext) {
       }
       if(module?.kind==='exchange'&&(form==='a'||form==='b'))claimFieldCard(module.amplifier);
       else if(picked)claimFieldCard(fieldCardId(picked));
-    } else if(!game.claimResources(null)) {if(plan)juice.abort(plan);return;}
+    } else if(!game.claimResources(null)) {if(plan)juice.abort(plan);playUiCue(audio,'denied');return;}
     pendingHandling=undefined;
     if(plan)juice.start(plan);
     else if(key!==undefined) playUiCue(audio,picked?.kind==='overclock'?'overclock-acquired':'boon-acquired');
+    else playUiCue(audio,salvage?'purchase':'confirm');
     if(picked&&!wasBonus&&game.expedition.run.bonusDraft){
       // The simulation already holds the bonus Cache, so the screen shows it now and its keys work from this frame.
       // The picked card's glyph keeps flying over it; the outgoing cards leave no text behind.
       installedBonus=game.expedition.run.bonusDraftReason?undefined:{node:game.node.id,offer:picked};
-      window.clearTimeout(revealTimer);
       syncScreen(true);
       if(!context.graphicsLost()&&!recoveryPending)revealDraft();
       return;
@@ -294,6 +306,7 @@ export function createScreens(context: ScreenContext) {
       if(!pendingHandling||context.graphicsLost()||recoveryPending) return;
       pendingHandling=undefined;
       game.holdRewardChoice(null);
+      playUiCue(audio,'back');
       syncScreen(true);
       root.querySelector<HTMLElement>(`[data-mutation="${key}"]`)?.focus({preventScroll:true});
     });
@@ -306,6 +319,7 @@ export function createScreens(context: ScreenContext) {
     if(offer&&(offeredHandling(game.expedition.build,offer)||game.moduleHandling(offer.key))&&!form){
       if(pendingHandling)return;
       game.holdRewardChoice(offer.key);
+      playUiCue(audio,'select');
       pendingHandling={key:offer.key,run:game.expedition.run};
       syncScreen(true);
       return;
@@ -352,13 +366,16 @@ export function createScreens(context: ScreenContext) {
             if(storage.getItem(RECIPE_PREFERENCE_KEY)===value)storage.removeItem(RECIPE_PREFERENCE_KEY);
             else storage.setItem(RECIPE_PREFERENCE_KEY,value);
             syncNextPins();
+            playUiCue(audio,'toggle');
           } catch {
+            playUiCue(audio,'denied');
             (button.querySelector('.cf-repeat-label')??button).textContent='Could not save your recipe pin';
           }
           return;
         }
         const inLoadoutCatalog=!!button.closest('.loadout-recipes');
-        if(!isStationLinkId(id)||!game.pinRecipe(id))return;
+        if(!isStationLinkId(id)||!game.pinRecipe(id)){playUiCue(audio,'denied');return;}
+        playUiCue(audio,'toggle');
         syncScreen(true);
         const catalog=inLoadoutCatalog?root.querySelector<HTMLDetailsElement>('.loadout-recipes'):null;
         if(catalog)catalog.open=true;
@@ -385,10 +402,10 @@ export function createScreens(context: ScreenContext) {
       syncScreen(true);
       el(run ? 'infinite-change' : 'infinite')?.focus();
     });
-    if (root.querySelector('#infinite-setup')) setup.bind(root, () => playUiCue(audio,'select'), context.deployInfinite);
+    if (root.querySelector('#infinite-setup')) setup.bind(root, cue => playUiCue(audio,cue), context.deployInfinite);
     if (!run) return;
     if (game.status === 'paused') bindAssists(root, value => {
-      if (setInfiniteAssists(game, value)) playUiCue(audio, 'select');
+      playUiCue(audio, setInfiniteAssists(game, value) ? 'toggle' : 'denied');
     });
     listen('infinite-new', () => context.deployInfinite(run.rig, randomArenaSeed(), run.assists));
     listen('infinite-retry', () => context.deployInfinite(run.rig, run.seed, run.assists));
@@ -419,11 +436,20 @@ export function createScreens(context: ScreenContext) {
     }
   }
 
+  function commitRoute(...choice: Parameters<DepthGame['route']>): void {
+    const previous = game.roomRevision;
+    game.route(...choice);
+    playUiCue(audio, game.roomRevision !== previous ? 'signal-select' : 'denied');
+    syncScreen();
+  }
+
   function bindActions(root: HTMLElement): void {
+    recordings.bind(context.settings?.voiceGuidance);
     bindInfinite(root);
     bindRecipePins(root);
     listen('destroy-ship',()=>{
-      if(game.authorizeDestruction()) { input.reset(); playUiCue(audio,'confirm'); syncScreen(); }
+      // Regular Expedition uses the heavy lock. Meridian has its own in-world key.
+      if(game.authorizeDestruction()) { input.reset(); playUiCue(audio,'slot-capstone'); syncScreen(); }
     });
     listen('recover',()=>location.reload());
     listen('headquarters',()=>{
@@ -450,8 +476,8 @@ export function createScreens(context: ScreenContext) {
       syncScreen(true);
       el('difficulty-'+selectedDifficulty)?.focus();
     });
-    if(headquarters.open)headquarters.bind(root,fieldRecord,(focus,repair)=>{
-      playUiCue(audio,repair?'purchase':'select');
+    if(headquarters.open)headquarters.bind(root,fieldRecord,(focus,cue,repair)=>{
+      playUiCue(audio,cue);
       const aside=root.querySelector('.hq-aside');
       syncScreen(true);
       const next=root.querySelector('.hq-aside');
@@ -483,7 +509,7 @@ export function createScreens(context: ScreenContext) {
       campaign=false;
     });
     root.querySelectorAll<HTMLButtonElement>('[data-liaison]').forEach(button=>button.addEventListener('click',()=>{
-      if(button.getAttribute('aria-disabled')==='true')return;
+      if(button.getAttribute('aria-disabled')==='true'){playUiCue(audio,'denied');return;}
       if(button.getAttribute('aria-pressed')!=='true')playUiCue(audio,'toggle');
       selectedLiaison=button.dataset.liaison!;
       try{storage?.setItem(LIAISON_KEY,selectedLiaison);}catch{}
@@ -495,14 +521,14 @@ export function createScreens(context: ScreenContext) {
       try{storage?.setItem('containment.difficulty.v1',selectedDifficulty);}catch{}
       syncScreen(true);
     }));
-    root.querySelectorAll<HTMLButtonElement>('[data-easier]').forEach(button=>button.addEventListener('click',()=>{pendingDifficulty=button.dataset.easier!;syncScreen(true);el('difficulty-confirm')?.focus();}));
+    root.querySelectorAll<HTMLButtonElement>('[data-easier]').forEach(button=>button.addEventListener('click',()=>{pendingDifficulty=button.dataset.easier!;playUiCue(audio,'select');syncScreen(true);el('difficulty-confirm')?.focus();}));
     listen('difficulty-cancel',()=>{
       const previous=pendingDifficulty;
-      pendingDifficulty=''; syncScreen(true);
+      pendingDifficulty=''; playUiCue(audio,'back');syncScreen(true);
       root.querySelector<HTMLElement>(`[data-easier="${previous}"]`)?.focus();
     });
-    listen('difficulty-confirm',()=>{game.setDifficulty(pendingDifficulty as typeof modes[number]);pendingDifficulty='';syncScreen(true);el('tab-settings')?.focus();});
-    listen('continue',()=>{playUiCue(audio,'confirm');start(true);});
+    listen('difficulty-confirm',()=>{game.setDifficulty(pendingDifficulty as typeof modes[number]);pendingDifficulty='';playUiCue(audio,'confirm');syncScreen(true);el('tab-settings')?.focus();});
+    listen('continue',()=>start(true));
     listen('settings',()=>{settingsOpen=!settingsOpen; creditsOpen=false; controlsOpen=false; playUiCue(audio,'tab'); syncScreen(true);if(settingsOpen)el('close-drawer')?.focus();});
     listen('menu-credits',()=>{creditsOpen=!creditsOpen; settingsOpen=false; controlsOpen=false; playUiCue(audio,'tab'); syncScreen(true);if(creditsOpen)el('close-credits')?.focus();});
     listen('controls',()=>{controlsOpen=!controlsOpen;settingsOpen=false;creditsOpen=false;playUiCue(audio,'tab');syncScreen(true);if(controlsOpen)el('close-drawer')?.focus();});
@@ -528,20 +554,25 @@ export function createScreens(context: ScreenContext) {
     // Passing on a Cache takes the same path as an empty one.
     listen('salvage',()=>{if(game.salvageValue>0)openReward();});
     root.querySelectorAll<HTMLButtonElement>('[data-mutation]').forEach(button=>button.addEventListener('click',()=>openReward(button.dataset.mutation)));
-    listen('accept-contract',()=>{if(game.acceptContract()){syncScreen(true);el('overlay').querySelector<HTMLElement>('[data-route]')?.focus();}});
+    listen('accept-contract',()=>{
+      if(!game.acceptContract()){playUiCue(audio,'denied');return;}
+      playUiCue(audio,'confirm');
+      syncScreen(true);
+      el('overlay').querySelector<HTMLElement>('[data-route]')?.focus();
+    });
     bindShopPreview(root);
     root.querySelectorAll<HTMLButtonElement>('[data-purchase]').forEach(button=>button.addEventListener('click',()=>{
       const service=button.dataset.purchase as import('../../game/roguelike/economy').ServiceId;
       const purchased=game.purchaseService(service,button.dataset.augment);
       const installed=purchased&&(service==='rig-return'||service==='final-fitting');
       if(installed)claimFieldCard(button.dataset.augment);
-      playUiCue(audio,purchased?'purchase':'denied');
+      playUiCue(audio,installed?'rig-equip':purchased?'purchase':'denied');
       syncScreen();
       if(installed)root.querySelector<HTMLElement>('#claim')?.focus({preventScroll:true});
     }));
     root.querySelectorAll<HTMLButtonElement>('[data-route]').forEach(button=>button.addEventListener('click',()=>{
-      if(button.getAttribute('aria-disabled')==='true')return;
-      game.route(button.dataset.route!,button.dataset.detour as import('../../game/roguelike/economy').DetourChoice|undefined,button.dataset.augment); playUiCue(audio,'confirm'); syncScreen();
+      if(button.getAttribute('aria-disabled')==='true'){playUiCue(audio,'denied');return;}
+      commitRoute(button.dataset.route!,button.dataset.detour as import('../../game/roguelike/economy').DetourChoice|undefined,button.dataset.augment);
     }));
     root.querySelectorAll<HTMLButtonElement>('[data-inspect-route]').forEach(button=>button.addEventListener('click',()=>{
       selectedRoute=button.dataset.inspectRoute!;playUiCue(audio,'select');syncScreen(true);
@@ -550,6 +581,7 @@ export function createScreens(context: ScreenContext) {
     const weaponButtons = root.querySelectorAll<HTMLButtonElement>('.pause-weapon-picker [data-weapon]');
     for (const button of weaponButtons) {
       const inspect = () => {
+        if (button.getAttribute('aria-pressed') !== 'true') playUiCue(audio,'select');
         for (const option of weaponButtons) {
           option.setAttribute('aria-pressed', String(option === button));
           const detail = el(option.getAttribute('aria-controls')!);
@@ -642,8 +674,10 @@ export function createScreens(context: ScreenContext) {
       status==='complete'||status==='dead'?getRunStats(game):null]);
     if(!force&&key===screenKey) return;
     screenKey=key;
+    recordings.stop();
     if(status!==previousStatus||blocked) confirmation.clear();
     const isMenu=status==='menu';
+    audio.setHeadquarters(headquarters.open && !graphicsBlocked);
     document.body.dataset.state=status;
     document.body.toggleAttribute('data-infinite',!!infinite);
     document.body.toggleAttribute('data-auto-cast',!!infinite?.assists.autoCast);
@@ -722,12 +756,20 @@ export function createScreens(context: ScreenContext) {
     // The pause tab has space for all three groups. Keep the title drawer compact.
     const advancedOpen=root.querySelector<HTMLDetailsElement>('.settings-advanced')?.open ?? (status==='paused'&&pauseTab==='settings');
     const fieldOpen=!!root.querySelector<HTMLDetailsElement>('.title-field-record')?.open;
-    const resultExpanded=status===previousStatus&&!!root.querySelector<HTMLDetailsElement>('.result-details')?.open;
+    // Keep the place in the transcript through redraws, including the recovery panel.
+    // A new game state starts with a closed archive and never resumes a recording.
+    const archive=root.querySelector('.dialogue-archive');
+    if(status!==previousStatus) {openChapters=[];resultExpanded=false;}
+    else {
+      if(archive) openChapters=[...archive.querySelectorAll('details[open]')].map(chapter=>chapter.id);
+      resultExpanded=root.querySelector<HTMLDetailsElement>('.result-details')?.open??resultExpanded;
+    }
     juice.keep(root,()=>{root.innerHTML=html;});
-    bindConsole(root,()=>playUiCue(audio,'select'));
+    bindConsole(root);
     if(advancedOpen) root.querySelector('.settings-advanced')?.setAttribute('open','');
     if(fieldOpen) root.querySelector('.title-field-record')?.setAttribute('open','');
     if(resultExpanded) root.querySelector<HTMLDetailsElement>('.result-details')?.setAttribute('open','');
+    for (const id of openChapters) el(id)?.setAttribute('open','');
     bindActions(root);
     syncFullscreenControls(root);
     const nextStock = root.querySelector<HTMLElement>('.requisition-stock');
@@ -748,7 +790,12 @@ export function createScreens(context: ScreenContext) {
       replacement.focus({preventScroll:true});
       replacement.scrollIntoView({block:'nearest'});
     }
-    else if(focusReplacement) focusReplacement.focus({preventScroll:true});
+    else if(focusReplacement) {
+      focusReplacement.focus({preventScroll:true});
+      if(focusReplacement.closest('.dialogue-archive')) {
+        (focusReplacement.closest('.dialogue-line')??focusReplacement).scrollIntoView({block:'nearest'});
+      }
+    }
     else if(status!==previousStatus||graphicsBlocked||run.bonusDraft) {
       // A held fire key must never activate a newly arrived choice or restart.
       // Keyboard users can deliberately Tab to a native action or use its number key.
@@ -777,8 +824,9 @@ export function createScreens(context: ScreenContext) {
     const chapter=el('overlay').querySelector<HTMLDetailsElement>('.dialogue-archive details');
     if(!chapter)return;
     chapter.open=true;
-    chapter.querySelector('summary')?.focus({preventScroll:true});
-    chapter.lastElementChild?.scrollIntoView({block:'nearest'});
+    const latest = chapter.querySelector<HTMLElement>('.dialogue-line:last-of-type');
+    (latest?.querySelector<HTMLButtonElement>('button:enabled') ?? latest)?.focus({preventScroll:true});
+    latest?.scrollIntoView({block:'nearest'});
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -842,11 +890,12 @@ export function createScreens(context: ScreenContext) {
       };
       const index=detailIndex>=0?detailIndex:buttons.indexOf(target as HTMLButtonElement);
       const digit=/^Digit[1-4]$/.test(event.code)?event.code.slice(-1):event.key;
-      if(event.key==='Escape'){event.preventDefault();if(open)close();else buttons.at(-1)?.click();}
+      if(event.key==='Escape'){event.preventDefault();if(open){close();playUiCue(audio,'back');}else buttons.at(-1)?.click();}
       else if(event.code==='KeyI'||event.key.toLowerCase()==='i'){
         event.preventDefault();
         const detail=details[index];
         close();
+        if (detail || open) playUiCue(audio,detail && detail!==open?'tab':'back');
         if(detail&&detail!==open){detail.hidden=false;buttons[index].setAttribute('aria-expanded','true');detail.scrollIntoView({block:'nearest'});}
       }else if(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(event.key)&&!target?.closest('.handling-inspect')){
         event.preventDefault();
@@ -857,7 +906,7 @@ export function createScreens(context: ScreenContext) {
     }
     if(event.key==='Escape') {
       if(setup.open) {event.preventDefault();el('infinite-back')?.click();}
-      else if(difficultyOpen) {event.preventDefault();difficultyOpen=false;syncScreen(true);el('start')?.focus();}
+      else if(difficultyOpen) {event.preventDefault();el('difficulty-back')?.click();}
       else if(status==='menu'&&(settingsOpen||creditsOpen||controlsOpen)) {event.preventDefault();closeDrawer();}
       else if(status==='paused'&&pendingDifficulty) {event.preventDefault();el('difficulty-cancel')?.click();}
       else if(status==='paused') {event.preventDefault();pause();}
@@ -919,6 +968,7 @@ export function createScreens(context: ScreenContext) {
         const summary=details.querySelector<HTMLElement>(':scope > summary');
         const wasOpen=details.open;
         details.open=!wasOpen;
+        playUiCue(audio,wasOpen?'back':'tab');
         if(wasOpen&&details.contains(document.activeElement)&&document.activeElement!==summary) summary?.focus({preventScroll:true});
       }
       return;
@@ -931,8 +981,9 @@ export function createScreens(context: ScreenContext) {
       const choice=root.querySelectorAll<HTMLButtonElement>('[data-mutation]')[Number(shortcut)-1];
       if(choice) {event.preventDefault();choice.click();}
     } else if(status==='reward'&&shortcut==='r') {
-      const reroll=root.querySelector<HTMLButtonElement>('#reroll:not(:disabled)');
-      if(reroll) {event.preventDefault();reroll.click();}
+      const reroll=root.querySelector<HTMLButtonElement>('#reroll');
+      if(reroll && !reroll.disabled) {event.preventDefault();reroll.click();}
+      else if(reroll && !reroll.hidden) {event.preventDefault();playUiCue(audio,'denied');}
     } else if(status==='reward'&&shortcut==='x') {
       const pass=root.querySelector<HTMLButtonElement>('#salvage');
       if(pass) {event.preventDefault();pass.click();}
@@ -941,7 +992,7 @@ export function createScreens(context: ScreenContext) {
         const prepared=root.querySelectorAll<HTMLButtonElement>('[data-route]')[Number(shortcut)-1];
         if(prepared?.dataset.detour){event.preventDefault();prepared.click();return;}
         const id=game.node.next[Number(shortcut)-1];
-        if(id) {event.preventDefault();game.route(id);playUiCue(audio,'confirm');syncScreen();}
+        if(id) {event.preventDefault();commitRoute(id);}
       } else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) {
         event.preventDefault();
         const preparations=[...root.querySelectorAll<HTMLButtonElement>('[data-route][data-detour]')];
@@ -974,7 +1025,9 @@ export function createScreens(context: ScreenContext) {
       }
       if(event.detail===1)mouseSequenceStep=step;
     }
-    if((context.graphicsLost()||recoveryPending)&&!(event.target as HTMLElement).closest('#recover,#graphics-continue')) {event.preventDefault();event.stopImmediatePropagation();}
+    if((context.graphicsLost()||recoveryPending)&&!(event.target as HTMLElement).closest('#recover,#graphics-continue')) {event.preventDefault();event.stopImmediatePropagation();return;}
+    const disclosure=(event.target as HTMLElement).closest('summary')?.parentElement;
+    if(disclosure instanceof HTMLDetailsElement)playUiCue(audio,disclosure.open?'back':'tab');
   };
   el('overlay').addEventListener('click',onAction,true);
   // A second-recipe detail floats over the cards: when it would run past the visible panel, it opens the other way.
@@ -989,13 +1042,16 @@ export function createScreens(context: ScreenContext) {
   };
   el('overlay').addEventListener('toggle',onToggle,true);
   const onStorage=(event:StorageEvent)=>{
+    // Another tab's volume changes must not interrupt a replay or replace its controls.
+    if(event.storageArea && event.storageArea!==storage) return;
+    if(event.key!==null&&![FIELD_RECORD_KEY,LIAISON_KEY,HQ_KEY,RECIPE_PREFERENCE_KEY,CHECKPOINT_STORAGE_KEY].includes(event.key)) return;
     // A record deleted in another tab is gone here too; only the expedition this tab is playing stays.
     if(!fieldSeeded&&(event.key===null||event.key===FIELD_RECORD_KEY&&event.newValue===null)){const {active}=fieldRecord;fieldRecord={...loadFieldRecord(null),...(active?{active}:{})};fieldChange=undefined;}
     else if(event.key===FIELD_RECORD_KEY)refreshField();
     if(event.key===null||event.key===LIAISON_KEY||event.key===FIELD_RECORD_KEY){try{selectedLiaison=unlockedLiaison(storage?.getItem(LIAISON_KEY))??'none';}catch{}}
     if(event.key===null||event.key===HQ_KEY)headquarters.store.refresh(fieldRecord);
     // An open debrief reads the record for its goal and its restart button: redraw it too, so the label and what it opens stay the same.
-    if(game.status==='menu'||game.status==='dead'||game.status==='complete')syncScreen(true);
+    if(game.status==='menu'||game.status==='dead'||game.status==='complete')syncScreen(event.key!==CHECKPOINT_STORAGE_KEY);
   };
   window.addEventListener('storage',onStorage);
   window.addEventListener('resize',onResize);
@@ -1023,6 +1079,6 @@ export function createScreens(context: ScreenContext) {
     get graphicsBlocked() {return context.graphicsLost()||recoveryPending;},
     resetSettings() {headquarters.open=false;setup.open=false;const notice=el('application-notice');if(notice)notice.hidden=true;settingsOpen=false;creditsOpen=false;controlsOpen=false;pauseTab='resume';context.settings?.reset?.();},
     get quality() {return context.settings?.quality??legacyQuality;},
-    dispose() {window.clearTimeout(revealTimer);juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown,true);},
+    dispose() {recordings.dispose();disposeSounds();juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown,true);},
   };
 }

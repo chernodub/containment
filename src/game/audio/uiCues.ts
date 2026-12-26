@@ -34,8 +34,7 @@ const cue = (name: UiCue, duration: number, layers: readonly SynthLayer[], optio
 const stinger = (name: UiCue, duration: number, layers: readonly SynthLayer[], options: Partial<CueRecipe> = {}): CueRecipe =>
   cue(name, duration, layers, { family: 'stinger', priority: 95, interval: .45, ...options });
 
-// Reward ceremony voices (round 39). Soft low-mid foley: every pitch sits under 700 Hz, every voice is low-passed at or below
-// 1.8 kHz, so a card landing or a module seating stays soft on the fallback path too.
+// The same muted key and socket materials used for the recorded reward moments.
 const thump = (frequency: number, endFrequency: number, delay: number, duration: number, gain: number): SynthLayer => ({
   wave: 'sine', frequency, endFrequency, delay, gain, duration, attack: .004, decay: 6, cutoff: 900,
 });
@@ -49,12 +48,19 @@ const murmur = (duration: number, gain: number, cutoff: number, delay = 0): Synt
   wave: 'noise', gain, cutoff, duration, delay, attack: .006, decay: 7,
 });
 
+// Preserve the two contacts and the slower response of the case on cold starts.
+const relay = (pitch: number, tail: number): SynthLayer[] => [
+  click(413, 0, .063, .5), click(330, .058, .055, .38), murmur(.08, .13, 900),
+  thump(pitch * 1.1, pitch * .8, .114, .1, .32), bell(pitch, .114, tail, .48),
+  bell(pitch * 2.006, .118, tail * .83, .19),
+];
+
 const recipes: Readonly<Record<UiCue, CueRecipe>> = {
   hover: cue('hover', .065, [tick(1760, 0, .35, .055), air(.04, .12)], { rms: .025, interval: .09 }),
   select: cue('select', .12, [tick(880), tick(1320, .018, .18, .08), air(.06)], { rms: .040 }),
-  confirm: cue('confirm', .28, [tick(660, 0, .35, .12), tone(990, .055, .2), air(.08)], { rms: .045 }),
+  confirm: cue('confirm', .31, relay(147, .19), { rms: .045 }),
   back: cue('back', .18, [tick(990, 0, .25, .08), tone(660, .045, .12, .35), air(.05, .08, 1700)], { rms: .035 }),
-  denied: cue('denied', .10, [tick(220, 0, .45, .07), tick(311, .018, .18, .07), air(.05, .28, 900)], { rms: .032, interval: .15 }),
+  denied: cue('denied', .235, [thump(143, 102, 0, .1, .5), thump(151, 110, .086, .14, .42), click(365, .086, .073, .22), air(.05, .28, 900)], { rms: .042, interval: .25 }),
   tab: cue('tab', .11, [tick(1100, 0, .4, .085), tick(1650, .025, .2, .07), air(.035, .1, 3400)], { rms: .032 }),
   toggle: cue('toggle', .16, [tick(550, 0, .4, .08), tick(1100, .04, .22, .1), air(.045, .12, 1800)], { rms: .038 }),
   slider: cue('slider', .05, [tick(1320, 0, .3, .045), air(.03, .12, 3800)], { rms: .022, interval: .045 }),
@@ -84,17 +90,14 @@ const recipes: Readonly<Record<UiCue, CueRecipe>> = {
   // Two Division glyphs snapping together. 170 Hz to 1.7 kHz, 0.26 s.
   'combo-snap': cue('combo-snap', .26, [click(262, 0, .05, .3), click(330, .07, .05, .3), thump(180, 130, .13, .11, .5), bell(392, .13, .12, .24), click(520, .135, .04, .18)], { rms: .05, interval: .2, priority: 85 }),
   'capstone-reveal': stinger('capstone-reveal', 0.39, [tone(440, 0, 0.21, 0.4), tone(660, 0.075, 0.21, 0.4), tone(880, 0.13, 0.21, 0.4)]),
-  'signal-select': stinger('signal-select', 0.18, [tone(540, 0, 0.18, 0.4), tone(720, 0.042, 0.138, 0.4)]),
+  'signal-select': stinger('signal-select', .72, relay(220, .55), {rms: .06}),
   'overclock-acquired': stinger('overclock-acquired', 0.32, [tone(494, 0, 0.21, 0.4), tone(660, 0.055, 0.21, 0.4), tone(988, 0.11, 0.21, 0.4)]),
   'slot-empty': cue('slot-empty', 0.09, [tick(374, 0, .22, .075)]),
   'draft-reveal': stinger('draft-reveal', .75, [
     air(.4, .25, 3400), tone(220, .04, .6, .45), tone(330, .12, .56, .35),
     tick(880, .22, .16, .45), tick(1320, .32, .12, .38),
   ], { rms: .085 }),
-  'boon-acquired': stinger('boon-acquired', .70, [
-    tick(440, 0, .32, .25), tone(660, .09, .45, .35), tone(880, .18, .45, .4),
-    tick(1320, .22, .12, .4), air(.09, .12, 3000),
-  ], { rms: .090 }),
+  'boon-acquired': stinger('boon-acquired', .62, [...relay(294, .5), click(480, .14, .1, .25)], { rms: .075 }),
   'rig-equip': stinger('rig-equip', .60, [
     { wave: 'noise', gain: .3, cutoff: 700, duration: .18, attack: .005, decay: 6 },
     tick(165, .02, .35, .22), tick(330, .08, .28, .3), tone(660, .16, .4, .32),
@@ -105,9 +108,8 @@ const recipes: Readonly<Record<UiCue, CueRecipe>> = {
     tone(110, 0, .8, .45), tone(165, .10, .65, .28), tick(660, .14, .2, .45),
     { wave: 'noise', gain: .3, cutoff: 1400, duration: .45, attack: .15, decay: 2 },
   ], { rms: .075 }),
-  'room-clear': stinger('room-clear', 1.05, [
-    tone(220, 0, .9, .32), tone(330, .08, .8, .36), tone(440, .17, .8, .3),
-    tick(880, .26, .13, .65), air(.2, .15, 4200),
+  'room-clear': stinger('room-clear', 1.18, [
+    ...relay(147, 1.05), bell(220, .285, .86, .28), air(.2, .15, 1600),
   ]),
   'boss-intro': stinger('boss-intro', 1.65, [
     { wave: 'sine', gain: .6, frequency: 66, endFrequency: 42, duration: 1.5, attack: .02, decay: 2, fm: .5 },

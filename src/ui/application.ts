@@ -9,7 +9,7 @@ import { createScreens } from './screens/ScreenManager';
 import {prepareInterface, type showStartup} from './loading/Startup';
 import { systemScreen } from './screens/initialTemplates';
 import { createSettings } from './settings';
-import {startInfinite, getUiPreferences, getAbilities, hasAudioDirector, forwardAudioEffect, playUiCue, playPresentationCue, syncAudioDirector, cameraEffect, setHudInsets} from './gameAdapter';
+import {startInfinite, getUiPreferences, getAbilities, forwardAudioEffect, playUiCue, playPresentationCue, syncAudioDirector, cameraEffect, setHudInsets} from './gameAdapter';
 import type {RigId} from '../game/abilities/contract';
 import {GameFeel} from './feel';
 import {configureIntegratedRenderer, presentationCameraBeat} from './integrationPresentation';
@@ -198,7 +198,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         }catch{}
         const recipePin=goal?.recipe;
         if (resume) {
-            if (!game.continueRun()) {screens.continueFailed();syncHud();return;}
+            if (!game.continueRun()) {playUiCue(audio,'denied');screens.continueFailed();syncHud();return;}
+            playUiCue(audio,'confirm');
         } else {
             const seed=debugRunSeed(location.search)??crypto.getRandomValues(new Uint32Array(1))[0];
             const options={campaign,liaison,recipePin,launch:screens.launch,outfit:screens.outfit};
@@ -238,7 +239,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         dispose?: () => void;
     };
     const story = new CampaignHud(game, renderer, el('hud'), () => screens.reviewDialogue(),
-        () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading);
+        () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading,
+        () => audio.voicesAvailable);
     uiEffect = e => hud.effect?.(e);
     const reticle = {spreadRadians: 0, bloomRadians: 0, reloadProgress: 0, reloading: false, playing: false};
     let benchmarkListener:((sample:PerformanceSample)=>void)|undefined;
@@ -328,6 +330,13 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     let heldRevision = -1;
     let heldBuild: typeof game.expedition.build | undefined;
     let intermissionTime = 0;
+    // A disconnected device can close the context even after a successful
+    // unlock. Re-acquire synchronously on the next real desktop gesture.
+    const recoverAudio = () => {
+        if (audio.needsGesture && !document.hidden) void audio.unlock();
+    };
+    window.addEventListener('pointerdown', recoverAudio, true);
+    window.addEventListener('keydown', recoverAudio, true);
     document.addEventListener('visibilitychange', () => {heldRevision = -1; pacer.reset(); syncAudio();});
     Object.defineProperty(window, '__containmentPerformance', { get: () => ({
         ...diagnostics.snapshot, quality: renderer.qualityTier,
@@ -391,8 +400,6 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         // the run on that same frame, even if the player leaves during the ending.
         if (screens.graphicsBlocked || (!wasDestroyed && game.campaign?.destroyed)) syncScreen();
         beats?.sync();
-        if (!hasAudioDirector(audio as object) && game.status === 'playing' && !blocked && !recovering)
-            audio.syncFrozen(game.enemies.snapshot.enemies.filter(e => e.health > 0 && game.boonStatuses(e.id).frozen).map(e => e.id), game.roomRevision);
         const updated = performance.now();
         if (!blocked) {
             // Offline title plates need no world draw; recovery still settles normally.
@@ -467,6 +474,6 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             reset() {feel.reset(); beats?.reset();},
             effect(event) {if (event.type === 'beat') beats?.show(event.kind as import('./hud/beats/PresentationBeats').BeatKind); else {feel.effect(event as GameEffect, feelContext()); beats?.effect(event as GameEffect); uiEffect(event as GameEffect);}},
             step(ms, controls, update) {feel.advance(ms, feelContext(), dt => update(dt, controls)); beats?.sync();},
-        }, () => input.read(), () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading, liveObservation, listener=>{benchmarkListener=listener;}, screens.seedFieldRecord);
+        }, () => input.read(), () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading, liveObservation, listener=>{benchmarkListener=listener;}, screens.seedFieldRecord, () => audio.inspectAudio());
     }
 }

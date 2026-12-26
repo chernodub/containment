@@ -1,5 +1,5 @@
 /* Settings console — shared by the title Settings drawer and the pause Settings tab.
-   Four primary controls are always visible; every renderer and HUD option lives in
+   Six primary controls are always visible. Renderer and HUD options live in
    one native disclosure (.settings-advanced). Selects, sliders and buttons inherit
    components.css primitives; only layout, density and the rocker switch live here.
    Fit contract: with .settings-advanced open the pause panel fits 1280×720. */
@@ -12,16 +12,16 @@
   container-type: inline-size;
 }
 
-/* ---------- Primary: quality, display, master, music, effects ---------- */
+/* ---------- Primary controls ---------- */
 .settings-primary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 24px;
 }
-@container (min-width: 900px) {
+@container (min-width: 780px) {
   .settings-primary-grid {
-    grid-template-columns: minmax(124px, 0.62fr) minmax(136px, 0.72fr) minmax(0, 1.32fr) minmax(0, 0.88fr) minmax(0, 0.88fr);
-    gap: 16px 18px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 18px;
   }
 }
 .settings-field { display: grid; gap: 6px; min-width: 0; align-content: start; }

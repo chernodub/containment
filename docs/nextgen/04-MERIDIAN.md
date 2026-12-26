@@ -6,7 +6,11 @@ The optional expedition story takes place on the same twenty decks, with the sam
 
 Start an expedition and switch on **Meridian story** in the difficulty selector. The switch starts off every time. Pick any difficulty. The gentlest setting is labelled Relaxed and keeps its existing save ID. Infinite has no story switch.
 
-Move with WASD or the arrow keys. X or a click uses a control in reach. Steer the dish with A and D, the left and right arrows or the mouse. Enter advances one line, C skips the exchange and J pauses on the transcript. Skipping stops at physical actions. Escape pauses or resumes. All dialogue is text. A lamp, a pulse and the sound of the private channel reinforce information the player can also see.
+Move with WASD or the arrow keys. X or a click uses a control in reach. Steer the dish with A and D, the left and right arrows or the mouse. Enter advances one line and C skips the exchange. Skipping stops at physical actions. Escape pauses or resumes.
+
+Every spoken line has a speaker label and subtitles. Adjust or mute voices separately in **Settings**. The lamps, pulse monitors and local controls still tell you what to do with all sound off.
+
+Press J to pause on the latest line. Choose the play button beside any line to hear it again, including dialogue you skipped. Press it again to stop. Escape returns to the game where you left off. After a run, the transcript stays in **Details**. Visit **Headquarters → Service bays → Recordings** to play recovered messages and read their transcripts.
 
 The game saves at room boundaries. Continue can restart the awakening or the quiet part of a cleared room without paying the reward twice. Exchanges are reconstructed from the player's place in the script. Returning before the second key turns still requires a deliberate hold. Afterwards Continue takes the player into the defence.
 
@@ -15,7 +19,7 @@ The game saves at room boundaries. Continue can restart the awakening or the qui
 1. **Awakening bay.** From inside the iced canopy, see the hoist. PURSER releases the catches. Strike the jammed lid twice. Cold air spills into the bay. Follow the service light to the rifle and open the Starting Cache. You are a mercenary hired for work on New Earth. The migration ship Meridian has been boarded and her watch crew is dead. Fight to reach the transmitter.
 2. **Passenger vault.** Look into the well. An empty rack has been taken apart beside Mara Vale's occupied pod. PURSER buys time on reserve cooling. After the fight, cross to the east console and restore circulation. Watch light pour through the banks and two heartbeats settle. Mara drew a pear on her tag. You ask who makes it through the purge. PURSER promises you and all 4,111 sleepers.
 3. **Residential gallery.** The Vales' packed cases are at a sealed door. Touch the luggage tag. A cabin light comes on through a hole cut from the next cabin. Their first address is waiting for them.
-4. **Communal atrium.** Let the arrival sunset run over the already set tables. Oren's message for Mara plays as text. Let the empty places sit for a moment.
+4. **Communal atrium.** Let the arrival sunset run over the already set tables. Oren remembers practising the new address with Mara. Let the empty places sit for a moment.
 5. **Crew checkpoint.** Retrace the watch's line of fire. Their floodlights face the barricade. The cut is behind it. Recover Chief Okoro's second reactor key at the watch desk. He was trying to get it to Reyes.
 6. **Armory.** PURSER warns you how to fight the Warden or Matron the watch locked inside. Follow the lights back to the inside release. Dr. Lindqvist stayed behind. She made PURSER promise to wake you.
 7. **Freight hold.** Inspect the sorted colony cargo. Follow a seed bag under the suspended rover. Lin Ko packed eight pear seeds. Someone has taken inventory of our tools.

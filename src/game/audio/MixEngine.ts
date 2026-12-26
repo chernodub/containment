@@ -1,14 +1,31 @@
 import { impulseSamples, type AudioBus } from './synthesis';
 
-export const AUDIO_BUSES: readonly AudioBus[] = ['music', 'ambience', 'weapons', 'abilities', 'enemies', 'impacts', 'confirm', 'ui', 'danger'];
-const DANGER_DUCK_DB: Partial<Record<AudioBus, number>> = {
-  music: -3, ambience: -5, abilities: -3, impacts: -1.5, confirm: 0, weapons: -1.5, enemies: -3,
+export const AUDIO_BUSES: readonly AudioBus[] = ['music', 'voice', 'ambience', 'weapons', 'abilities', 'enemies', 'impacts', 'confirm', 'ui', 'danger'];
+// The dialogue key is independent of the short combat duck. Never attenuate
+// warnings, hit confirms or menu controls on behalf of the narrator.
+const SPEECH_DUCK_DB: Partial<Record<AudioBus, number>> = {
+  music: -5, ambience: -4, abilities: -2, impacts: -2, weapons: -1.5, enemies: -1.5,
 };
+const DANGER_DUCK_DB: Partial<Record<AudioBus, number>> = {
+  music: -3, ambience: -5, abilities: -3, impacts: -1.5, confirm: 0, weapons: -3.2, enemies: -3,
+};
+// Some desktop engines expose cancelScheduledValues without the hold
+// variant. Keep the current value when interrupting a ramp on those devices.
+export function hold(param: AudioParam, time: number) {
+  if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(time);
+  else {
+    const value = param.value;
+    param.cancelScheduledValues(time);
+    param.setValueAtTime(value, time);
+  }
+}
+
 export const VOICE_LIMIT = 48;
 export const ACTIVE_VOICE_LIMIT = 40;
 export const LOOP_LIMIT = 10;
 const clamp = (n: number, max = 1) => Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
 export type MixVoice = {
+  panner?: StereoPannerNode; lowpass?: BiquadFilterNode;
   source: AudioBufferSourceNode; gain: GainNode; nodes: AudioNode[];
   group?: string; bus: AudioBus; priority: number; loop: boolean; retiring: boolean; end: number; level: number;
   rate: number; start: number; contentDuration: number; consumed: number; rateUpdatedAt: number;
@@ -30,10 +47,15 @@ export type VoiceOptions = {
   minDistanceGain?: number;
 };
 
-/** One graph for legacy samples and original PCM. All sources count toward the cap. */
+type Levels = { master: number; effects: number; music: number; voice?: number };
+
+/** One graph for recorded and original PCM. All sources count toward the cap. */
 export class MixEngine {
   readonly master: GainNode;
   readonly effects: GainNode;
+  private readonly voice: GainNode;
+  private readonly speechFocus = new Map<GainNode, number>();
+  private speaking = false;
   readonly music: GainNode;
   readonly buses = {} as Record<AudioBus, GainNode>;
   readonly voices = new Set<MixVoice>();
@@ -53,8 +75,12 @@ export class MixEngine {
   admitted = 0;
   rejected = 0;
   highWater = 0;
-  constructor(readonly context: BaseAudioContext, volumes: { master: number; music: number; effects: number }) {
+  constructor(readonly context: BaseAudioContext, volumes: Levels) {
     this.master = context.createGain(); this.effects = context.createGain(); this.music = context.createGain();
+    this.voice = context.createGain();
+    this.voice.gain.value = volumes.voice ?? 1;
+    this.voice.connect(this.master);
+    this.nodes.push(this.voice);
     this.master.gain.value = volumes.master * .85;
     this.effects.gain.value = volumes.effects; this.music.gain.value = volumes.music;
     this.duckMusic = context.createGain(); this.duckAmbience = context.createGain();
@@ -83,10 +109,19 @@ export class MixEngine {
         this.bed.set(bus, output);
         this.nodes.push(output);
       }
-      if (bus === 'music') output.connect(this.music);
+      const underSpeech = SPEECH_DUCK_DB[bus];
+      if (underSpeech !== undefined) {
+        const focus = context.createGain();
+        output.connect(focus);
+        this.nodes.push(focus);
+        this.speechFocus.set(focus, 10 ** (underSpeech / 20));
+        output = focus;
+      }
+      if (bus === 'voice') output.connect(this.voice);
+      else if (bus === 'music') output.connect(this.music);
       else if (bus === 'ambience') output.connect(this.duckAmbience).connect(this.effects);
       else output.connect(this.effects);
-      if (bus !== 'music' && bus !== 'ui' && bus !== 'ambience' && bus !== 'danger' && bus !== 'confirm') output.connect(this.reverbInput);
+      if (bus !== 'voice' && bus !== 'music' && bus !== 'ui' && bus !== 'ambience' && bus !== 'danger' && bus !== 'confirm') output.connect(this.reverbInput);
       this.nodes.push(node);
     }
     this.nodes.push(this.master, this.effects, this.music, this.duckMusic, this.duckAmbience, this.musicFocus, this.musicFilter, compressor, limiter, this.reverbInput);
@@ -131,14 +166,16 @@ export class MixEngine {
         if (!voice.loop && (!oldestInGroup || voice.start < oldestInGroup.start)) oldestInGroup = voice;
       }
       if (voice.bus === 'danger') dangerCount++;
-      if (!voice.loop && voice.priority < priority && (!victim || voice.priority < victim.priority)) victim = voice;
+      if (!voice.loop && voice.bus !== 'voice' && voice.priority < priority && (!victim || voice.priority < victim.priority)) victim = voice;
     }
+    // Leave room for a line and a short outgoing release, even at a boss cut.
+    const dialogueSlots = options.bus === 'voice' ? 0 : 2;
     const groupFull = groupCount >= groupCap;
-    if ((groupFull && !(options.stealOldest && oldestInGroup)) || (options.bus === 'danger' && dangerCount >= 8) || (options.loop && loops >= LOOP_LIMIT) || this.voices.size >= VOICE_LIMIT || (active >= ACTIVE_VOICE_LIMIT && !victim && !(groupFull && options.stealOldest && oldestInGroup))) { this.rejected++; return null; }
+    if ((groupFull && !(options.stealOldest && oldestInGroup)) || (options.bus === 'danger' && dangerCount >= 8) || (options.loop && loops >= LOOP_LIMIT) || this.voices.size >= VOICE_LIMIT - dialogueSlots || (active >= ACTIVE_VOICE_LIMIT - dialogueSlots && !victim && !(groupFull && options.stealOldest && oldestInGroup))) { this.rejected++; return null; }
     if (groupFull && options.stealOldest && oldestInGroup) this.stop(oldestInGroup, .006);
-    else if (active >= ACTIVE_VOICE_LIMIT && victim) this.stop(victim);
+    else if (active >= ACTIVE_VOICE_LIMIT - dialogueSlots && victim) this.stop(victim);
     const source = this.takeSource(), gain = this.context.createGain();
-    const start = now + Math.max(0, options.delay ?? 0), rate = Math.max(.25, Math.min(3, options.rate ?? 1));
+    const start = now + Math.max(0, options.delay ?? 0), rate = Math.max(.05, Math.min(3, options.rate ?? 1));
     const offset = Math.max(0, Math.min(buffer.duration - .001, options.offset ?? 0));
     const duration = Math.max(.001, Math.min(options.duration ?? buffer.duration - offset, buffer.duration - offset));
     const distance = Math.max(0, options.distance ?? 0);
@@ -149,7 +186,8 @@ export class MixEngine {
     if (options.loopStart !== undefined) source.loopStart = options.loopStart;
     if (options.loopEnd !== undefined) source.loopEnd = options.loopEnd;
     const attackCap = options.fastAttack || options.bus === 'confirm' || options.bus === 'impacts' ? .0008 : .004;
-    const attackSec = source.loop ? Math.max(.004, options.fadeIn ?? .004) : Math.min(attackCap, duration / rate / 3);
+    const attackSec = source.loop ? Math.max(.004, options.fadeIn ?? .004)
+      : Math.min(options.fadeIn ?? attackCap, duration / rate / 3);
     gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(level, start + attackSec);
     if (!source.loop) {
       const played = duration / rate;
@@ -160,8 +198,9 @@ export class MixEngine {
     source.connect(gain);
     const nodes: AudioNode[] = [gain];
     let output: AudioNode = gain;
+    let panner: StereoPannerNode | undefined, lowpass: BiquadFilterNode | undefined;
     if (options.lowpass) {
-      const soft = this.context.createBiquadFilter();
+      const soft = lowpass = this.context.createBiquadFilter();
       soft.type = 'lowpass'; soft.frequency.value = options.lowpass; soft.Q.value = .6;
       output.connect(soft); nodes.push(soft); output = soft;
     }
@@ -173,7 +212,7 @@ export class MixEngine {
       output.connect(air); nodes.push(air); output = air;
     }
     if (options.pan || options.panTo !== undefined || buffer.numberOfChannels === 1) {
-      const pan = this.context.createStereoPanner(); pan.pan.value = Math.max(-.85, Math.min(.85, options.pan ?? 0));
+      const pan = panner = this.context.createStereoPanner(); pan.pan.value = Math.max(-.85, Math.min(.85, options.pan ?? 0));
       if (options.panTo !== undefined) {
         pan.pan.setValueAtTime(pan.pan.value, start);
         pan.pan.linearRampToValueAtTime(Math.max(-.85, Math.min(.85, options.panTo)), start + duration / rate);
@@ -181,7 +220,7 @@ export class MixEngine {
       output.connect(pan); nodes.push(pan); output = pan;
     }
     output.connect(this.buses[options.bus]);
-    const voice: MixVoice = { source, gain, nodes, priority, group: options.group, bus: options.bus, loop: source.loop, retiring: false, end: source.loop ? Infinity : start + duration / rate, level, rate, start, contentDuration: duration, consumed: 0, rateUpdatedAt: start };
+    const voice: MixVoice = { panner, lowpass, source, gain, nodes, priority, group: options.group, bus: options.bus, loop: source.loop, retiring: false, end: source.loop ? Infinity : start + duration / rate, level, rate, start, contentDuration: duration, consumed: 0, rateUpdatedAt: start };
     this.voices.add(voice); this.admitted++; this.highWater = Math.max(this.highWater, this.voices.size);
     source.addEventListener('ended', () => this.release(voice), { once: true });
     if (source.loop) source.start(start, offset); else source.start(start, offset, duration);
@@ -196,7 +235,7 @@ export class MixEngine {
       if (db === 0) continue;
       const param = gain.gain;
       const level = 10 ** (db / 20);
-      param.cancelAndHoldAtTime(start);
+      hold(param, start);
       param.linearRampToValueAtTime(level, start + .015);
       param.setValueAtTime(level, this.dangerUntil);
       param.linearRampToValueAtTime(1, this.dangerUntil + .18);
@@ -207,26 +246,32 @@ export class MixEngine {
     const now = this.context.currentTime;
     if (voice.loop || voice.retiring || !this.voices.has(voice) || voice.end - now < .06) return;
     voice.level *= amount;
-    voice.gain.gain.cancelAndHoldAtTime(now);
+    hold(voice.gain.gain, now);
     voice.gain.gain.linearRampToValueAtTime(voice.level, Math.max(now, voice.start) + .012);
     voice.gain.gain.setValueAtTime(voice.level, voice.end - .018);
     voice.gain.gain.linearRampToValueAtTime(0, voice.end);
   }
   stop(voice: MixVoice, fade = .018): void {
-    if (!this.voices.has(voice) || voice.retiring) return;
+    if (!this.voices.has(voice) || (voice.retiring && voice.end <= this.context.currentTime + fade)) return;
     voice.retiring = true;
     const now = this.context.currentTime;
-    voice.gain.gain.cancelAndHoldAtTime(now);
+    hold(voice.gain.gain, now);
     voice.gain.gain.linearRampToValueAtTime(0, now + fade);
     voice.end = now + fade;
     try { voice.source.stop(now + fade); } catch { this.release(voice); }
   }
-  stopAll(): void {
-    for (const voice of this.voices) this.stop(voice);
+  stopAll(immediate = false): void {
+    // On an interrupted device the clock is frozen. A normal release would
+    // let the old line or warning sound again on the first frame back.
+    for (const voice of this.voices) {
+      if (!immediate) { this.stop(voice); continue; }
+      try { voice.source.stop(); } catch { /* ended */ }
+      this.release(voice);
+    }
     this.dangerUntil = 0;
     const now = this.context.currentTime;
     for (const gain of this.bed.values()) {
-      gain.gain.cancelAndHoldAtTime(now);
+      hold(gain.gain, now);
       gain.gain.setTargetAtTime(1, now, .025);
     }
   }
@@ -235,10 +280,10 @@ export class MixEngine {
     if (voice.loop || voice.retiring || !this.voices.has(voice)) return;
     const now = this.context.currentTime;
     voice.consumed += Math.max(0, now - voice.rateUpdatedAt) * voice.rate;
-    voice.rate = Math.max(.25, Math.min(3, rate)); voice.rateUpdatedAt = Math.max(now, voice.start);
+    voice.rate = Math.max(.05, Math.min(3, rate)); voice.rateUpdatedAt = Math.max(now, voice.start);
     voice.end = Math.max(now, voice.start) + Math.max(0, voice.contentDuration - voice.consumed) / voice.rate;
     voice.source.playbackRate.setValueAtTime(voice.rate, now);
-    voice.gain.gain.cancelAndHoldAtTime(now);
+    hold(voice.gain.gain, now);
     const attackCap = voice.bus === 'confirm' || voice.bus === 'impacts' ? .0008 : .004;
     const attackEnd = Math.max(now, voice.start) + Math.min(attackCap, Math.max(.001, voice.end - Math.max(now, voice.start)) / 3);
     if (now < voice.start) voice.gain.gain.setValueAtTime(0, voice.start);
@@ -259,19 +304,29 @@ export class MixEngine {
     if (!this.voices.delete(voice)) return;
     voice.source.disconnect(); for (const node of voice.nodes) node.disconnect();
   }
-  setVolumes(volumes: { master: number; music: number; effects: number }): void {
+  setVolumes(volumes: Levels): void {
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(volumes.master * .85, now, .025);
     this.effects.gain.setTargetAtTime(volumes.effects, now, .025);
+    this.voice.gain.setTargetAtTime(volumes.voice ?? 1, now, .01);
     this.music.gain.setTargetAtTime(volumes.music, now, .15);
   }
+  focusSpeech(speaking: boolean): void {
+    if (this.destroyed || this.speaking === speaking) return;
+    this.speaking = speaking;
+    const now = this.context.currentTime;
+    for (const [node, amount] of this.speechFocus) {
+      hold(node.gain, now);
+      node.gain.setTargetAtTime(speaking ? amount : 1, now, speaking ? .026 : .24);
+    }
+  }
   setBusVolume(bus: AudioBus, value: number): void { this.buses[bus].gain.setTargetAtTime(clamp(value), this.context.currentTime, .025); }
-  duck(depth = .42, hold = .16): void {
+  duck(depth = .42, holdSeconds = .16): void {
     const now = this.context.currentTime;
     this.duckDepth = now < this.duckUntil ? Math.min(this.duckDepth, depth) : depth;
-    this.duckUntil = Math.max(this.duckUntil, now + hold);
+    this.duckUntil = Math.max(this.duckUntil, now + holdSeconds);
     for (const [param, amount] of [[this.duckMusic.gain, this.duckDepth], [this.duckAmbience.gain, Math.max(.22, this.duckDepth * .8)]] as const) {
-      param.cancelAndHoldAtTime(now); param.setTargetAtTime(amount, now, .012);
+      hold(param, now); param.setTargetAtTime(amount, now, .012);
       param.setTargetAtTime(1, this.duckUntil, .24);
     }
   }
@@ -311,6 +366,6 @@ export class MixEngine {
     for (const voice of this.voices) { try { voice.source.stop(); } catch { /* ended */ } this.release(voice); }
     for (const node of this.nodes) node.disconnect();
     for (const bank of this.reverbs) bank.convolver.buffer = null;
-    this.reverbs = []; this.nodes.length = 0;
+    this.speechFocus.clear(); this.reverbs = []; this.nodes.length = 0;
   }
 }

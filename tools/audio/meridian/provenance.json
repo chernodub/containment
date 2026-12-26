@@ -1,0 +1,2870 @@
+{
+  "master": "b64b7a7b1963564bdb56d1c645bd73bbfed1cd11fb61b516ac1cfe080358aeeb",
+  "selections": {
+    "sealed-0": [
+      "sealed-0"
+    ],
+    "cracked-0": [
+      "cracked-0"
+    ],
+    "thaw-0": [
+      "thaw-0-b"
+    ],
+    "meridian-0": [
+      "meridian-0"
+    ],
+    "rifle-0": [
+      "rifle-0"
+    ],
+    "armed-0": [
+      "armed-0"
+    ],
+    "armed-1": [
+      "armed-1"
+    ],
+    "bay-watch-0": [
+      "bay-watch-0"
+    ],
+    "bay-breach-0": [
+      "bay-breach-0"
+    ],
+    "bay-safe-0": [
+      "bay-safe-0-b"
+    ],
+    "bay-safe-1": [
+      "bay-safe-1"
+    ],
+    "bay-safe-2": [
+      "bay-safe-2"
+    ],
+    "vault-spare-0": [
+      "vault-spare-0"
+    ],
+    "vault-spare-1": [
+      "vault-spare-1"
+    ],
+    "vault-spare-2": [
+      "vault-spare-2"
+    ],
+    "vault-reserve-0": [
+      "vault-reserve-0"
+    ],
+    "vault-pump-0": [
+      "vault-pump-0"
+    ],
+    "vault-online-0": [
+      "vault-online-0"
+    ],
+    "vault-online-1": [
+      "vault-online-1"
+    ],
+    "vault-mara-0": [
+      "vault-mara-0"
+    ],
+    "vault-promise-0": [
+      "vault-promise-0"
+    ],
+    "vault-promise-1": [
+      "vault-promise-1"
+    ],
+    "vault-promise-2": [
+      "vault-promise-2"
+    ],
+    "home-tag-0": [
+      "home-tag-0"
+    ],
+    "home-light-0": [
+      "home-light-0"
+    ],
+    "home-address-0": [
+      "home-address-0"
+    ],
+    "home-address-1": [
+      "home-address-1"
+    ],
+    "table-sunset-0": [
+      "table-sunset-0"
+    ],
+    "table-oren-0": [
+      "table-oren-0"
+    ],
+    "watch-line-0": [
+      "watch-line-0"
+    ],
+    "watch-line-1": [
+      "watch-line-1"
+    ],
+    "watch-key-0": [
+      "watch-key-0-b"
+    ],
+    "watch-reyes-0": [
+      "watch-reyes-0"
+    ],
+    "watch-reyes-1": [
+      "watch-reyes-1"
+    ],
+    "warden-lock-0": [
+      "warden-lock-0"
+    ],
+    "warden-release-0": [
+      "warden-release-0"
+    ],
+    "warden-door-0": [
+      "warden-door-0"
+    ],
+    "cargo-sort-0": [
+      "cargo-sort-0"
+    ],
+    "cargo-sort-1": [
+      "cargo-sort-1"
+    ],
+    "cargo-seeds-0": [
+      "cargo-seeds-0"
+    ],
+    "cargo-lin-0": [
+      "cargo-lin-0"
+    ],
+    "cargo-tools-0": [
+      "cargo-tools-0"
+    ],
+    "breach-seal-0": [
+      "breach-seal-0"
+    ],
+    "breach-accord-0": [
+      "breach-accord-0-b"
+    ],
+    "breach-accord-1": [
+      "breach-accord-1"
+    ],
+    "relay-wire-0": [
+      "relay-wire-0"
+    ],
+    "relay-mirror-0": [
+      "relay-mirror-0"
+    ],
+    "relay-mirror-1": [
+      "relay-mirror-1-b"
+    ],
+    "relay-mirror-2": [
+      "relay-mirror-2"
+    ],
+    "uplink-aim-0": [
+      "uplink-aim-0"
+    ],
+    "uplink-send-0": [
+      "uplink-send-0"
+    ],
+    "uplink-warning-0": [
+      "uplink-warning-0"
+    ],
+    "uplink-warning-1": [
+      "uplink-warning-1"
+    ],
+    "uplink-guard-0": [
+      "uplink-guard-0"
+    ],
+    "uplink-ack-0": [
+      "uplink-ack-0"
+    ],
+    "uplink-ack-1": [
+      "uplink-ack-1"
+    ],
+    "uplink-course-0": [
+      "uplink-course-0"
+    ],
+    "uplink-course-1": [
+      "uplink-course-1"
+    ],
+    "uplink-course-2": [
+      "uplink-course-2"
+    ],
+    "uplink-course-3": [
+      "uplink-course-3"
+    ],
+    "sim-plug-0": [
+      "sim-plug-0"
+    ],
+    "sim-zero-0": [
+      "sim-zero-0"
+    ],
+    "sim-actual-0": [
+      "sim-actual-0"
+    ],
+    "sim-actual-1": [
+      "sim-actual-1"
+    ],
+    "sim-audit-0": [
+      "sim-audit-0"
+    ],
+    "sim-audit-1": [
+      "sim-audit-1"
+    ],
+    "audit-proof-0": [
+      "audit-proof-0"
+    ],
+    "audit-ask-0": [
+      "audit-ask-0-b"
+    ],
+    "audit-ask-1": [
+      "audit-ask-1"
+    ],
+    "audit-answer-0": [
+      "audit-answer-0-b"
+    ],
+    "audit-cost-0": [
+      "audit-cost-0"
+    ],
+    "audit-cost-1": [
+      "audit-cost-1"
+    ],
+    "brake-seam-0": [
+      "brake-seam-0"
+    ],
+    "brake-flow-0": [
+      "brake-flow-0"
+    ],
+    "brake-cold-0": [
+      "brake-cold-0-b"
+    ],
+    "brake-cold-1": [
+      "brake-cold-1"
+    ],
+    "brake-cold-2": [
+      "brake-cold-2"
+    ],
+    "brake-cold-3": [
+      "brake-cold-3"
+    ],
+    "shaft-eye-0": [
+      "shaft-eye-0"
+    ],
+    "shaft-dark-0": [
+      "shaft-dark-0-b"
+    ],
+    "shaft-dark-1": [
+      "shaft-dark-1-b"
+    ],
+    "shaft-dark-2": [
+      "shaft-dark-2-c"
+    ],
+    "mill-clamp-0": [
+      "mill-clamp-0"
+    ],
+    "mill-clamp-1": [
+      "mill-clamp-1"
+    ],
+    "matron-pulse-0": [
+      "matron-pulse-0"
+    ],
+    "gate-copy-0": [
+      "gate-copy-0"
+    ],
+    "gate-gap-0": [
+      "gate-gap-0"
+    ],
+    "pulse-ready-0": [
+      "pulse-ready-0"
+    ],
+    "pulse-ready-1": [
+      "pulse-ready-1"
+    ],
+    "pulse-ready-2": [
+      "pulse-ready-2-b"
+    ],
+    "key-slot-0": [
+      "key-slot-0"
+    ],
+    "key-decide-0": [
+      "key-decide-0-b"
+    ],
+    "core-pear-0": [
+      "core-pear-0-b"
+    ],
+    "names-0": [
+      "names-0-c"
+    ],
+    "orchard-0": [
+      "orchard-0"
+    ],
+    "matron-lock-0": [
+      "matron-lock-0"
+    ],
+    "log-0": [
+      "log-0"
+    ],
+    "log-6": [
+      "log-6"
+    ],
+    "log-10": [
+      "log-10"
+    ],
+    "log-12": [
+      "log-12"
+    ],
+    "log-19": [
+      "log-19"
+    ],
+    "theme": [
+      "meridian-suite",
+      "last-light",
+      "in-the-wall"
+    ],
+    "drive": [
+      "meridian-suite"
+    ],
+    "breach": [
+      "in-the-wall"
+    ],
+    "overload": [
+      "meridian-suite",
+      "in-the-wall"
+    ],
+    "undertow": [
+      "blue-resin",
+      "lower-decks"
+    ],
+    "berth": [
+      "thirteen"
+    ],
+    "orchard": [
+      "orchard-coda"
+    ],
+    "weapon-pistol-blast": [
+      "weapon-pistol-blast",
+      "weapon-pistol-blast-b",
+      "reload-pistol-slide"
+    ],
+    "weapon-pistol-blast-b": [
+      "weapon-pistol-blast-b",
+      "weapon-pistol-blast",
+      "reload-pistol-slide"
+    ],
+    "weapon-pistol-blast-c": [
+      "weapon-pistol-blast-c",
+      "weapon-pistol-blast-b",
+      "reload-pistol-slide"
+    ],
+    "weapon-rifle-blast": [
+      "weapon-rifle-blast-d",
+      "weapon-rifle-blast-b",
+      "weapon-rifle-blast-e",
+      "reload-bolt-rack"
+    ],
+    "weapon-rifle-blast-b": [
+      "weapon-rifle-blast-f",
+      "weapon-rifle-blast-b",
+      "weapon-rifle-blast-e",
+      "reload-bolt-rack"
+    ],
+    "weapon-rifle-blast-c": [
+      "weapon-rifle-blast-g",
+      "weapon-rifle-blast-b",
+      "weapon-rifle-blast-e",
+      "reload-bolt-rack"
+    ],
+    "weapon-shotgun-blast": [
+      "weapon-shotgun-blast-e",
+      "weapon-shotgun-blast-c",
+      "weapon-shotgun-blast-b",
+      "explosion-medium-b"
+    ],
+    "weapon-shotgun-blast-b": [
+      "weapon-shotgun-blast-f",
+      "weapon-shotgun-blast-d",
+      "weapon-shotgun-blast-b",
+      "explosion-medium-b"
+    ],
+    "weapon-shotgun-blast-c": [
+      "weapon-shotgun-blast-d",
+      "weapon-shotgun-blast-c",
+      "weapon-shotgun-blast-b",
+      "explosion-medium-b"
+    ],
+    "weapon-plasma-discharge": [
+      "weapon-plasma-discharge",
+      "weapon-vent-b"
+    ],
+    "weapon-plasma-discharge-b": [
+      "weapon-plasma-discharge-b",
+      "weapon-vent-b"
+    ],
+    "weapon-plasma-discharge-c": [
+      "weapon-plasma-discharge-c",
+      "weapon-vent-b"
+    ],
+    "weapon-rocket-launch": [
+      "weapon-rocket-launch",
+      "weapon-rocket-launch-d",
+      "weapon-rocket-launch-e",
+      "reload-rocket-tube"
+    ],
+    "weapon-rocket-launch-b": [
+      "weapon-rocket-launch-b",
+      "weapon-rocket-launch-d",
+      "weapon-rocket-launch-e",
+      "reload-rocket-tube"
+    ],
+    "weapon-rocket-launch-c": [
+      "weapon-rocket-launch-c",
+      "weapon-rocket-launch-d",
+      "weapon-rocket-launch-e",
+      "reload-rocket-tube"
+    ],
+    "weapon-shotgun-pump": [
+      "weapon-shotgun-pump",
+      "weapon-shotgun-pump-b"
+    ],
+    "reload-mag-out": [
+      "reload-mag-out"
+    ],
+    "reload-mag-in": [
+      "reload-mag-in"
+    ],
+    "reload-bolt-rack": [
+      "reload-bolt-rack"
+    ],
+    "reload-pistol-slide": [
+      "reload-pistol-slide"
+    ],
+    "reload-shell-feed": [
+      "reload-shell-feed"
+    ],
+    "reload-plasma-cell": [
+      "reload-plasma-cell"
+    ],
+    "reload-rocket-tube": [
+      "reload-rocket-tube"
+    ],
+    "reload-rocket-lock": [
+      "reload-rocket-lock",
+      "reload-rocket-lock-b"
+    ],
+    "weapon-vent": [
+      "weapon-vent-b",
+      "weapon-vent"
+    ],
+    "weapon-dry": [
+      "weapon-dry"
+    ],
+    "weapon-switch": [
+      "weapon-switch"
+    ],
+    "weapon-grenade": [
+      "weapon-grenade"
+    ],
+    "weapon-shotgun-shell": [
+      "weapon-shotgun-shell",
+      "reload-shell-feed"
+    ],
+    "weapon-brass-casing": [
+      "weapon-brass-casing",
+      "weapon-brass-casing-b"
+    ],
+    "step-plate-l": [
+      "step-plate-l",
+      "step-plate-l-b"
+    ],
+    "step-grate-l": [
+      "step-grate-l",
+      "step-plate-l-b"
+    ],
+    "step-plate-r": [
+      "step-plate-r",
+      "step-plate-r-b"
+    ],
+    "step-grate-r": [
+      "step-grate-r",
+      "step-plate-r-b"
+    ],
+    "impact-flesh": [
+      "impact-flesh-b",
+      "impact-flesh-c",
+      "impact-hurt-b"
+    ],
+    "impact-armor": [
+      "impact-armor"
+    ],
+    "impact-blocked": [
+      "impact-blocked",
+      "impact-armor"
+    ],
+    "impact-kill": [
+      "impact-kill",
+      "impact-flesh-c"
+    ],
+    "impact-plasma-hit": [
+      "impact-plasma-hit"
+    ],
+    "impact-body": [
+      "impact-body"
+    ],
+    "impact-wall": [
+      "impact-wall",
+      "explosion-large-c"
+    ],
+    "impact-hurt": [
+      "impact-hurt-b",
+      "impact-hurt-c"
+    ],
+    "impact-acid": [
+      "impact-acid"
+    ],
+    "explosion-small": [
+      "explosion-small-b",
+      "explosion-medium-b",
+      "explosion-large-b",
+      "explosion-large-c"
+    ],
+    "explosion-medium": [
+      "explosion-medium",
+      "explosion-medium-b",
+      "explosion-large-b",
+      "explosion-large-c"
+    ],
+    "explosion-large": [
+      "explosion-large",
+      "explosion-medium-b",
+      "explosion-large-b",
+      "explosion-large-c"
+    ],
+    "elemental-freeze": [
+      "elemental-freeze",
+      "scene-crack-b"
+    ],
+    "elemental-shatter": [
+      "elemental-shatter",
+      "scene-crack-b"
+    ],
+    "elemental-reactor": [
+      "elemental-reactor",
+      "explosion-large-b"
+    ],
+    "ability-ram-impact": [
+      "ability-ram-impact",
+      "ability-bulwark-impact"
+    ],
+    "ability-seismic-slam-impact": [
+      "ability-seismic-slam-impact",
+      "ability-bulwark-impact"
+    ],
+    "ability-bulwark-impact": [
+      "ability-bulwark-impact"
+    ],
+    "ability-railbreaker-impact": [
+      "ability-railbreaker-impact",
+      "ability-overload-impact"
+    ],
+    "ability-frost-trail-impact": [
+      "ability-frost-trail-impact",
+      "ability-cryo-nova-impact"
+    ],
+    "ability-cryo-nova-impact": [
+      "ability-cryo-nova-impact"
+    ],
+    "ability-glacier-impact": [
+      "ability-glacier-impact",
+      "ability-seismic-slam-impact",
+      "ability-glacier-loop"
+    ],
+    "ability-whiteout-impact": [
+      "ability-whiteout-impact",
+      "ability-whiteout-loop"
+    ],
+    "ability-afterburn-impact": [
+      "ability-afterburn-impact"
+    ],
+    "ability-flashfire-impact": [
+      "ability-flashfire-impact"
+    ],
+    "ability-napalm-charge-impact": [
+      "ability-napalm-charge-impact",
+      "ability-napalm-charge-loop"
+    ],
+    "ability-meltdown-impact": [
+      "ability-meltdown-impact"
+    ],
+    "ability-static-step-impact": [
+      "ability-static-step-impact",
+      "ability-pulse-arc"
+    ],
+    "ability-overload-impact": [
+      "ability-overload-impact"
+    ],
+    "ability-tesla-pylon-impact": [
+      "ability-tesla-pylon-impact"
+    ],
+    "ability-overclock-impact": [
+      "ability-overclock-impact"
+    ],
+    "ability-bulwark-loop": [
+      "ability-bulwark-loop"
+    ],
+    "ability-frost-trail-loop": [
+      "ability-frost-trail-loop"
+    ],
+    "ability-glacier-loop": [
+      "ability-glacier-loop"
+    ],
+    "ability-whiteout-loop": [
+      "ability-whiteout-loop"
+    ],
+    "ability-afterburn-loop": [
+      "ability-afterburn-loop"
+    ],
+    "ability-napalm-charge-loop": [
+      "ability-napalm-charge-loop"
+    ],
+    "ability-meltdown-loop": [
+      "ability-meltdown-loop"
+    ],
+    "ability-tesla-pylon-loop": [
+      "ability-tesla-pylon-loop-b",
+      "ability-tesla-pylon-loop"
+    ],
+    "ability-overclock-loop": [
+      "ability-overclock-loop"
+    ],
+    "ability-evade-cast": [
+      "ability-evade-cast"
+    ],
+    "ability-railbreaker-cast": [
+      "ability-railbreaker-cast"
+    ],
+    "ability-seismic-slam-cast": [
+      "ability-seismic-slam-cast"
+    ],
+    "ability-napalm-charge-cast": [
+      "ability-napalm-charge-cast"
+    ],
+    "ability-overclock-cast": [
+      "ability-overclock-cast"
+    ],
+    "ability-cast-kinetic": [
+      "ability-cast-kinetic"
+    ],
+    "ability-cast-cryo": [
+      "ability-cast-cryo"
+    ],
+    "ability-cast-pyro": [
+      "ability-cast-pyro"
+    ],
+    "ability-cast-arc": [
+      "ability-cast-arc"
+    ],
+    "ability-pulse-kinetic": [
+      "ability-pulse-kinetic"
+    ],
+    "ability-pulse-cryo": [
+      "ability-pulse-cryo"
+    ],
+    "ability-pulse-pyro": [
+      "ability-pulse-pyro"
+    ],
+    "ability-pulse-arc": [
+      "ability-pulse-arc"
+    ],
+    "ability-tail-kinetic": [
+      "ability-tail-kinetic"
+    ],
+    "ability-tail-cryo": [
+      "ability-tail-cryo"
+    ],
+    "ability-tail-pyro": [
+      "ability-tail-pyro"
+    ],
+    "ability-tail-arc": [
+      "ability-tail-arc"
+    ],
+    "enemy-crawler-warning": [
+      "enemy-crawler-warning",
+      "enemy-crawler-warning-b"
+    ],
+    "enemy-crawler-attack": [
+      "enemy-crawler-attack",
+      "enemy-crawler-attack-b"
+    ],
+    "enemy-crawler-death": [
+      "enemy-crawler-death",
+      "enemy-crawler-death-b"
+    ],
+    "enemy-stalker-warning": [
+      "enemy-stalker-warning"
+    ],
+    "enemy-stalker-attack": [
+      "enemy-stalker-attack"
+    ],
+    "enemy-stalker-death": [
+      "enemy-stalker-death"
+    ],
+    "enemy-spitter-warning": [
+      "enemy-spitter-warning-b",
+      "enemy-spitter-warning"
+    ],
+    "enemy-spitter-attack": [
+      "enemy-spitter-attack-b",
+      "enemy-spitter-attack"
+    ],
+    "enemy-spitter-death": [
+      "enemy-spitter-death",
+      "enemy-spitter-attack-b"
+    ],
+    "enemy-brute-warning": [
+      "enemy-brute-warning-b",
+      "enemy-brute-warning",
+      "enemy-boss-warning-b"
+    ],
+    "enemy-brute-attack": [
+      "enemy-brute-attack",
+      "enemy-brute-warning-b"
+    ],
+    "enemy-brute-death": [
+      "enemy-brute-death",
+      "enemy-brute-warning-b"
+    ],
+    "enemy-carrier-warning": [
+      "enemy-carrier-warning",
+      "enemy-carrier-warning-b",
+      "enemy-matron-attack"
+    ],
+    "enemy-carrier-attack": [
+      "enemy-carrier-attack",
+      "enemy-carrier-warning-b"
+    ],
+    "enemy-carrier-death": [
+      "enemy-carrier-death",
+      "enemy-carrier-warning-b"
+    ],
+    "enemy-warden-warning": [
+      "enemy-warden-warning-b",
+      "enemy-warden-warning-c",
+      "enemy-warden-warning"
+    ],
+    "enemy-warden-attack": [
+      "enemy-warden-attack-b",
+      "enemy-warden-attack-c"
+    ],
+    "enemy-warden-death": [
+      "enemy-warden-death-b",
+      "enemy-warden-death-c"
+    ],
+    "enemy-matron-warning": [
+      "enemy-matron-warning-b",
+      "enemy-matron-warning"
+    ],
+    "enemy-matron-attack": [
+      "enemy-matron-attack",
+      "enemy-matron-warning-b"
+    ],
+    "enemy-matron-death": [
+      "enemy-matron-death",
+      "enemy-matron-warning-b"
+    ],
+    "enemy-boss-warning": [
+      "enemy-boss-warning-b",
+      "enemy-boss-warning"
+    ],
+    "enemy-boss-attack": [
+      "enemy-boss-attack",
+      "enemy-boss-warning-b"
+    ],
+    "enemy-boss-death": [
+      "enemy-boss-death",
+      "enemy-boss-warning-b"
+    ],
+    "alert-pickup": [
+      "alert-pickup"
+    ],
+    "alert-medical": [
+      "alert-medical",
+      "weapon-vent-b"
+    ],
+    "alert-plate": [
+      "alert-plate",
+      "alert-exposed"
+    ],
+    "alert-credit": [
+      "alert-credit"
+    ],
+    "alert-shard": [
+      "alert-shard"
+    ],
+    "alert-armor-break": [
+      "alert-armor-break",
+      "alert-plate"
+    ],
+    "alert-critical": [
+      "alert-critical",
+      "alert-critical-b"
+    ],
+    "alert-flank": [
+      "alert-flank",
+      "alert-exposed"
+    ],
+    "alert-ambush": [
+      "alert-ambush"
+    ],
+    "alert-resolved": [
+      "alert-resolved"
+    ],
+    "alert-exposed": [
+      "alert-exposed"
+    ],
+    "alert-elite": [
+      "alert-elite-b",
+      "alert-elite-c"
+    ],
+    "alert-charge": [
+      "alert-charge"
+    ],
+    "alert-hazard-steam": [
+      "alert-hazard-steam",
+      "weapon-vent-b"
+    ],
+    "alert-hazard-arc": [
+      "alert-hazard-arc"
+    ],
+    "alert-hazard-coolant": [
+      "alert-hazard-coolant",
+      "alert-armor-break"
+    ],
+    "alert-hazard-hatch": [
+      "alert-hazard-hatch",
+      "scene-door"
+    ],
+    "ui-card-deal": [
+      "ui-card-deal"
+    ],
+    "ui-card-pick": [
+      "ui-card-pick"
+    ],
+    "ui-slot-click": [
+      "ui-slot-click"
+    ],
+    "ui-combo-snap": [
+      "ui-combo-snap"
+    ],
+    "ui-slot-empty": [
+      "ui-slot-empty"
+    ],
+    "ui-rarity-enhanced": [
+      "ui-rarity-enhanced",
+      "ui-card-pick"
+    ],
+    "ui-rarity-prototype": [
+      "ui-rarity-prototype-b",
+      "ui-card-pick",
+      "ui-rarity-prototype"
+    ],
+    "ui-rarity-experimental": [
+      "ui-rarity-experimental-b",
+      "ui-card-pick",
+      "ui-rarity-experimental"
+    ],
+    "ui-rarity-flourish": [
+      "ui-rarity-flourish-b",
+      "ui-card-pick",
+      "ui-slot-capstone",
+      "ui-rarity-experimental-b"
+    ],
+    "ui-capstone-reveal": [
+      "ui-capstone-reveal",
+      "ui-signal-select",
+      "ui-slot-capstone"
+    ],
+    "ui-slot-capstone": [
+      "ui-slot-capstone",
+      "ui-combo-snap"
+    ],
+    "ui-signal-select": [
+      "ui-signal-select"
+    ],
+    "ui-overclock-acquired": [
+      "ui-overclock-acquired-b",
+      "ui-rig-equip",
+      "ui-slot-click"
+    ],
+    "ui-room-enter": [
+      "ui-room-enter",
+      "ui-rig-equip",
+      "ui-overclock-acquired-b"
+    ],
+    "ui-room-clear": [
+      "ui-room-clear"
+    ],
+    "ui-boss-intro": [
+      "ui-boss-intro",
+      "ui-slot-capstone"
+    ],
+    "ui-overdrive-ready": [
+      "ui-overdrive-ready-b",
+      "ui-combo-snap",
+      "ui-ability-ready-b"
+    ],
+    "ui-draft-reveal": [
+      "ui-draft-reveal"
+    ],
+    "ui-boon-acquired": [
+      "ui-boon-acquired",
+      "ui-slot-click"
+    ],
+    "ui-rig-equip": [
+      "ui-rig-equip",
+      "ui-slot-capstone"
+    ],
+    "ui-death": [
+      "ui-death"
+    ],
+    "ui-victory": [
+      "ui-victory-b",
+      "ui-signal-select",
+      "ui-rarity-experimental-b"
+    ],
+    "ui-checkpoint": [
+      "ui-checkpoint"
+    ],
+    "system-heartbeat": [
+      "system-heartbeat"
+    ],
+    "ambience-cryogenics": [
+      "ambience-cryogenics"
+    ],
+    "ambience-habitation": [
+      "ambience-habitation"
+    ],
+    "ambience-security": [
+      "ambience-security"
+    ],
+    "ambience-cargo": [
+      "ambience-cargo"
+    ],
+    "ambience-communications": [
+      "ambience-communications"
+    ],
+    "ambience-engineering": [
+      "ambience-engineering"
+    ],
+    "ambience-maintenance": [
+      "ambience-maintenance"
+    ],
+    "ambience-infested": [
+      "ambience-infested"
+    ],
+    "ambience-containment": [
+      "ambience-containment"
+    ],
+    "ambience-reactor": [
+      "ambience-reactor"
+    ],
+    "ui-hover": [
+      "ui-hover"
+    ],
+    "ui-select": [
+      "ui-select"
+    ],
+    "ui-confirm": [
+      "ui-confirm-b",
+      "ui-slot-click"
+    ],
+    "ui-back": [
+      "ui-back"
+    ],
+    "ui-denied": [
+      "ui-denied",
+      "ui-capstone-reveal"
+    ],
+    "ui-tab": [
+      "ui-tab"
+    ],
+    "ui-toggle": [
+      "ui-toggle"
+    ],
+    "ui-slider": [
+      "ui-slider"
+    ],
+    "ui-reroll": [
+      "ui-reroll",
+      "ui-card-deal"
+    ],
+    "ui-purchase": [
+      "ui-purchase",
+      "ui-card-pick",
+      "ui-slot-click"
+    ],
+    "ui-ability-ready": [
+      "ui-ability-ready-b"
+    ],
+    "ui-low-health": [
+      "ui-low-health-b",
+      "ui-low-health",
+      "ui-denied"
+    ],
+    "scene-wake": [
+      "scene-wake-d",
+      "scene-wake-c",
+      "scene-wake",
+      "scene-crack-d"
+    ],
+    "scene-crack": [
+      "scene-crack-d",
+      "scene-crack-b",
+      "scene-crack-c"
+    ],
+    "scene-release": [
+      "scene-release",
+      "scene-door",
+      "scene-crack-c"
+    ],
+    "scene-weapon": [
+      "scene-weapon",
+      "reload-mag-out",
+      "reload-bolt-rack"
+    ],
+    "scene-breach": [
+      "scene-breach-b",
+      "scene-breach",
+      "scene-door"
+    ],
+    "scene-pump": [
+      "scene-pump-b",
+      "scene-pump",
+      "scene-door"
+    ],
+    "scene-pulse": [
+      "scene-pulse",
+      "scene-wake"
+    ],
+    "scene-door": [
+      "scene-door-b",
+      "scene-door"
+    ],
+    "scene-key": [
+      "scene-key",
+      "scene-relay"
+    ],
+    "scene-scan": [
+      "scene-scan-b",
+      "scene-scan"
+    ],
+    "scene-relay": [
+      "scene-relay",
+      "scene-door"
+    ],
+    "scene-send": [
+      "scene-send-b",
+      "scene-relay",
+      "scene-ack"
+    ],
+    "scene-ack": [
+      "scene-ack",
+      "scene-disconnect-b"
+    ],
+    "scene-simulation": [
+      "scene-simulation",
+      "scene-door"
+    ],
+    "scene-print": [
+      "scene-print-b",
+      "scene-print"
+    ],
+    "scene-disconnect": [
+      "scene-disconnect-b",
+      "scene-disconnect",
+      "scene-relay"
+    ],
+    "scene-crank": [
+      "scene-crank",
+      "scene-door"
+    ],
+    "scene-mill": [
+      "scene-mill-c",
+      "scene-mill-b",
+      "scene-door"
+    ],
+    "scene-authorize": [
+      "scene-key",
+      "scene-authorize",
+      "scene-wake-d"
+    ],
+    "scene-core": [
+      "scene-core",
+      "scene-pump-b"
+    ],
+    "scene-detonate": [
+      "scene-detonate",
+      "explosion-medium-b",
+      "explosion-large-b"
+    ]
+  },
+  "receipts": {
+    "ability-afterburn-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "77ffc87ea0bebb89c7bd2ea290d3a8549684baefa18b64b0d8c3b7083da2c2bd"
+    ],
+    "ability-afterburn-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "857518b78217ceae683d2b9fd82bb1d881090db75b54b662d69b70247909472e"
+    ],
+    "ability-bulwark-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4203f17911daeba4b21df4d698218440526383b5498a5df36b743cf88a297c18"
+    ],
+    "ability-bulwark-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1fc28853f423c7967b6ebe89bb85bd54ad9f949fab78c5eff8ac4c0f5a8a3176"
+    ],
+    "ability-cast-arc": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9dee51fb24989a88001fd74a286360948d27f860a4952e10b67615dee1980dc1"
+    ],
+    "ability-cast-cryo": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f8d16ef230f88f019b7f0d71c4a527b8291f3c082cd13e0c710ee6a07fdd4bcd"
+    ],
+    "ability-cast-kinetic": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "ae824d2098baa49b45b9799dcad0beffac55e1f6d7af953ad5fdae99fdaf85e9"
+    ],
+    "ability-cast-pyro": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "65142340f634c8bd6b8a171715ce74886618a9f8f6b7724b69d633246c6f2d91"
+    ],
+    "ability-cryo-nova-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0f927400210399b5e3e5d01d583b68f5a0edb8d41644887d4016f90437245059"
+    ],
+    "ability-evade-cast": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "78600a5b613a3bc7949655411eac9e5525c9369215e5bfa59ff958aca0b0fa02"
+    ],
+    "ability-flashfire-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "13501fc026ae0c13963a4f37a716f2fdef47b7f8bd865e14cfbd65a32640eb84"
+    ],
+    "ability-frost-trail-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1cfedf10a1f46d7a93a40e3514079283adb0084ed5b1bdbbb7bef4c89ecb4c65"
+    ],
+    "ability-frost-trail-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "040c16afb93861f4102cdd852bb383041ab8f9f34a6f92e498a31753849d259a"
+    ],
+    "ability-glacier-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "8bc8944065e0f70bcc37b21b4223ea7a329e2f506288ca9891861626d1f72dbd"
+    ],
+    "ability-glacier-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "84e934d949a9bde3da4a76e916b0569722fe64a6fbb299084b858ceeabc066d5"
+    ],
+    "ability-meltdown-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4e1b8929fad8580ebc547feec7e5c9dac2721251c4b1dfcc956ea0c835e7c373"
+    ],
+    "ability-meltdown-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "b11de0a2ab21d42db41be43a2b9df8866f009f9ee548d02af957065923bf8189"
+    ],
+    "ability-napalm-charge-cast": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "b29e8230c50a2dc0081d1b004de146461b793e798747da308a240222fd7cbed1"
+    ],
+    "ability-napalm-charge-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "25da700e136d4ed5d92d7227b35fc0a4b6b383a477cb00652c0cd4f08f105a1e"
+    ],
+    "ability-napalm-charge-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f95031447f0c131cbdb04c53e9fcff52ab9a833b28eb8974aae81d5e61d83b08"
+    ],
+    "ability-overclock-cast": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c59e29375a31f2586f0d02752f209a8e348281fc00f4b21db9bb8d9c4fb2d2e3"
+    ],
+    "ability-overclock-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4cd42eaf8c0a1d2a5b8eb34755d36be7ba0b5d191120833621474930b96bedcf"
+    ],
+    "ability-overclock-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "b5bdfa381335744aeb30f46f36e5ce9c901491ac9f3ba4acbf5a646d4e1994f7"
+    ],
+    "ability-overload-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2ee4ba4fcff11591aa8bf7844a08565a4112a470fdaca950d9e7a1eb67ccc5a6"
+    ],
+    "ability-pulse-arc": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "56a9139ed439c70ff8b872f61e5eee2a9804020f72bb09cf895be0286f1ead22"
+    ],
+    "ability-pulse-cryo": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "7c944ecd6234cbe175766dfc8bc654168acb96eed51cd95ee1e034736dd08a90"
+    ],
+    "ability-pulse-kinetic": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "84116245ef15025d9447fba1fc48e2da23544e50a4e63e77f5d93815809d8d4d"
+    ],
+    "ability-pulse-pyro": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "8f3f5be10dcbdbb0824ec12e0a5aa0267a7e27c971e0cd0edba469cc5ee28a01"
+    ],
+    "ability-railbreaker-cast": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c10164e2a324b3325f16f6823810ebe4a5c8bbe4eb68a4fdd82299233807014e"
+    ],
+    "ability-railbreaker-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "d99d81ad5657875e19eab7dd3d4a9581ef9af133a61b2fe801b0d01c999984a4"
+    ],
+    "ability-ram-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "42faebad5466c42f2566e81fc361d7bb10805cb4b1d14efc0b74234a3a9bb77d"
+    ],
+    "ability-seismic-slam-cast": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "807582feba75f8066feeae129704c87296cc606c9c20e1345904fdef26e762c5"
+    ],
+    "ability-seismic-slam-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0f1635bb3b2cba785fc91a3975e0e346d7f1ae5aad8d77515c123a3d65d82a22"
+    ],
+    "ability-static-step-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "51cd7b433f504a98e97c698c7f07fc3bedcff4f652058c5a6ed5955d46df1059"
+    ],
+    "ability-tail-arc": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9c61efc3647882c41d29b578b083f47c32f26a4534c77c4b3d78e182110c36d0"
+    ],
+    "ability-tail-cryo": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "212343f7ac939aa9017dca701be9ef505c57620fcdff1a8466bb73acd46b2a04"
+    ],
+    "ability-tail-kinetic": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e490f8e7112b11a31730c8947d0084c5a7afd0b6c31cb57a715a43ed900227d5"
+    ],
+    "ability-tail-pyro": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "3d91a5fb64db73f391906c3cd70ac74a3c13a0f2371adf74cca6d7fe878c6717"
+    ],
+    "ability-tesla-pylon-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0b7104e6f61f9f44fc22f2a0867ce5efaff866099a9b2644f4d16c374bf46331"
+    ],
+    "ability-tesla-pylon-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e9521880e998566f596ca867348b03551390968ed359d3fb7bb59f511cdbc081"
+    ],
+    "ability-tesla-pylon-loop-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "541435ffc728940cbc3de0b2200350bd2843961bc13cfa7c42d9dac8313b1ecb"
+    ],
+    "ability-whiteout-impact": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9a4d8470735b0b4506441b7f6ca12882b560a6ce9115b95fd24f9067d4fd9db8"
+    ],
+    "ability-whiteout-loop": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "dd9eac25023e9dd502aca8341a61cd4d926986e5806f87b0dc435e3dfe4aa581"
+    ],
+    "alert-ambush": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "47585cc2d293c38956b6e2fd7a68cd064495f34433ed1f1330888f5c3a141d2d"
+    ],
+    "alert-armor-break": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "8471f571a942bdde2b48ee1dbcf3e24b6e07cd18e50ac07f01291b4c9a1a2358"
+    ],
+    "alert-charge": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4bab075f5549851d0bb05b60edb9d734aecc58b43ce1a8ccfd8619bf9b2eab02"
+    ],
+    "alert-credit": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a64e3fc3f5ef95e55e45849264d9caa5cbe58465b40a29fc7967299c9cc84129"
+    ],
+    "alert-critical": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "af59bd5117fb2bbf5c783a758dc3098d3205d609e7ba3193525faf1ca2f30109"
+    ],
+    "alert-critical-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2b8bd1421dc8ed00b46899837d912879d5b99e084ec9a98fd5660e7b5e99f1d1"
+    ],
+    "alert-elite-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "de344cc014155739348bfa9cb1da4d7dfbef0d7846573b05d2977b21c759f862"
+    ],
+    "alert-elite-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "eafd6e1b1180faefb95ef69cb69e97fccee22e043bfac90a22688451a4ab0e1e"
+    ],
+    "alert-exposed": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "5470453571529861a13d4281adfc49f06d9e68a898480f492d110705a4bbee77"
+    ],
+    "alert-flank": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0267de7856b86cd43d47f65773617138ac849fa7065684aa74c23548692b06f8"
+    ],
+    "alert-hazard-arc": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "01a90105a2a13b3bdaa9a834ffc650ae574a6035d7b5b754e75132fff5c62e90"
+    ],
+    "alert-hazard-coolant": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "d43bcab18378fc14899a10e1400f377b3ee7e2734694f74fd4db51d138d19845"
+    ],
+    "alert-hazard-hatch": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c6a834d0b3dc058e94ea963d8fb67ef36419d63f91c66ae2f975117df9b026ba"
+    ],
+    "alert-hazard-steam": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4402a916cc87df755e1a72937c1374eb911c4db06312bd7d688dbd602cff1480"
+    ],
+    "alert-medical": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "08640cf532f3affd3f7008e0c2a4e25318c37f63d2db666082bcad56addffed5"
+    ],
+    "alert-pickup": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "23f733fd775f9375654c8f796d5f7bf1a793343dd95c1642764219dd234b099a"
+    ],
+    "alert-plate": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "62c07d8c03b3410099c00a25d48f162ed9fce1f6ee89c6c4bb05b9d6d589ec63"
+    ],
+    "alert-resolved": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "961aaaa29d3d40fdff66966ec039218c0f338713235065df48c1ee6a7a9a2974"
+    ],
+    "alert-shard": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0dd811e4afc2e6ca3820bd52dfa9301a69b94ad773d27c19b5d9e631f9a5493f"
+    ],
+    "ambience-cargo": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f31dda4b2abff59119c3065eda4a455de3c8a082210c0b5deb5a9723e2b5ded5"
+    ],
+    "ambience-communications": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e6340ba33fd9632bd86841ecd610026beaa55dd16259a84a5ceca517ac5520ba"
+    ],
+    "ambience-containment": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "ed436f6ca294630655118339bab8c9b434d4763d5468891cbc82fa8f6eff71b6"
+    ],
+    "ambience-cryogenics": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "dd0b5b01dce12a01aafc9c6bd077a6b60882044accb20a898f95d2f33c5a0cf2"
+    ],
+    "ambience-engineering": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "5399b3af6771354c47ba86cd177e75b91a619e86e6dd88e2808402e32020d05d"
+    ],
+    "ambience-habitation": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "96abcaed42e1257e96faa029fde5532ca5595193e7678e4d2973bfff41517932"
+    ],
+    "ambience-infested": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "76882e3ea622f94a16d9350beb8987b5a6a5ef5ddd0c3c5339f3a2c028ffafb5"
+    ],
+    "ambience-maintenance": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "ef168ff5a6c279f055867618d5ce0f06860689b9818794eea6dbcb05a76472d7"
+    ],
+    "ambience-reactor": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9814fbd4ff7379bb982bb5a854027e443b0b91463f312a643809af8046eeb9e5"
+    ],
+    "ambience-security": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6c89c59116db21df435ce461e7ffe7f922011d65f50ec2fa859780169faef297"
+    ],
+    "armed-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "6c36486361693c61b6c1d2144592826741fe0a328d47f4f14af3872b249c6ad6"
+    ],
+    "armed-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "115ca6980c1002608ddc705bb2fea6d4324c53d6facf00c6ed879733cbd3df0f"
+    ],
+    "audit-answer-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "1ac69df1cb2e5199deedb8dcd7c02fde69d6b0761e65624c53883c6dd55d12eb"
+    ],
+    "audit-ask-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "24b904aa30ccdb951a8e0208245ee644fce698e44b6174539646a28c6796528b"
+    ],
+    "audit-ask-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "0d9ace0b67e6a493a7a50da4e0eb31c00f3dff819bd39862954e6da05c21ca2f"
+    ],
+    "audit-cost-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "fa259b522f248974431575f1b1ea8f12a4016aaa2731d151b232515dcbb12be6"
+    ],
+    "audit-cost-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "afaf0fc97d3fad4a1a6de1771bb943db97d5478178549c7a89d74f58c41df50f"
+    ],
+    "audit-proof-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "869a2f5262c27168824df5873df4f281b44ce88208f1ae33c1fe02673cd2a083"
+    ],
+    "bay-breach-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "91ceff86763ab3ac84e97aa2a7426ea3f5e2ebc3b3607aeaa443fca685f42dc4"
+    ],
+    "bay-safe-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "95e477920771c5193d71a5487e914d3cfcab6d6647f5d58d96abc74802b3b265"
+    ],
+    "bay-safe-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "671c0ec70651775a4e6c9d9b705e5ae80c616e477f3326ddce7c6e7d7eea9fe1"
+    ],
+    "bay-safe-2": [
+      "2026-12-26",
+      "eleven_v4",
+      "40b259728a1f0a7c43da86ae2885eb69a87b0646a1a27859df5e9bae0d7dcd8f"
+    ],
+    "bay-watch-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "4d88c47ac498f5aaf927e4d44ba0d088fd119a777a4db6d8a6d14698e5f10e5c"
+    ],
+    "blue-resin": [
+      "2026-12-26",
+      "music_v2_5",
+      "7dcb03286a48f930e1e2418f670fdddb88fb9f9edb5e9fbb09059f40939c3253"
+    ],
+    "brake-cold-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "44a86c7303f8a0b3661d66852b2ea88a28641db6b844fc16d06a27731daaa231"
+    ],
+    "brake-cold-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "3d4beb3c6cbd3e7fd472d447668d2de9eb99892ac7f18f27b1e2a2125abc5103"
+    ],
+    "brake-cold-2": [
+      "2026-12-26",
+      "eleven_v4",
+      "5f0ce2c599fab25b4587a40f6a3033a285a14218dbf1315f9f062f1094e609a0"
+    ],
+    "brake-cold-3": [
+      "2026-12-26",
+      "eleven_v4",
+      "42ecc31f4bc99fed78738c47ba5a520b3d378a698c7e219ee2ebd31f86eed6c8"
+    ],
+    "brake-flow-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "0c57f27484f5487baf77108dd613379184d04625a77f25762b3f94bbea187743"
+    ],
+    "brake-seam-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "a73958e0d5eb58cc5dafb74ab4c2904e3ac970e20271ec189e47df26491d7fc8"
+    ],
+    "breach-accord-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "0ce616631d8941809c2934b0cb3359b2f8a6eb51130ce826c464bb670f27341b"
+    ],
+    "breach-accord-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "e9ad5be41394ebddec5f1f0d97abb99a0289fda3bdca80ccfa2f848a1fa00f33"
+    ],
+    "breach-seal-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "436f3bd1306c32291d92320317ba7d000009fd2eebefce7bf7e0ef7cbda069c6"
+    ],
+    "cargo-lin-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "e3353c6ccba6c6b1f43871dd948467ed7c76f0d51abf59f60bdc3f2896e335c8"
+    ],
+    "cargo-seeds-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "effab8a9119de9672773131036fc734a7d06593114fefe75acfc4b300397f1fb"
+    ],
+    "cargo-sort-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "2cef8ef58aca5f8b3557431244cb70d66897948ea3446e02d9c80662997a6eda"
+    ],
+    "cargo-sort-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "4fef6ddd5ddf2a1cce93071f7817855eb246025fd3061ce8cc97f9f5c1ad836a"
+    ],
+    "cargo-tools-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "abccd8c2fd08338358d6a1cfa62e746b3e93882d3618f3ca586e23d97a37663d"
+    ],
+    "core-pear-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "5145af8ab089fbad73a9ba2ea147f859b7ba97bb44fe3360dda8d59fcb4adf9b"
+    ],
+    "cracked-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "53a9715db9606243e6d6532007e76e254e4d0d6ab219f25c7b082fc2865a1637"
+    ],
+    "elemental-freeze": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a5e9cab83604cc4b562fb9582215bd271c6aa732a36dbd1a6ba64927b2b8b850"
+    ],
+    "elemental-reactor": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4dca60143ab7275ce76e336f1630ac0a8479c3fff2a3c2f0b05f2502b7abcc67"
+    ],
+    "elemental-shatter": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "bb11abd54a988e671a4724134078b687cdd558a513625508e26341b03c039776"
+    ],
+    "enemy-boss-attack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "71d52eda4bab3687dd8c8110b38b8f30de4d2af0347c3cf1e52628cff5950d52"
+    ],
+    "enemy-boss-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "3bc1c8bc3f7829aad6376bd9e2c851d6d09d983646ef9b968773c809f56821dd"
+    ],
+    "enemy-boss-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "bd5706e492da23f52a541d6cdc860b12daf2ce49f9e6a37e4d2dc29cb319dd55"
+    ],
+    "enemy-boss-warning-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "7e022644b5bff97640e7b55303b10d60da2043db5097ecf01c2412e884acaf12"
+    ],
+    "enemy-brute-attack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1b55b56a504888f7119c748bd11b156061710674e17b6c886dce84bc212ff303"
+    ],
+    "enemy-brute-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "019d7b0f02897edbfb056df08172557630b8c6eca511939b7bbc668d4d6af29e"
+    ],
+    "enemy-brute-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a2467f6e47599ae3bad5080a3fb9f8a67d929408807a0cad496ce2dfdf5cccb1"
+    ],
+    "enemy-brute-warning-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "28f6806b2387a222d1b8ef2f564769f2c3c91afd161dcb183f37fe839ab4a600"
+    ],
+    "enemy-carrier-attack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "be0ed5d13214655a040a4ca680c674619da94ea2a515b07b3b4272b49385b0b2"
+    ],
+    "enemy-carrier-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2331971c66b379b4337b8174ef3cabb2b612687c5af3b7b51848adc4ba5e519f"
+    ],
+    "enemy-carrier-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "d1652f3354c371eea09efb52219bc6046acce7ef925315176aa2e42a01df766e"
+    ],
+    "enemy-carrier-warning-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "aaadb068ea1a4f518f8c8b0ea6155d52a9692df98502bf14c064f31d178dac28"
+    ],
+    "enemy-crawler-attack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6bdd094523c7a0c7d132f80199aa48071af26d2efd8ff87487039e06678859e1"
+    ],
+    "enemy-crawler-attack-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0de7e20958ea65acfbe7a494831539398e156a2b8b2cf98bca1a685882424214"
+    ],
+    "enemy-crawler-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "d185f4a9c0c88ca4595a9121338165377375c5b055f20700c6dcdd212a2567ce"
+    ],
+    "enemy-crawler-death-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e8ed9f329266efd465101624fd590aec048878a47d1590ca4b9e2fbf03d1a0b0"
+    ],
+    "enemy-crawler-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "d4f59c4fdfb712697934df96397fe6daade6374dcf84ed7aabda7460ca4787d7"
+    ],
+    "enemy-crawler-warning-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c3f8609f6a07c86cd70cfaaef385fc2449092bc3bd754fed2bf426bd17055c6f"
+    ],
+    "enemy-matron-attack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1501ace5b720dd12d77d5a6a055b6be58ee36fc62d85c775072cf79d3d31f27a"
+    ],
+    "enemy-matron-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "85f2ea44ffa05ae6c8d473078cd6b15233e37b6067402b96aa5bf3b226165685"
+    ],
+    "enemy-matron-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "09254b7b1ba45cc4dc969c27b1a91c76bddb5751fc5f15b574be64ec8453a2bb"
+    ],
+    "enemy-matron-warning-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6e56b431d5dc45c94a9fe4ac9dd89bd90471b14c50e0c0c6718c1273a001d860"
+    ],
+    "enemy-spitter-attack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "eafc21450b64cce6d0a41567b8f455813e9507645d39fff06557243fceb8359b"
+    ],
+    "enemy-spitter-attack-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1aa0b91434e1b3218e60f1031db89b2b67b6c77b2768bf5236092a37b3494d65"
+    ],
+    "enemy-spitter-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c5fa66aa08a64c796154d668dd9e246172afcdb2aa4cae536864cd63953c768c"
+    ],
+    "enemy-spitter-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f945dd9a674e2d0b22bfb3d2b7ccac5c497bf501a34936d426299171fe3440f9"
+    ],
+    "enemy-spitter-warning-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "76e9d74824760774e9c8fab34517f22ff929272e0acd232892bc42ec50330bda"
+    ],
+    "enemy-stalker-attack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2bab1fe7cbcb50a56c875b5bd0e001a81467196f173c39729252cbfb6b37a8ca"
+    ],
+    "enemy-stalker-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4b36b71aefe70a99a6a7fc5ecbcbae4549f6f5fc46fac8a32e80ce1639200b84"
+    ],
+    "enemy-stalker-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "cc0872db64aea3e0310a3ee9f38e1fd131aea347fc9817537a0c1866b1744c9f"
+    ],
+    "enemy-warden-attack-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6ff1eed09a6dae88b6fc5ba218f4fea1a3659855ae18bf808fdeb70813f8facd"
+    ],
+    "enemy-warden-attack-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "fcdbd9c9385a4fbb27ba6afee8079d6ad3f48b342dbb472523bff56b3e7d0a01"
+    ],
+    "enemy-warden-death-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "d3c4543916fd1dd69a403c56b296cf67cf7e5f78348777a48906f03725914843"
+    ],
+    "enemy-warden-death-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "ccd66d3d339d707e72a0f3ec6e7f1478f9f6a08b8b009f3c9d34b7b6e64358ef"
+    ],
+    "enemy-warden-warning": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "b570e926d5548231442aa577c6e9ed81a2a5d8d6a40b2b553cb0bd0a561f3b20"
+    ],
+    "enemy-warden-warning-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "cdf47a73e2a1a0ad5b83d174fe37bfcba3090bab4cb4d603422e4d8332cd2ddc"
+    ],
+    "enemy-warden-warning-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "5f783ffbffa60973f775826261e1a0b12eb5c44ef9036fa7651616491bfe4def"
+    ],
+    "explosion-large": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f1e409456f809980bb2b9565426a5c77a52206638602e4bf321b8d29e52becb4"
+    ],
+    "explosion-large-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "5e9e16639db1ae8387f398cba017bcd531edb07cd61b2d0305c6270ef2279239"
+    ],
+    "explosion-large-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6db40fc604097ecd440e0cae1425030254424fa235674de4121c88e0afce0044"
+    ],
+    "explosion-medium": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c2ab75297f6cd9b1799c6b09da3ee372218b2e74ba98de1114d3ebbdd9cf7bd7"
+    ],
+    "explosion-medium-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c0d04cea8e00b8adfe1d40683144a391881272d4d291635933dd23aafdc1a283"
+    ],
+    "explosion-small-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "bf47d22b6108edc0f660317dd662f75b4eab5dd6e59991cd76a5bf1797ed12b7"
+    ],
+    "gate-copy-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "042e69f9a05f6a8dcd7a70d868fbe4a12c5548b2bc04dc2f732f3863b627db99"
+    ],
+    "gate-gap-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "d6570a3d185affdba0abda1cb37f73245d4c2c289924675fb2703344a6847d42"
+    ],
+    "home-address-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "f9b0ef1acf665369a15ec0566de121de45db74ffdf94329d7c4bbd612cf9c4af"
+    ],
+    "home-address-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "0a4c60d1e8b6b47c10335d7b293d256a980765464679813ecb18428f1679bd8f"
+    ],
+    "home-light-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "e6740e3c05cbf8be6358317f554870bd948ebcb4a8e5c19f4c05abf1b1754a25"
+    ],
+    "home-tag-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "abb64cb70fa76507f20b9bd62e8cab4c905fe8b69a1a70bd758402dba491f63c"
+    ],
+    "impact-acid": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1ee92e97da3143f8fd9ec84ea36f7a4f6faa8a41bd443ec9ed45fee8e692653d"
+    ],
+    "impact-armor": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "b748aa82645b7ff3864085cbad90183b4db04888e46a1389a8adf4657cd828e2"
+    ],
+    "impact-blocked": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "794aafebee46ae347c9fc8db58af12b9fb399fc896248682c442c7dc02f1aac7"
+    ],
+    "impact-body": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "d980fcb5a3a1b861becefa466289ad53ad1c16ecdbf2a5d1b05bf8fb36987fcc"
+    ],
+    "impact-flesh-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "8053bb87e36d11fa918aa32c11a1d7767e11f87ddd99a723d93dea5c44981357"
+    ],
+    "impact-flesh-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6f577199d2f0fc2f2b2e2c3b3947287051d622805802b2ae198e0d914253e14d"
+    ],
+    "impact-hurt-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f591a901dff44829eb34d1c8bde8d5b0888d05630d2e9fa110fb54806415f43d"
+    ],
+    "impact-hurt-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "518538d7542a4716ba69c235eac6a8ebf131373d34143e122462692fbd626c8a"
+    ],
+    "impact-kill": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "101fe35594332df55f9f04cb53796cb516d2758d7a36e62c3afd0859a9bef962"
+    ],
+    "impact-plasma-hit": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e49fdf045a599bfa2d9bcfc8d1b6d4ebd6813726589bcd672825ae8b77a39f3d"
+    ],
+    "impact-wall": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "38d07d9cab21d3676d684be9b7fe6214f2354d8d3542e11f7d57c545fd5f3657"
+    ],
+    "in-the-wall": [
+      "2026-12-26",
+      "music_v2_5",
+      "e3133c579552e68eef5b412f512a8feea2d0b6bade371a0f9f271a54f56c15b2"
+    ],
+    "key-decide-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "3277cd416f2ba76543e5b4965a8d1c71a0368f979f71ca57b0d033564c6b0d0f"
+    ],
+    "key-slot-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "3317b908593592e99c14b45bd64086f297fbe9e90cee2fbba1cdf0859d57c682"
+    ],
+    "last-light": [
+      "2026-12-26",
+      "music_v2_5",
+      "da7c8ce824aed6998de630185314eff7dbcddbcfcb35cb1f54b432f9aafb1ce5"
+    ],
+    "log-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "e0d7f3c08062dd69b7482de5ead2d614754cc1b33bc19f5a16c31172f911c0b9"
+    ],
+    "log-10": [
+      "2026-12-26",
+      "eleven_v4",
+      "a8f96bcfe2be9357f4c5570db89e65b0c88d755f28d64621391c52517e801d73"
+    ],
+    "log-12": [
+      "2026-12-26",
+      "eleven_v4",
+      "7e7043fab8ee55374a09e14fe14ffec22445f31763011da977e9f1a5e744d2c5"
+    ],
+    "log-19": [
+      "2026-12-26",
+      "eleven_v4",
+      "d96a3adffca2a1e0500e35cc7d0b87a08cbd6420db2a17ab7c43c1b1a0e31eae"
+    ],
+    "log-6": [
+      "2026-12-26",
+      "eleven_v4",
+      "ce38be5bab0112de1e97f422abc311f1dbc99f525689e1efc61f1b147e26e313"
+    ],
+    "lower-decks": [
+      "2026-12-26",
+      "music_v2_5",
+      "b3aa60d0f7aa7dc39af1f0510fbd96865ca38bf902a683f389d73042e51be908"
+    ],
+    "matron-lock-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "4b1d4291c1abc51a7cff33258e91af59818b74a2a7fa16f9d58e262e3fe447a7"
+    ],
+    "matron-pulse-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "0565844c14cfea3ac4b22bfdd0d6288a1605f5b095fafd60273b6331239e7bd1"
+    ],
+    "meridian-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "d87b1be200a8bea4672a2f8e3ea3aeec3c80c6f347a485b73aa766c1544a1256"
+    ],
+    "meridian-suite": [
+      "2026-12-26",
+      "music_v2_5",
+      "1419e28bff19d4fecc47ac61c008cfcafa575f0f3a7414cfa5579bb60c7eccc4"
+    ],
+    "mill-clamp-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "947ce3a3645a19291ff0371c0222b2c178c04474463946d060c32f02c52dfcae"
+    ],
+    "mill-clamp-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "1910aaae631d2e3eaac048f1933c43429e6adff50c7ad48d32c3358fce16ff5c"
+    ],
+    "names-0-c": [
+      "2026-12-26",
+      "eleven_v4",
+      "87ddebd25bcb814243b17360aa930b53ca275e48890ba0c671cf86e32e381ccc"
+    ],
+    "orchard-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "5c237cf7d0e423ea298d725c2c07bfc65c3719a4e9272e871e98f14c67bfc134"
+    ],
+    "orchard-coda": [
+      "2026-12-26",
+      "music_v2_5",
+      "b7b6b52feb8bdf9571e99613274daa0f62f555b5c0d7ebf152be8fb83a35d090"
+    ],
+    "pulse-ready-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "4f559c600669ae046f6bddbcabcd73ebd5e8ee117c1c43d60c07150e101d61f6"
+    ],
+    "pulse-ready-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "1907a26db4927cafe2d419925656d9827328598a30662cbdcfbc5b3cfbe99774"
+    ],
+    "pulse-ready-2-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "89abce27d44c720d07bdf44962ded55739b93a66d815f0c1c2f3b2048e8c17cc"
+    ],
+    "relay-mirror-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "652677c7dad3836ac9912ca713162379d41321899eef5f5c426bce9339ae8ecd"
+    ],
+    "relay-mirror-1-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "7ec09d35877493378a91d5ade11c10edb56e5e60f2dbcf99527f849295e774bc"
+    ],
+    "relay-mirror-2": [
+      "2026-12-26",
+      "eleven_v4",
+      "02659f5915241a481270dffe4f8b642d7435f7bef48dfc06c630ba0bc14c54fd"
+    ],
+    "relay-wire-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "323f67b64f79a411c0365b94d1d4dd20fa9b020fa9e73194f691b04f70948f62"
+    ],
+    "reload-bolt-rack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f6d0714e7590a36b90f41a4bb488b30861579a7380f4e207b9d6a039dfac69a5"
+    ],
+    "reload-mag-in": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0c5af5c6238c6393e84275ec9d7f0e8ee12fa3aba9c90620c6fb828c4d8c6ee0"
+    ],
+    "reload-mag-out": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c7f76a4b2ca91c663c3cabff7ca27721bb4ef307c7c4d8e70ce04ed21024098d"
+    ],
+    "reload-pistol-slide": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "91fe8ded69a49229f7cbcc1843829bad8f293dd73bb70981fea52aacdc46e593"
+    ],
+    "reload-plasma-cell": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "108a5ab2c4f1eb88d92a29b4500d551c058660d0185b3b345fc259b4c9936dfb"
+    ],
+    "reload-rocket-lock": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "98c30351748827dca36aca711129f85913d036977cc9981c2887745ad28f06c2"
+    ],
+    "reload-rocket-lock-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6b55af58b046a061c15525d5fa2533e3052d4d235419c12fa17ed0f6e11a6170"
+    ],
+    "reload-rocket-tube": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9160936f1a301e5af70b4e727ca2ffa8a88f6a7b6aeb396b63305029b4ebb257"
+    ],
+    "reload-shell-feed": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2d756cdeb69599f104e9edfb0163a0aef073fcdcd30690383509cc60731461df"
+    ],
+    "rifle-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "d5adabb3b6a449728bf8cbdfaf07f3605da04f87580af5f828aa74e29702404e"
+    ],
+    "scene-ack": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "20923ee7764b990b24289cf2296f055972e37bf57e6778551a822f7064c94516"
+    ],
+    "scene-authorize": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9878b50e1fb23a996b594e96a37ef02027c7509d498639902f48cfb67da373da"
+    ],
+    "scene-breach": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "cb242c33fecd1ca7c74ec8caa70fadead8e00acf1f24efba6129671255957734"
+    ],
+    "scene-breach-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "95c719babf9b7c37b303ed140b359ee72bf62b58a6a5632449d62bd92db14b13"
+    ],
+    "scene-core": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "571c0e2f86c8400983260089e9667f7b753ecb7a16bfc9c03ca43515b327c43a"
+    ],
+    "scene-crack-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "969d7eb9cb9d836aecda25e3c9788c629bf95866e9b72c54b5ad50a745649246"
+    ],
+    "scene-crack-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "32ff82f67f3b863d235e1cb70155f62690c6659200d345c7805cf74ffe1ff559"
+    ],
+    "scene-crack-d": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "cb692b6c5d82956e4584de6ab393fc71ac2d302c6d08e8def6db482b257adc91"
+    ],
+    "scene-crank": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "35e413b37302e7ae78e952e0ed17537c314f3e32551fddba07c0dfcf2c055add"
+    ],
+    "scene-detonate": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1c07ebe79424fd68e5e155701b5a3c7f748ce83ebd8c703aab0e4c70ed826eb2"
+    ],
+    "scene-disconnect": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "269945ac598cc0a87dca641f956e20709721c2f4c6034dc4a14464f941406e1e"
+    ],
+    "scene-disconnect-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "41f8af754c5be820aed3f6c502514a9f55046eb336c55ad5926bdfe7f24b733c"
+    ],
+    "scene-door": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0b6f4f90c886bb4419742c776578092a3b002aae10cd32ce0cf1784f054a0fc8"
+    ],
+    "scene-door-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "ca3b25e50003141271dad647173321daf9c9c2e3e8ed559a83b8af4dbb75b7ed"
+    ],
+    "scene-key": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c579123c8834009bdb0194e9d65622935591485e18d541aeb7967e7ece603964"
+    ],
+    "scene-mill-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1c2d1a8f300bbb32200011dd2c556994a7b17b8569b847adc9f776fe70879abd"
+    ],
+    "scene-mill-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c28896d2511aa4c8bbdfe0df54f02da9ae452d617010cebb72bdf043434e0bcd"
+    ],
+    "scene-print": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f3deb12c5192665629b3c5dcce832e080882597b1e355485505f361627fd893c"
+    ],
+    "scene-print-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "675710d505392b9dfadac0ad27bd4806ec3c231add2799af4c1fbc31e3eeb0bc"
+    ],
+    "scene-pulse": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f78a4e59e32e9627219b43859bf9c3776f4f1fa95521ef76f72ccd2f05b83848"
+    ],
+    "scene-pump": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f25fb399521304863bd7f651404f7c9ac62de35125a4d51305d152e1fa9f2a23"
+    ],
+    "scene-pump-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e3c790db037c017ef5fd9a0dc8140fcbd61a98346b26acd38c533963ee991c65"
+    ],
+    "scene-relay": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2947775bd49f12aa6ddaebef038cf75d627bab7cbffd092e670f38880bf89143"
+    ],
+    "scene-release": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9b1a15844bcd8e6d61fa944817758e97fc51c643ffd6f2474477a6a106c60e32"
+    ],
+    "scene-scan": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "59b2acf6b76b270a4be3620853c02bbcf9d97785f2f6ed2f5ea6855549842924"
+    ],
+    "scene-scan-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "85c076a1e4e26e06d7d14cd5c5f117af48204684952a89cf78c96f4c3ca868ab"
+    ],
+    "scene-send-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "569a042dbfc94f10f8f21adebb5250f0c07866caa3fca93bb38ceced30c9e4d4"
+    ],
+    "scene-simulation": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f4fcb1b6d3c9b067579573b00907c424095eace17b401a469f49369449427117"
+    ],
+    "scene-wake": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4409f992bc22e530f8b81423fd18c1cf53e677d9a269b4787676e0a22c51f43b"
+    ],
+    "scene-wake-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f68d62f51435942ca0c7b9526c7d8ccc85febcecb422fe1276f84c317c78e9d6"
+    ],
+    "scene-wake-d": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "575a0915835e499a70219a12e0471b00c6ad0c6134a39c98e9c618638df5eb76"
+    ],
+    "scene-weapon": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "23d336433e792c976d21b83c878792f96805a8ad1b75e45a28943b6da62755f3"
+    ],
+    "sealed-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "57dc8a8ed5608fcb660ab29b942492efa58696e36c6d2c2e1faf177dea3345dc"
+    ],
+    "shaft-dark-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "deba6053e274078325b4e7bc4d586bc37e00d2c572eb1a9faceaeb2e06d3f5dd"
+    ],
+    "shaft-dark-1-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "5085348ba9762cec844d3d22c20fb69d06500ffe918d6a1ea592d960810fa521"
+    ],
+    "shaft-dark-2-c": [
+      "2026-12-26",
+      "eleven_v4",
+      "1e293796adb1fd6e16cfabf5e2cd4641ba90c1f7569116696b1e97bbbbe70f4f"
+    ],
+    "shaft-eye-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "d4f04c99025dcf1cd00874bfcf4ec20eb370c0bb5cc36bda86546b1879fbab09"
+    ],
+    "sim-actual-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "706f59553c7e30a2991f51fbbec47d2c6674d6d1160aa03d0934117769b5a97d"
+    ],
+    "sim-actual-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "80359781e13f6dbb1636c4b39280340da4f8c36504b89c972a0a03f1b6818d60"
+    ],
+    "sim-audit-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "68cfe468631e8f4e8b8874b53e1b28bbd45be6704596b5b80791bccc82e53003"
+    ],
+    "sim-audit-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "17ab9e9088c9ddd0d850f87578ffc9bacaceb167cc5917d5d7841c75567f271b"
+    ],
+    "sim-plug-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "119ebe461dd6185afebbfb4592c72dfef86d93346412c8195cf421386442c9f3"
+    ],
+    "sim-zero-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "dcd6de7599e877e8b9eff1cd2ea23673cf6d6615a02d95a3a906c50d1ec92ac5"
+    ],
+    "step-grate-l": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "439418c09af473bc8b8d7ce9fe356d28f54884f88ecb498dc7481bf3238a65af"
+    ],
+    "step-grate-r": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9437bfd8638850a9c68a28848a1b72eadc3f29e87dd6847fa72413a68b13a1c2"
+    ],
+    "step-plate-l": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2a3e04ce14e8360a570543d2ec6c8c0ae801c34f071657c09a41546d72c70ca9"
+    ],
+    "step-plate-l-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "3213753c7260d78e31910c93663a3564ca40fc7b8a95b59677c6e99c940e14bc"
+    ],
+    "step-plate-r": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "39be77ce9c647bfb79b17163aebc2ea5b6ffdfee91559b1344e79400ee7a1957"
+    ],
+    "step-plate-r-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c97f537721ada211d648e8ebcdc604f1303f263fc6b6263db8e548105ee8a6d0"
+    ],
+    "system-heartbeat": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "841bc57b1a95db2b213181cd7b922b0418382430ea620df3914eebad506f39b9"
+    ],
+    "table-oren-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "98ff56a401a6b901f7149654a349c2f22e71f6534fc7ef2f3e71f606ebd83932"
+    ],
+    "table-sunset-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "f9092e6536ec43369b02c1fe27ad9506bd12bc8d3e9dae561224f994e4756aff"
+    ],
+    "thaw-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "bdfcdab2e4f609519b650a8448da087311e61a12613ac1d8b34d9b0ef86c4c5b"
+    ],
+    "thirteen": [
+      "2026-12-26",
+      "music_v2_5",
+      "faa4cacc33632345d07c6df832b756a618a0d3964b7fe2ff03e23790ec160d81"
+    ],
+    "ui-ability-ready-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0f6ddae0143683a94d2f5ad84df14ed2cac0b1008943c6d2cd023f6f6636f711"
+    ],
+    "ui-back": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "41e9e781e29c1b3b22b7deb0c567a860a18a32b2f0cdd84cf396110583a5ad3b"
+    ],
+    "ui-boon-acquired": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f9450d9d4f473ce95b2c8a3cd01ffbc7f3b9f4989f786f392e4b35e486e36191"
+    ],
+    "ui-boss-intro": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f8f9b48921e7b4ff4aa862fd4dd8c12caa784115eac46222c378946cdb4ea7a4"
+    ],
+    "ui-capstone-reveal": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "7d37e07ae07611145732df007b34a93f8bce1ff8b60d56a18e7617ece74b9582"
+    ],
+    "ui-card-deal": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9d4e62f4223f1939d7590f14a6778686d35cb70eb7c82523d4ea9cdb4a1ba904"
+    ],
+    "ui-card-pick": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "27a672d6cdf198b3dc62a49a816558685818951eb79c0778211594b1ba7fde9f"
+    ],
+    "ui-checkpoint": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4741775076ed35122d500a88d9e50fa7057884f6ef719668bdbd97285903264e"
+    ],
+    "ui-combo-snap": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f503c31b91b77d67400abf7348d5e34653f834da35bacb3d6cbf95e9867a14c4"
+    ],
+    "ui-confirm-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "fc3e8c42a60404d737672ddff1bd7fcc39cf950395430619dddfd5fb12f74bc4"
+    ],
+    "ui-death": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "ace553ef5772c95d7478fbb010a8853dadcd80f90a6702ff5b660a9d090741da"
+    ],
+    "ui-denied": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "8d4ea28d367eb1fa306f9dff01fb2656acb1fad5f3f744e4c4d070f45d5995df"
+    ],
+    "ui-draft-reveal": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a1a28a0d741fa26bce7f98fe333088929236fe89fc2262ab75a2410f475997d4"
+    ],
+    "ui-hover": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "97c21a5d0efe46e791cdfeb2f39d7359397cb351bd8c21f74d2727aeeb1b09ad"
+    ],
+    "ui-low-health": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "cda548aeb2fdeaae4361d775c38a6b972c5f0f2176265a00fe9648dfbb65de20"
+    ],
+    "ui-low-health-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "91604b1a82f7c9cfb4ea85c8722f68eff50b35d1849bf7fe113f55a01270ff1a"
+    ],
+    "ui-overclock-acquired-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "fd7b8ee6ddbce6b7b993f6f6ba4a8d3a85308631ebdc5df3311bdc45b39400d1"
+    ],
+    "ui-overdrive-ready-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "5d3e82b651b5c1de72965f1044d8f1a543e03a48b30303c02f687df9c3b28886"
+    ],
+    "ui-purchase": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1f536eafee9e50e34ae94ea9e321eae27f86cad74baf873d8bb273aeadb1ea7f"
+    ],
+    "ui-rarity-enhanced": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "63786a5b972fd5b2d56ed86d23338eb845295e9d55552b4253b898c043fe5605"
+    ],
+    "ui-rarity-experimental": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4f9bab73026de29206c3ff9b7fab9aae210db797fc9b43d5baece643e230f88a"
+    ],
+    "ui-rarity-experimental-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "172824d298769f59d939a51aee2ca51b10ebe6b48fb793aa5c4e26d04462c6c0"
+    ],
+    "ui-rarity-flourish-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9e5df6ba0aaa17d99b41bea72894706ffccedbe7a7bf58a5ddeb87157951545e"
+    ],
+    "ui-rarity-prototype": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "4ac5b7a39bb251edd7661e63450979d8d7c36595e85803fe5300335d26363425"
+    ],
+    "ui-rarity-prototype-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2d4f549834a6e187c1a014083cf6643555def6827be48c16405c38b85c7089d9"
+    ],
+    "ui-reroll": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a50f7d0258b24d98cfc200412f224e4872bc450bfc967b348f4af0d5b4a78c83"
+    ],
+    "ui-rig-equip": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "7942358d517d443103f730582b864df8df7ad26478638c1e3be641f93fe18140"
+    ],
+    "ui-room-clear": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "130fa270ef4fb71d82455fecfcab30f81520366e89d23e4591edf735f2cb7512"
+    ],
+    "ui-room-enter": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "7c364aca8963b56d3ced838e6b3016814f7d01c6c02cc6849d83418e5ffde22b"
+    ],
+    "ui-select": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c0d89661bb214bc97fde42edda014664c9f545b1c9eaa41c16475a2c57c27e0e"
+    ],
+    "ui-signal-select": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f3f72807e765979c6fe7012fcc1b50367503c3c056e72e25e73dc1fda2ddce73"
+    ],
+    "ui-slider": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a54b007d36a2a38466a3b21ca9216ad2a13b9fb072792dc0da6ca95ba0fab2d9"
+    ],
+    "ui-slot-capstone": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "cab47ebce17986dd7c2332686ca9a970d1aa80072d72ad0c58dcdf28849116c6"
+    ],
+    "ui-slot-click": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "065935c6e64f5fd6f27a90168fda35d1115de6c020584a83c5aad1efd7ff80da"
+    ],
+    "ui-slot-empty": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0d1a0629cb313d49114c4f2b1da87a78c64558cf7d6af08a9849ea55e1afbbb5"
+    ],
+    "ui-tab": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "3a9c3a90a5400b03907d66f32f5259634d246c5d6307083b1420e15fd67c2519"
+    ],
+    "ui-toggle": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "53c45bfd9a58353cd4923ffa3f5954f3f2946d6285bdc5257a7af81bbc8a4419"
+    ],
+    "ui-victory-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a87c599a572d4073d71a84099461e74795a9308a9b3cfb5706f8d6b01fafe680"
+    ],
+    "uplink-ack-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "1405f8dd5606dd31e332b41cc3c9cee4bcdebe9c5290b78002f43e3836f8c0f1"
+    ],
+    "uplink-ack-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "33abfaca471e0691f71f9e69cf1a72846b9f5167801c6f0a1f02e9a92ce7965b"
+    ],
+    "uplink-aim-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "9e6fc640511e578d634ff78207cb54b1fbcb5bc815fbda1dc07257f6921d1b65"
+    ],
+    "uplink-course-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "14b87f18f354c50a0cd5781f8bc0aa94fce7701977c953b710457b477771606f"
+    ],
+    "uplink-course-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "8f34cbcd2cc5604b10591933a5666270d54ae4e06f57262984c88df6906be6d8"
+    ],
+    "uplink-course-2": [
+      "2026-12-26",
+      "eleven_v4",
+      "c05e0b445a43d3d7f78c8c8fb81e97c6a30d23abf7ef40f82827a533c261c88b"
+    ],
+    "uplink-course-3": [
+      "2026-12-26",
+      "eleven_v4",
+      "247922d8c524f2e4661b27b6b6fc42d7b1a02c44bc66ec6e49d106cdae38a8b3"
+    ],
+    "uplink-guard-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "83851f6bf4a67f623f84b704aa1f9f863fe6e568ffbe5199116010b3e55c35e4"
+    ],
+    "uplink-send-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "665ebca9275e8b6565b8e882a98975e02add8dfa836f243ceba13a0c88c2558c"
+    ],
+    "uplink-warning-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "fd13a29406ec62b9cc46d2c602c94fe2746e3c629ad758f2b954a6e36a63b1a0"
+    ],
+    "uplink-warning-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "b7a3501d85e345446fa0814c13de588546405a793f85106a155bd59763c3f8d8"
+    ],
+    "vault-mara-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "c5307da96b626760877a9a6087e2c70f4d1a717fe15821622ff3dd0bbcdb7e2e"
+    ],
+    "vault-online-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "1701742cef2ba353cad13ee697b15b6363009db56409ba5f61f7be860f9fa1a7"
+    ],
+    "vault-online-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "5cd3b87d9a416cf9719bafbdabc451913397a5324e1598fb15fe727e4f9a5928"
+    ],
+    "vault-promise-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "a330eb4e7f16df63c49e578cf3ba8a42c3b800372828a1106856e2f94297bf65"
+    ],
+    "vault-promise-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "e2cd76c02b406cda9e20bc6d846c859ce6e6bb8bac4f42e543de41e73c3e6bc7"
+    ],
+    "vault-promise-2": [
+      "2026-12-26",
+      "eleven_v4",
+      "6b1783f8bb96ffed824ff0573014ed56899f1fef97a4db2e63dedbb7b3563b7f"
+    ],
+    "vault-pump-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "eca240c387ffd6ff43fcd503ba186f596b566875af571fac3b549d5be72c59ca"
+    ],
+    "vault-reserve-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "1ba5ac5cb9c7ecb6801cae0e1868756046507a0281c94211dd8a0c157d36c2de"
+    ],
+    "vault-spare-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "7a66ef542b7470b7045bc068b2567fa1a852eb82c648229293161818e804260d"
+    ],
+    "vault-spare-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "dfc1c584efebeeab462b0289168ead3ecafcab88d8af420c8b606e9fa6dc02ac"
+    ],
+    "vault-spare-2": [
+      "2026-12-26",
+      "eleven_v4",
+      "355ed6ad4846879e70dec92bd92f4184a8a80166b3079d1e7410f60b9ee5c714"
+    ],
+    "warden-door-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "db3945556c2c63fb76437db841a8ddeb0dee92b68d2b5738231feff46877f91b"
+    ],
+    "warden-lock-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "2809b663ea30375ccc6ff74ca9a4e68f27a9a7c7e94bc82d36501b28636fe74e"
+    ],
+    "warden-release-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "ef7b92e9efb9d3ab794cc6ddcdaf84aa81f71dd036232da465ce8d4d475c1a67"
+    ],
+    "watch-key-0-b": [
+      "2026-12-26",
+      "eleven_v4",
+      "e92d5a923ee9198aa176653ef85cd05afb0fedf4de60003d627e792650976a57"
+    ],
+    "watch-line-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "5e62f51bcf17c40411278cb0628b9d41684a2efd6105f19d897bd50f8d3d7743"
+    ],
+    "watch-line-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "19bc604abda03c2586b2d12cefd133f234ddb729672f9e7e5af20a33c101fc72"
+    ],
+    "watch-reyes-0": [
+      "2026-12-26",
+      "eleven_v4",
+      "40ee086d0b264c64857291b148eb950a6d48853caeb2d97b51c782c6fbe0789c"
+    ],
+    "watch-reyes-1": [
+      "2026-12-26",
+      "eleven_v4",
+      "b2077a64e320654ff312cd442f8c26c8cbe598e0fa9f8f34c29b134c8582bdb9"
+    ],
+    "weapon-brass-casing": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "228080a65209577e7e3f90a723917b3088a3e7abcbb733423888a8cd3188b5bb"
+    ],
+    "weapon-brass-casing-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "75347f31956ff2d47bd270e4aa6b4c3427f69ddd2a807fa3f5a4973bf17cbec1"
+    ],
+    "weapon-dry": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "28bb0698746763bf99f9083bfdd23d76fc73b779086ad0ba18d9772156942358"
+    ],
+    "weapon-grenade": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "fc9ced62c835a44fbe7752e8cae134e86c3cfa3e0ce90f5cbb0cb62cb8df3e62"
+    ],
+    "weapon-pistol-blast": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "71fdee974f7217e07d54cacd23ef59e02720a868af2970d2fe01980c5327d626"
+    ],
+    "weapon-pistol-blast-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0f67aa2ed2746ee4664533bc59bdd0d17569ad332ef4052f30d4f99fbdcd38a0"
+    ],
+    "weapon-pistol-blast-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e5c2c7c9610b62d88b315052fa3042ec583563a36b23fcb4a41ba3102ad866a6"
+    ],
+    "weapon-plasma-discharge": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "0acaca28161c9e7fb5d82cad3e96992c9c20781bdc93a2dd80810e8c2fe52859"
+    ],
+    "weapon-plasma-discharge-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "c6d278e26740fb1b0afb55d315c9ab6b5116c9532b0a64a9ac5016fb3aee9cd6"
+    ],
+    "weapon-plasma-discharge-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "a37ef222ebf194f3f64fdd9969d60edee4a8b6d5bee48b3f1cbb45a95cdcaebf"
+    ],
+    "weapon-rifle-blast-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "13d57cc4568979684a29cb65b149c6594909a9c188cd7dca806b4a13a9776e0c"
+    ],
+    "weapon-rifle-blast-d": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "fe7d8376a8396eccf0d2d7d11b670aba207be1486b3d1931e825c0f96d10c4a6"
+    ],
+    "weapon-rifle-blast-e": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "823ab586bcb11ecb5aa8b7c8333b25ebe40de0f3cc72cdc7e227cd937ace7102"
+    ],
+    "weapon-rifle-blast-f": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "59282d99f505d3e7ba8ffe44f230306c17454114b1dd95b86d50089df04278eb"
+    ],
+    "weapon-rifle-blast-g": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "3fd170dda8fd72134b6d4e400eea023c32064a5b57e5f6defcc2d86aa549f4f6"
+    ],
+    "weapon-rocket-launch": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "9d9377a97c9e8c71f1ba818d74df0eb7fe6325ab53f7c97b036813fdab4c11fa"
+    ],
+    "weapon-rocket-launch-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "bce42b94466df9ee2b6e482a98bdf831727c64c7ecca84d9f6fb145815bbe395"
+    ],
+    "weapon-rocket-launch-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "2d8f491d49b2ff8a59380e9f53cd3e4e64a87601d6744275f420532dd1c1d084"
+    ],
+    "weapon-rocket-launch-d": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "f0513ca222335846df8a8de5da462d90c109adca52f2e9a9856dbe415c8c98cd"
+    ],
+    "weapon-rocket-launch-e": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "97d38c2662fd5e844bc0b9e5fbb303d8d540b604041c4552515dba977f5adbdd"
+    ],
+    "weapon-shotgun-blast-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "b1ddbff675842d5d043382d7eefa08973ec49e3eeddf29d373a5da5de0a9578c"
+    ],
+    "weapon-shotgun-blast-c": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "dd7f0ac5d39dcc0c180533e8d64b40a6fddddc920475ae56310f9a887b699253"
+    ],
+    "weapon-shotgun-blast-d": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "e42e2b4f9a0784d1458f4bd931211440bcbcd2d7954c9a18df9eb24f88b48c0d"
+    ],
+    "weapon-shotgun-blast-e": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "6bd44c635c024988aeaa99d7de50d7665531d1eb3092088921c4b5a64fbdf4b8"
+    ],
+    "weapon-shotgun-blast-f": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "3db125c4f6c465f85a6ba4dc875fd96c03e314fe1f4e3e25e701db3cc7b746b8"
+    ],
+    "weapon-shotgun-pump": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "29f5d4fe96a4d9f54347d61777bf0e6ab74f672a8e8299b5749596b3070f3552"
+    ],
+    "weapon-shotgun-pump-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "7428aff5189d04dd2ba7d6dab8c54ec49cd456b20ff84e4161b575897bea6236"
+    ],
+    "weapon-shotgun-shell": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "638db605a9878e16520dc977644bc5e64baa89cbed1362432cd69309e37cc42f"
+    ],
+    "weapon-switch": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "b81cac4c3d8e84e3afb9c89472050a855f5314eeb974b9ea92ae9adc465a06ed"
+    ],
+    "weapon-vent": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "1100ad9ca9fe68309ed5b091c032a8f86b7981e073bd7bafd92bc5fd10e71601"
+    ],
+    "weapon-vent-b": [
+      "2026-12-26",
+      "eleven_text_to_sound_v2",
+      "8639b22c6f768dac205ea2993d41f580db53819c120d5eb28e78bcb1d6464b61"
+    ]
+  }
+}
