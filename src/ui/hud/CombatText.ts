@@ -25,7 +25,7 @@ const WEAPON_POP_PEAK: Readonly<Record<string, number>> = {
 type CombatEffect = HudEffect & Readonly<{exposedHit?: boolean; critKind?: string; weapon?: string}>;
 type BodyBounds = {left:number;right:number;top:number;bottom:number};
 type ActorBounds = BodyBounds & {id:number};
-type Contact = Readonly<{x:number; y:number; targetId?:number}>;
+type Contact = Pick<CombatEffect, 'x' | 'y' | 'targetId' | 'id'>;
 type HealthAnchor = Readonly<{id:number; x:number; y:number; radius:number; health:number}>;
 type Float = {
     node: HTMLDivElement;
@@ -64,6 +64,7 @@ type Float = {
     placedX: number;
     placedY: number;
     placed: boolean;
+    clusterShift?: {x:number; y:number};
     baseWidth: number;
     baseHeight: number;
     rankSize: number;
@@ -304,6 +305,7 @@ export class CombatText {
         if (wasFresh) entry.scatterX = clusterSize > 1 ? 0 : scatterFor(++this.spawnSeq + (target ?? 0) * 3.17);
         entry.target = target;
         entry.clusterSize = clusterSize;
+        if (!chainAge) entry.clusterShift = undefined;
         entry.age = wasFresh ? chainAge : entry.age * 0.35;
         entry.popAge = chainAge;
         const weaponPop = weapon ? WEAPON_POP_PEAK[weapon] : undefined;
@@ -343,7 +345,8 @@ export class CombatText {
         // Match CSS font hierarchy (no inline fontSize overrides fighting combat-text.css).
         const rankSize = clusterSize > 1 ? 20 : kind === 'status' ? 12 : entry.lethal ? 32 : entry.armorBreak ? 28 : entry.critical ? 30 : entry.armorHit ? 20 : 21;
         entry.rankSize = rankSize;
-        entry.baseWidth = kind === 'status' ? 26 : Math.max(26, Math.ceil(label.length * rankSize * .64) + 6);
+        const charWidth = clusterSize > 1 ? .46 : .64;
+        entry.baseWidth = kind === 'status' ? 26 : Math.max(26, Math.ceil(label.length * rankSize * charWidth) + 6);
         entry.baseHeight = kind === 'status' ? 26 : rankSize + 4;
         entry.width = entry.baseWidth;
         entry.height = entry.baseHeight;
@@ -465,27 +468,40 @@ export class CombatText {
                 px < player.right + 6 && px + p.width > player.left - 6 && py < player.bottom + 6 && py + p.height > player.top - 6;
             const withinAnchor = (px: number, py: number) =>
                 p.clusterSize > 1 || Math.hypot(px - anchorX, py - anchorY) <= MAX_ANCHOR_OFFSET_PX;
-            const clearHudAndWarnings = (px: number, py: number, checkFloats: boolean) => {
+            const clearHudAndWarnings = (px: number, py: number, checkRails = true) => {
                 if (hudObstructs(px, py, px + p.width, py + p.height) || presentationObstructs(px, py, px + p.width, py + p.height)) return false;
                 if (this.renderer.warningObstructs(px - 8, py - 8, px + p.width + 8, py + p.height + 8)) return false;
-                if (checkFloats) {
-                    for (const other of this.pool) {
-                        if (!other.placed) continue;
-                        if (px < other.placedX + other.width + 3 && px + p.width + 3 > other.placedX && py < other.placedY + other.height + 3 && py + p.height + 3 > other.placedY) return false;
-                    }
+                if (checkRails && this.renderer.healthBarObstructs(px - 5, py - 4, px + p.width + 5, py + p.height + 4)) return false;
+                return true;
+            };
+            const clearFloats = (px: number, py: number) => {
+                for (const other of this.pool) {
+                    if (!other.placed) continue;
+                    if (px < other.placedX + other.width + 3 && px + p.width + 3 > other.placedX && py < other.placedY + other.height + 3 && py + p.height + 3 > other.placedY) return false;
                 }
                 return true;
             };
-            const clearWorld = (px: number, py: number) => {
+            const clearWorld = (px: number, py: number, holdingGroup = false) => {
                 if (py + p.height > statusBottom) return false;
-                if (!clearHudAndWarnings(px, py, true)) return false;
-                if (!attacker && (p.clusterSize > 1 ? bodies : threats).some(body => px < body.right + 6 && px + p.width > body.left - 6 &&
-                    py < body.bottom + 6 && py + p.height > body.top - 6)) return false;
+                if (!clearHudAndWarnings(px, py) || !clearFloats(px, py)) return false;
+                if (!attacker && (p.clusterSize > 1 ? bodies : threats).some(body => {
+                    // The initial placement clears the whole projected box.
+                    // Keep the side when only a moving silhouette's fringe
+                    // touches it. Attack poses always get full clearance.
+                    const pad = holdingGroup && !threats.includes(body) ? -(body.right - body.left) * .1 : 6;
+                    return px < body.right + pad && px + p.width > body.left - pad &&
+                        py < body.bottom + pad && py + p.height > body.top - pad;
+                })) return false;
                 return true;
             };
             const sideDir = p.scatterX >= 0 ? 1 : -1;
             const fallbackCandidates: Array<[number, number]> = [];
             let placed = false;
+            if (p.clusterShift) {
+                const cx = clampX(anchorX + p.clusterShift.x), cy = clampY(anchorY + p.clusterShift.y);
+                fallbackCandidates.push([cx, cy]);
+                if (!overlapsPlayer(cx, cy) && clearWorld(cx, cy, true)) {x = cx; y = cy; placed = true;}
+            }
             if (overlapsPlayer(anchorX, anchorY) && p.clusterSize <= 1) {
                 // Radial / up-right nudge away from marine center, capped <= MAX_ANCHOR_OFFSET_PX from victim anchor.
                 const playerCx = (player.left + player.right) * 0.5;
@@ -522,7 +538,7 @@ export class CombatText {
                         if (clearWorld(fx, fy)) { x = fx; y = fy; placed = true; }
                     }
                 }
-            } else {
+            } else if (!placed) {
                 // Deterministic upward-arc fan-out capped within MAX_ANCHOR_OFFSET_PX of victim anchor.
                 const offsets: ReadonlyArray<readonly [number, number]> = attacker
                     ? [[0, 0], [sideDir * 18, -6], [-sideDir * 18, -6], [0, -Math.min(28, p.height + 3)], [sideDir * 28, -22], [sideDir * 44, -34], [-sideDir * 44, -34]]
@@ -551,10 +567,18 @@ export class CombatText {
                     x = cx; y = cy; placed = true; break;
                 }
                 if (!placed && p.clusterSize > 1) {
+                    // Above a crowd at the top of the screen there may be no
+                    // room to rise. Place the total outside the struck group.
+                    let left = anchorX - p.width - 8, right = anchorX + p.width + 8;
+                    for (const body of bodies) {
+                        if (!p.contacts?.some(hit => (hit.targetId ?? hit.id) === body.id)) continue;
+                        left = Math.min(left, body.left - p.width - 19);
+                        right = Math.max(right, body.right + 19);
+                    }
+                    const lanes = anchorX - left < right - anchorX ? [anchorX, left, right] : [anchorX, right, left];
                     for (let attempt = 0; attempt < 9; attempt++) {
                         const row = [0, -1, 1][Math.floor(attempt / 3)];
-                        const side = attempt % 3;
-                        const cx = clampX(anchorX + (side === 1 ? -1 : side === 2 ? 1 : 0) * (p.width + 8));
+                        const cx = clampX(lanes[attempt % 3]);
                         const cy = clampY(anchorY + row * (p.height + 4));
                         fallbackCandidates.push([cx, cy]);
                         if (overlapsPlayer(cx, cy) || !clearWorld(cx, cy)) continue;
@@ -565,15 +589,19 @@ export class CombatText {
             // High-priority crits, breaks, and kills must never vanish just because enemy threats crowd the space.
             if (!placed && p.priority >= 3) {
                 if (!fallbackCandidates.length) fallbackCandidates.push([clampX(anchorX), clampY(anchorY)]);
-                const pick = (allowPlayer: boolean, checkFloats: boolean): [number, number] | undefined => {
+                const pick = (checkRails: boolean): [number, number] | undefined => {
+                    let best: [number, number] | undefined;
+                    let bestCost = Infinity;
                     for (const pair of fallbackCandidates) {
                         const [cx, cy] = pair;
-                        if (!allowPlayer && overlapsPlayer(cx, cy)) continue;
-                        if (clearHudAndWarnings(cx, cy, checkFloats)) return pair;
+                        if (!clearHudAndWarnings(cx, cy, checkRails)) continue;
+                        const cost = (overlapsPlayer(cx, cy) ? 2 : 0) + (clearFloats(cx, cy) ? 0 : 1);
+                        if (!cost) return pair;
+                        if (cost < bestCost) {bestCost = cost; best = pair;}
                     }
-                    return undefined;
+                    return best;
                 };
-                const forced = pick(false, true) ?? pick(false, false) ?? pick(true, true) ?? pick(true, false);
+                const forced = pick(true) ?? pick(false);
                 if (forced) {
                     x = forced[0]; y = forced[1]; placed = true;
                 }
@@ -582,7 +610,16 @@ export class CombatText {
             if (!placed) continue;
             p.placed = true; p.placedX = x; p.placedY = y;
             const totalScale = (actorScale * popScale).toFixed(3);
-            p.node.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) scale(${totalScale})`;
+            // The cluster box reserves extra room for longer totals. Center the
+            // actual condensed glyphs inside it, even during the initial pop.
+            const cluster = p.clusterSize > 1;
+            if (cluster) {
+                const shift = p.clusterShift ??= {x: 0, y: 0};
+                shift.x = x - anchorX;
+                shift.y = y - anchorY;
+            }
+            const originX = cluster ? x + p.width * .5 : x;
+            p.node.style.transform = `translate3d(${Math.round(originX)}px,${Math.round(y)}px,0) scale(${totalScale})${cluster ? ' translateX(-50%)' : ''}`;
             const fadeT = Math.min(1, p.life / FADE_OUT_SECONDS);
             p.node.style.opacity = (fadeT * fadeT * (3 - 2 * fadeT)).toFixed(3);
         }

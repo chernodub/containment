@@ -794,6 +794,9 @@ export class DepthRenderer {
  warningObstructs(left:number,top:number,right:number,bottom:number):boolean {
   return this.interimAbilities.priorityMask?.intersectsDanger(left/this.viewportWidth,top/this.viewportHeight,right/this.viewportWidth,bottom/this.viewportHeight) ?? false;
  }
+ healthBarObstructs(left:number,top:number,right:number,bottom:number):boolean {
+  return this.healthBars.intersects(left,top,right,bottom);
+ }
  playerScreenBounds(radius:number){
   const rect=this.canvasRect??this.canvas.getBoundingClientRect(),position=this.player.root.position,point=this.screenPoint??=new T.Vector3();
   const result=this.projectedPlayer??={left:0,top:0,right:0,bottom:0};
@@ -1956,7 +1959,7 @@ export class DepthRenderer {
   updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches);
   this.effects.beginPriorityActors(this.camera);
   this.healthBars.advance(deathDt);
-  this.healthBars.update(this.healthEntries,this.camera,this.viewportHeight,menu);
+  this.healthBars.update(this.healthEntries,this.camera,this.viewportWidth,this.viewportHeight,menu);
   // CAM12 final-pose framing end.
   const socket=this.player.muzzleWorld!(this.shotSocket);
   const ejectPos=this.player.ejectionWorld?.(this.ejectSocket)??undefined;
