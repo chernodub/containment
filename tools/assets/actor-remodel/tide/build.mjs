@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NodeIO, PropertyType } from '@gltf-transform/core';
-import { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { PropertyType } from '@gltf-transform/core';
+import { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { prune, reorder } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { Matrix4, Vector3 } from 'three';
@@ -14,6 +14,7 @@ import SPECIES_RIG from '../../../../src/game/enemies/speciesRigs.json' with { t
 import { deckGuides } from './ground.mjs';
 import { positionSockets } from './sockets.mjs';
 import { strikes } from './motion.mjs';
+import { CreatureIO } from './streams.mjs';
 import { replace, sculpt } from '../grave/pack.mjs';
 
 const revision = 'b1355b381467138dc492e09a3f995a7b9c701830';
@@ -22,7 +23,7 @@ const flag = key => process.argv.find(arg => arg.startsWith('--' + key + '='))?.
 const dir = flag('out') ?? 'public/assets/models';
 const only = flag('only')?.split(',') ?? [...Object.keys(sources), ...Object.keys(SPECIES_RIG)];
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
+const io = new CreatureIO().registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
 // Articulated membranes, valves and feelers extend a retained joint chain.
@@ -154,6 +155,7 @@ for (const id of only) {
     prune({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.ANIMATION_SAMPLER], keepAttributes: true }),
   );
   await strikes(io, doc, id);
+  doc.createExtension(KHRMeshQuantization).setRequired(true);
   doc.createExtension(EXTMeshoptCompression).setRequired(true)
     .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   const plain = await io.writeBinary(doc);
