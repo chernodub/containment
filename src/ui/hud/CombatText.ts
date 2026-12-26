@@ -359,7 +359,8 @@ export class CombatText {
         const value = hits > 1 ? `${formatDamage(amount)} (${hits} hits)` : formatDamage(amount);
         return entry.lethal ? `${value} ×` : value;
     }
-    tick(dt: number, player: BodyBounds, threats: readonly ActorBounds[], bodies: readonly ActorBounds[], bearings: ThreatIndicators): void {
+    tick(dt: number, player: BodyBounds, threats: readonly ActorBounds[], bodies: readonly ActorBounds[],
+        bearings: ThreatIndicators, key?: Readonly<BodyBounds>): void {
         for (const [ability,hits] of this.castHits) {
             if (this.showAggregate(hits)) this.eligibleCasts.delete(ability);
         }
@@ -470,6 +471,7 @@ export class CombatText {
             const withinAnchor = (px: number, py: number) =>
                 p.clusterSize > 1 || Math.hypot(px - anchorX, py - anchorY) <= MAX_ANCHOR_OFFSET_PX;
             const clearHudAndWarnings = (px: number, py: number, checkRails = true) => {
+                if (key && px < key.right && px + p.width > key.left && py < key.bottom && py + p.height > key.top) return false;
                 if (hudObstructs(px, py, px + p.width, py + p.height) || presentationObstructs(px, py, px + p.width, py + p.height)) return false;
                 if (bearings.obstructs(px, py, px + p.width, py + p.height)) return false;
                 if (this.renderer.warningObstructs(px - 8, py - 8, px + p.width + 8, py + p.height + 8)) return false;

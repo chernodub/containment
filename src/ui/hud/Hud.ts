@@ -1043,12 +1043,13 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 spotterReading=undefined;
             }
         }
+        // Reserve the visible key before placing either station feedback or
+        // status and damage text, using this frame's camera throughout.
+        const key = game.status === 'playing' && !game.inScene
+            ? masteryHints.tick(renderer, mastery, !lessonActive && preferences().masteryHints !== false, elapsed)
+            : undefined;
         if (game.status === 'playing') {
             encounterCues.tick(elapsed);
-            // Give the actionable key its slot before the nearby payment
-            // tags choose their rows, using this frame's camera for both.
-            const key = game.inScene ? undefined :
-                masteryHints.tick(renderer, mastery, !lessonActive && preferences().masteryHints !== false, elapsed);
             capstones.tick(elapsed, key);
         }
         workStrip.tick(elapsed);
@@ -1106,7 +1107,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             if (committed) committedBodies.push(body);
             if (protectAggregate) allBodies.push(body);
         }
-        combatText.tick(elapsed, bounds, committedBodies, allBodies, threats);
+        combatText.tick(elapsed, bounds, committedBodies, allBodies, threats, key);
         threats.tick(elapsed);
         toasts.tick(elapsed);
     };

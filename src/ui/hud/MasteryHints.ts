@@ -219,7 +219,8 @@ export class MasteryHints {
             const l = x - half, r = x + half, t = y - 18, b = y + 18;
             if (l < 12 || r > getViewportWidth(renderer) - 12 || t < 12 || b > getViewportHeight(renderer) - 12) return false;
             if (l < marine.right + 10 && r > marine.left - 10 && t < marine.bottom + 10 && b > marine.top - 10) return false;
-            if (hudObstructs(l,t,r,b) || presentationObstructs(l,t,r,b) || renderer.warningObstructs(l,t,r,b)) return false;
+            if (hudObstructs(l,t,r,b) || presentationObstructs(l,t,r,b) ||
+                renderer.warningObstructs(l,t,r,b) || renderer.healthBarObstructs(l,t,r,b)) return false;
             this.callout.style.left = `${x}px`;
             this.callout.style.top = `${y}px`;
             this.keyBounds.left = l - 6; this.keyBounds.right = r + 6;
