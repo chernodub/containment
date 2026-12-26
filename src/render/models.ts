@@ -448,8 +448,17 @@ export function alien(kind:string,elite=false):ActorModel{
   statusAge+=dt;
   const statusTint=(status.frozen?1:status.chilled?.32:statusKind?.82:0)*(.12+.88*Math.max(0,1-statusAge/.5));
   accentLife=Math.max(0,accentLife-dt);
-  surface.contact(accentLife>0?accentKind:contactLife>0?contactKind:statusKind,dead?0:contactLife>0?Math.min(1,contactLife/.22):statusTint,dead?0:Math.min(1,accentLife/.14),accentBearing);
-  spitFollowThrough=Math.max(0,spitFollowThrough-dt);castShadeTime=Math.max(0,castShadeTime-dt);surface.castShade(Math.min(1,castShadeTime/.035));authored.advanceContact(dt);if(!status.frozen&&!dead&&bossStun===0){
+  authored.advanceContact(dt);
+  const reaction = !dead && !status.frozen && accentLife<=0 ? authored.contactElement : undefined;
+  const phase = reaction ? authored.contactPhase : 0;
+  const response = reaction ? T.MathUtils.smoothstep(phase,0,.1)*(1-T.MathUtils.smoothstep(phase,.38,1))*(reducedImpact?.48:1) : 0;
+  if (reaction) {
+   const element = reaction==='ice'?1:reaction==='fire'?2:reaction==='arc'?3:4;
+   surface.contact(element,response,0,reducedImpact?.38:phase);
+  } else {
+   surface.contact(accentLife>0?accentKind:contactLife>0?contactKind:statusKind,dead?0:contactLife>0?Math.min(1,contactLife/.22):statusTint,dead?0:Math.min(1,accentLife/.14),accentLife>0?accentBearing:0);
+  }
+  spitFollowThrough=Math.max(0,spitFollowThrough-dt);castShadeTime=Math.max(0,castShadeTime-dt);surface.castShade(Math.min(1,castShadeTime/.035));if(!status.frozen&&!dead&&bossStun===0){
    const travel=velocity?Math.hypot(velocity.x,velocity.y):0;
    const moveBearing=velocity?Math.atan2(velocity.y,velocity.x):aim;
    const sideSlip=kind==='spitter'&&moving>.3&&travel>2&&!motion.inMeleePose&&!windup&&Math.cos(aim-moveBearing)<.5;
@@ -473,9 +482,9 @@ export function alien(kind:string,elite=false):ActorModel{
    if(kind==='carrier')shadow=champion==='matron'?BROOD_FORM.matron![0]:shadow+.06*Math.sin(yaw);
    surface.formShadow(statusFinish?-2:T.MathUtils.clamp(shadow,-.45,.55));
   }
-  const shadeReaction = authored.flashedOut && accentLife <= 0 && !status.frozen;
-  surface.stage(stageLight*(bossStun>0?.68:shadeReaction?.36:1));
-  if(shadeReaction)surface.camouflage(Math.min(.30,alpha));
+  // Keep the graphic hit pose while retaining the creature's painted values.
+  // Camouflage remains under the stalker's control throughout the reaction.
+  surface.stage(stageLight*(bossStun>0?.68:1-.54*response));
   if(!dead && liveCrack!==authored.exposedIce){
    liveCrack=authored.exposedIce;
    if(liveCrack)frost?.use();else frost?.reset();

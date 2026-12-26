@@ -1,5 +1,5 @@
 import type {SuitLook} from '../abilities/BuildLook';
-import {ACTOR_FLASH_LIGHT,patchAuthoredActorFinish,SPOTTER_LIGHT,WEAPON_HIT_LIGHT} from './AuthoredActorFinish';
+import {ACTOR_FLASH_LIGHT,elementalContactLight,patchAuthoredActorFinish,SPOTTER_LIGHT,WEAPON_HIT_LIGHT} from './AuthoredActorFinish';
 import * as T from 'three';
 import {patchActorRegions} from '../ActorRegions';
 import {actorArenaKey} from '../lighting/ArenaKey';
@@ -440,7 +440,9 @@ contactSkin=contactSkin && !(broodFinish && broodMark);
 #ifdef BRUTE_PLANES
 if(bruteBody && !wardenMaw && !eliteTrim)contactSkin=true;
 #endif
-if(actorContact.z>0. && contactSkin){
+if(actorContact.z==0. && actorContact.w>0. && actorContact.y>0. && contactSkin){
+ ${elementalContactLight('actorPosition')}
+}else if(actorContact.z>0. && contactSkin){
  vec3 edge=actorContact.x<1.5?vec3(.55,.88,1.08):actorContact.x<2.5?vec3(1.10,.46,.12):vec3(.96,.72,.38);
  // Light the shell facets facing the impact source through the recovery.
  vec3 incoming=normalize(mat3(viewMatrix)*vec3(-cos(actorContact.w),.56,-sin(actorContact.w)));
@@ -551,7 +553,7 @@ vec3 deathColor=actorDeathStyle>3.5?vec3(.22,.12,.39):actorDeathStyle>.5&&actorD
 float deathContact=actorDeathStyle>.5?deathFracture*.16*actorRim*(1.0-actorDissolve):0.0;
 totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.78,1.0),.85)'}*${friendly?'actorRim':'keyRim'}*(actorRimStrength+actorReveal*.28${friendly?'':'+.12+.06*limb'})${friendly?'':'*(1.0-.6*creatureBone)'}*actorStageLight*mix(.35,1.0,actorCamouflage)+mix(vec3(.95,.36,.08),deathColor*1.8,step(.5,actorDeathStyle))*ashEdge*actorFlashIntensity${friendly?'':'*.35'}+deathColor*deathContact;`);
     };
-    material.customProgramCacheKey = () => `${previousKey}:${friendly ? 'actor-surface-marine28-arena:marine' : 'actor-surface-heavy48-arena:alien'}`;
+    material.customProgramCacheKey = () => `${previousKey}:${friendly ? 'actor-surface-marine28-arena:marine' : 'actor-surface-heavy49-arena:alien'}`;
     material.needsUpdate = true;
     optimizeLocalLights(material);
     patchActorRegions(material,friendly);
@@ -600,7 +602,7 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
       if(light.w<.004&&!point)light.w=0;
     },
     cold(frozen:boolean,chilled:boolean){coldState.value=frozen?2:chilled?1:0;},
-    contact(kind:number,strength:number,accent:number,bearing:number){contact.value.set(kind,strength,accent,bearing);},
+    contact(kind:number,strength:number,accent:number,bearingOrPhase:number){contact.value.set(kind,strength,accent,bearingOrPhase);},
     form(shadow:number,edge:number,shadowGain:number,carrier:number){form.value.set(shadow,edge,shadowGain,carrier);},
     formShadow(threshold:number){form.value.x=threshold;},
     grip(left:number,right:number,leftPeel:number,rightPeel:number,offsets:T.Vector3[]) { grip.value.set(left,right,leftPeel,rightPeel);bossPalm.value=offsets; },
