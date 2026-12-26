@@ -838,6 +838,7 @@ export class AudioSystem implements GameAudioDirector {
   }
   private contact(e: GameEffect, pan: number, distance: number): void {
     if (!this.audible()) return;
+    if (e.rocketUnarmed) return this.weapons.unarmedRocket(this.mixer!, pan, distance);
     if (!e.contact || e.contact === 'wall') {
       if (this.admitContact('impact:bullet-wall', BULLET_WALL_CUE.interval ?? .04, -1)) {
         const pitch = .94 + this.nextVariant('wall-pitch', 4) * .045;

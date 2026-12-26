@@ -4,6 +4,7 @@ import { BLAST_SUFFIXES, WEAPON_CLIPS } from './catalogs/combatSfx';
 import { impactRecipe, TACTICAL_CUES, WEAPON_BODY_CUES, weaponRecipe, type WeaponCueId } from './combatCues';
 import type { MixEngine, MixVoice } from './MixEngine';
 import type { CueRecipe } from './synthesis';
+import { uiRecipe } from './uiCues';
 
 // Three independent takes, with the pitch and intensity evolving on different
 // cycles. Consecutive shots never share the same recording, including at wrap.
@@ -68,6 +69,7 @@ export class WeaponFoley {
   private readonly sequence = new Map<WeaponCueId, number>();
   private readonly gestures: MixVoice[] = [];
   private readonly spent: MixVoice[] = [];
+  private rocketMotor: MixVoice | null = null;
   private lastRifle = -Infinity;
   private lastBrass = -Infinity;
   private rifleDrops = 0;
@@ -86,8 +88,30 @@ export class WeaponFoley {
 
   stopHandling(mixer: MixEngine | null): void {
     this.stopGestures(mixer);
+    this.rocketMotor = null;
     for (const voice of this.spent) mixer?.stop(voice, .012);
     this.spent.length = 0;
+  }
+
+  unarmedRocket(mixer: MixEngine, pan: number, distance: number): void {
+    // Let the launch thump finish, but cut the moving exhaust at contact.
+    // The failed lock gets the same double knock as other denied actions.
+    if (this.rocketMotor) mixer.stop(this.rocketMotor, .023);
+    this.rocketMotor = null;
+    const contact = { group: 'weapon:dud', priority: 72, fastAttack: true, pan, distance };
+    mixer.play(this.samples.get('impact-armor') ?? this.synth(impactRecipe('blocked')), {
+      ...contact, bus: 'impacts', rate: .8, level: 1.19,
+    });
+    const lock = mixer.play(this.samples.get('ui-denied') ?? this.synth(uiRecipe('denied')), {
+      ...contact, bus: 'confirm', rate: .92, level: 1.47, delay: .097,
+    });
+    this.trackDrop(lock);
+  }
+
+  private trackDrop(voice: MixVoice | null): void {
+    if (!voice) return;
+    this.spent.push(voice);
+    if (this.spent.length > 3) this.spent.shift();
   }
 
   private stopGestures(mixer: MixEngine | null): void {
@@ -138,8 +162,9 @@ export class WeaponFoley {
     if (id === 'rifle') this.lastRifle = now;
     const level = POWER[n % POWER.length] * (sustained ? .66 : id === 'shotgun' ? .96 : .9);
     const direction = Math.cos(shot?.angle ?? Math.PI / 2);
-    mixer.play(report, { bus: 'weapons', group: baseId, priority: 78, fastAttack: true, stealOldest: true,
+    const discharge = mixer.play(report, { bus: 'weapons', group: baseId, priority: 78, fastAttack: true, stealOldest: true,
       pan, panTo: id === 'rocket' ? pan + direction * .55 : undefined, distance, rate, level });
+    if (id === 'rocket') this.rocketMotor = discharge;
     const body = WEAPON_BODY_CUES[id];
     mixer.play(this.synth(body, n % 3), {
       bus: 'weapons', group: body.id, priority: 64, fastAttack: true, stealOldest: true, pan, distance,
@@ -193,9 +218,6 @@ export class WeaponFoley {
       pan: pan + side * (.24 + .06 * take), panTo: pan + side * .47,
       rate: drop?.rate ?? PITCH[(n + 4) % PITCH.length], delay: drop?.delay ?? ((hull ? .82 : .48) + take * .035),
       level: drop ? drop.level * (sustained ? .12 : .21) : hull ? .37 : .31 });
-    if (landed) {
-      this.spent.push(landed);
-      if (this.spent.length > 3) this.spent.shift();
-    }
+    this.trackDrop(landed);
   }
 }
