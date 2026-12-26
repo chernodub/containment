@@ -46,9 +46,6 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-const LOCATOR_SIZE=64;
-const DIRECTION_TEXEL={x:59,y:32};
-
 // The reveal shader reads only visor and shoulder coverage from optics.
 function maskTarget(width:number,height:number) {
   return new T.WebGLRenderTarget(width,height,{
@@ -57,23 +54,96 @@ function maskTarget(width:number,height:number) {
   });
 }
 
-/** One tiny authored radial map serves both the soft ring and the solid facing marker. */
-function locatorTexture():T.DataTexture {
-  const pixels=new Uint8Array(LOCATOR_SIZE*LOCATOR_SIZE*4);
-  for(let y=0;y<LOCATOR_SIZE;y++)for(let x=0;x<LOCATOR_SIZE;x++){
-    const radius=Math.hypot((x+.5)/LOCATOR_SIZE-.5,(y+.5)/LOCATOR_SIZE-.5)*2;
-    const band=1-T.MathUtils.smoothstep(Math.abs(radius-.86),.025,.07);
-    const soft=1-T.MathUtils.smoothstep(radius,.77,1);
-    const i=(y*LOCATOR_SIZE+x)*4;
-    pixels[i]=Math.round(T.MathUtils.lerp(4,212,band));
-    pixels[i+1]=Math.round(T.MathUtils.lerp(12,247,band));
-    pixels[i+2]=Math.round(T.MathUtils.lerp(15,255,band));
-    pixels[i+3]=Math.round(Math.max(band*.34,soft*.10)*255);
+// The small facing patch and the annulus share one program. Local metres
+// keep the brush width independent of screen size and the HUD's camera roll.
+const locatorPaint = `
+  float radius=length(local);
+  vec3 ice=vec3(.66,.93,1.);
+  vec3 shade=vec3(.003,.008,.016);
+  vec3 tint;
+  float alpha;
+  if(radius<.3){
+    // A curled, split root gathers into one sharp tip along local +Y.
+    float t=clamp(local.y/.28+.5,0.,1.);
+    float x=local.x/.14;
+    float aa=clamp(.65*fwidth(x),.035,.25);
+    float spine=.09*sin(t*5.7+time*.94)*(1.-t);
+    float width=(.56+.21*sin(5.*t))*sqrt(1.-t);
+    float ink=stroke(x-spine,width,aa);
+    float cut=stroke(x-spine+.21*(1.-t),.19*(1.-t),aa);
+    float split=cut*(1.-smoothstep(.21,.57,t));
+    float flare=smoothstep(.15,.83,t)*(.76+.24*sin(time*1.9));
+    tint=mix(vec3(.13,.46,.54),ice,.63+.37*flare);
+    alpha=ink*(1.-.91*split)*smoothstep(.0,.24,t)*(1.-smoothstep(.93,1.,t));
+  }else{
+    float a=atan(local.y,local.x);
+    // Let the glints drift within three unequal pools of reflected light.
+    float weave=sin(3.*a+.61*sin(2.*a)+.23*sin(time*.89));
+    float grain=sin(11.*a+1.4*weave+.35*cos(time*1.2));
+    float sheen=smoothstep(.5,.99,weave)*(.54+.46*sin(2.*a-time*1.73));
+    float glint=sheen*smoothstep(-.3,.96,grain);
+    float d=radius-.568-.007*weave-.003*grain;
+    float aa=clamp(.65*fwidth(radius),.003,.022);
+    float band=stroke(d,.031+.007*grain+.008*sheen,aa);
+    float bristle=stroke(d-.048-.011*grain,.008,aa)*sheen;
+    float wash=smoothstep(.50,.523,radius)*(1.-smoothstep(.512,.647,radius));
+    float light=max(band*(.82+.21*weave+.18*glint),.82*bristle);
+    tint=mix(shade,mix(ice,vec3(1.),glint),max(band,bristle));
+    alpha=max(.29*wash,light);
   }
-  const texture=new T.DataTexture(pixels,LOCATOR_SIZE,LOCATOR_SIZE);
-  texture.name='marine-locator-radial';texture.colorSpace=T.SRGBColorSpace;
-  texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
-  texture.generateMipmaps=true;texture.needsUpdate=true;return texture;
+  gl_FragColor=vec4(tint,opacity*.34*min(1.,alpha));
+`;
+
+const contactPaint = `
+  // Signed angle is measured from the real incoming bearing. The contact
+  // stays fixed as heat spreads outwards along the two ragged ends.
+  float x=atan(local.y,local.x)/.55;
+  float y=(length(local)-.775)/.135;
+  float aa=clamp(.62*fwidth(y),.025,.21);
+  float u=abs(x);
+  float tooth=sin(17.*x+1.35*sin(8.*x)-time*2.7);
+  float grain=sin(33.*x+tooth*1.2+time*3.1);
+  float taper=sqrt(max(0.,1.-u))*(1.-smoothstep(.62,1.,u));
+  float shoulder=.56+.065*tooth+.034*grain+.074*x;
+  float axis=.064*tooth+.034*grain+.095*x;
+  float d=y-axis;
+  float pressure=1.-smoothstep(.06,.77,time);
+  float width=taper*(shoulder+.085*pressure);
+  float rim=stroke(d,width+.109*taper,aa);
+  float paint=stroke(d,width,aa);
+  float flare=1.-smoothstep(.02,.38,abs(u-.48*time));
+  float hot=stroke(d-.16*width,width*(.29+.15*flare),aa);
+  // Two fine hairs peel away from opposite sides of the hot centre.
+  float upper=1.-smoothstep(.09,.57,abs(x-.39));
+  float lower=1.-smoothstep(.04,.48,abs(x+.37));
+  float flick=stroke(y-.38-.47*x-.075*grain,.10*upper,aa);
+  flick=max(flick,stroke(y+.24-.52*x-.063*tooth,.08*lower,aa));
+  vec3 base=mix(vec3(.15,.008,.004),vec3(1.,.165,.027),paint);
+  vec3 heat=mix(vec3(1.,.29,.072),vec3(1.,.78,.37),flare*(.32+.68*pressure));
+  vec3 tint=mix(base,heat,max(hot,.86*flick));
+  float alpha=max(rim,.89*flick)*(1.-smoothstep(.86,1.,u));
+  gl_FragColor=vec4(tint,opacity*alpha);
+`;
+
+function beaconPaint(name:string,paint:string){
+  const material=new T.ShaderMaterial({
+    name,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide,forceSinglePass:true,
+    uniforms:{time:{value:0},opacity:{value:1}},
+    vertexShader:`varying vec2 local;
+      void main(){local=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 local;
+      uniform float time,opacity;
+      float stroke(float distanceToSpine,float width,float aa){
+        return (1.-smoothstep(width-aa,width+aa,abs(distanceToSpine)))*min(1.,width/aa);
+      }
+      void main(){
+        ${paint}
+        #include <colorspace_fragment>
+      }`,
+  });
+  // Keep the material opacity used by the body-only review and warning fade.
+  material.onBeforeRender=()=>{material.uniforms.opacity.value=material.opacity;};
+  return material;
 }
 
 /** A quiet suit locator and borrowed-skin silhouette keep the marine findable in a crowd. */
@@ -133,12 +203,12 @@ export class PlayerBeacon {
     u.classified.value=false;
   }
 
-  private readonly locatorMap=locatorTexture();
-  private readonly locatorMaterial=new T.MeshBasicMaterial({map:this.locatorMap,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide,forceSinglePass:true});
+  private readonly locatorMaterial=beaconPaint('marine-locator',locatorPaint);
   private readonly ring = new T.Mesh(new T.RingGeometry(.50,.66,48),this.locatorMaterial);
-  private readonly direction = new T.Mesh(new T.ConeGeometry(.10,.23,3),this.locatorMaterial);
-  private readonly hitMaterial=new T.MeshBasicMaterial({color:0xff793c,transparent:true,opacity:0,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide,forceSinglePass:true});
-  private readonly hitArc=new T.Mesh(new T.RingGeometry(.72,.83,20,1,-.55,1.1),this.hitMaterial);
+  private readonly direction = new T.Mesh(new T.PlaneGeometry(.28,.28),this.locatorMaterial);
+  private readonly hitMaterial=beaconPaint('marine-impact',contactPaint);
+  private readonly hitArc=new T.Mesh(new T.RingGeometry(.64,.91,20,1,-.55,1.1),this.hitMaterial);
+  get warmupMeshes() { return [this.root, this.ring, this.direction, this.hitArc]; }
   private hitLife=0;
   private locatorOpacity=1;
   private hitAngle=0;
@@ -158,9 +228,7 @@ export class PlayerBeacon {
     this.quad.renderOrder=23;this.quad.frustumCulled=false;this.root.add(this.quad);
     this.ring.rotation.x=-Math.PI/2;this.ring.renderOrder=24;
     this.direction.renderOrder=26;
-    const directionUV=this.direction.geometry.getAttribute('uv');
-    for(let i=0;i<directionUV.count;i++)directionUV.setXY(i,(DIRECTION_TEXEL.x+.5)/LOCATOR_SIZE,(DIRECTION_TEXEL.y+.5)/LOCATOR_SIZE);
-    directionUV.needsUpdate=true;
+    this.hitMaterial.opacity=0;
     this.hitArc.rotation.x=-Math.PI/2;this.hitArc.renderOrder=27;
     this.root.add(this.ring,this.direction,this.hitArc);scene?.add(this.root);
   }
@@ -169,7 +237,7 @@ export class PlayerBeacon {
   hit(angle:number,strength=1){this.hitAngle=angle;this.hitLife=.32;this.hitStrength=T.MathUtils.clamp(strength,0,1);}
 
   /** Place the locator and incoming-hit marker in the final HUD pass. */
-  update(player:T.Object3D,angle:number,hidden=false,warning=false,dt=0,blackout=false,reveal=true){
+  update(player:T.Object3D,angle:number,hidden=false,warning=false,dt=0,blackout=false,reveal=true,reducedMotion=false){
     this.quad.visible=reveal;
     this.root.visible=!hidden&&!this.disposed;if(!this.root.visible){this.hitLife=0;return;}
     // Warnings start and end constantly in a crowd; ease the locator so it dims instead of blinking.
@@ -177,11 +245,13 @@ export class PlayerBeacon {
     this.locatorOpacity+=(locatorTarget-this.locatorOpacity)*Math.min(1,dt*(locatorTarget<this.locatorOpacity?14:5));
     if(Math.abs(locatorTarget-this.locatorOpacity)<.005)this.locatorOpacity=locatorTarget;
     this.locatorMaterial.opacity=this.locatorOpacity;
+    if(!reducedMotion)this.locatorMaterial.uniforms.time.value+=dt;
     this.hitLife=Math.max(0,this.hitLife-dt);
     // HUD preparation compiles constructor-owned materials even while hidden.
     this.hitArc.visible=this.hitLife>0&&this.hitStrength>0;
     const hold=T.MathUtils.smoothstep(this.hitLife,0,.24);
     this.hitMaterial.opacity=this.hitStrength*hold*.92;
+    this.hitMaterial.uniforms.time.value = reducedMotion ? .36 : 1 - this.hitLife / .32;
     this.hitArc.position.set(player.position.x,.09,player.position.z);
     this.hitArc.rotation.z=-this.hitAngle;
     this.ring.position.set(player.position.x,.055,player.position.z);
@@ -193,7 +263,7 @@ export class PlayerBeacon {
     if(this.disposed)return;this.disposed=true;
     this.hitArc.geometry.dispose();this.hitMaterial.dispose();
     this.maskScene.clear();this.sources.length=0;this.target.dispose();this.spareMask?.dispose();this.skinMaterial.dispose();this.quad.geometry.dispose();
-    this.material.dispose();this.ring.geometry.dispose();this.direction.geometry.dispose();this.locatorMaterial.dispose();this.locatorMap.dispose();
+    this.material.dispose();this.ring.geometry.dispose();this.direction.geometry.dispose();this.locatorMaterial.dispose();
     this.root.clear();this.root.removeFromParent();
   }
 }

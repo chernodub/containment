@@ -5,6 +5,7 @@ import type {DepthGame} from '../../DepthGame';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { DeckCurrent } from './DeckCurrent';
 import { BRASS, JADE, RIME } from './LiveBrush';
+import { hash2 } from '../vfx/core/VfxMotion';
 
 // The copper shoes mark the first protected step along the route.
 // The actual far bank has a separate contact radius farther down the deck.
@@ -102,17 +103,18 @@ export class FloorChoiceMarkers {
    this.current.begin();
    for (const choice of choices) {
      const x = choice.x / unit, z = choice.y / unit;
+     const localTime = time + hash2(x, z) * 3.7;
      // Only the non-interactive reserve light breathes. The native countdown
      // wraps each second, so use the continuous (or reduced-motion) deck clock.
      const r = (choice.kind === 'reserve' ? 38 + 3 * Math.sin(time * Math.PI * 2) : choice.radius) / unit;
      const failed = choice.kind === 'failed-bank';
      const ink = choice.kind === 'bank' && choice.id !== '0' ? RIME : BRASS;
-     this.current.trace(ink, x, z, r, .058, failed ? .32 : .63, time);
+     this.current.trace(ink, x, z, r, .058, failed ? .32 : .63, localTime);
      if (failed) continue;
      const breach = choice.kind === 'gate' && breaches.find(point => point.id === choice.id);
-     const angle = breach ? Math.atan2(breach.y - choice.y, breach.x - choice.x) : time * .76;
-     this.current.glints(ink, x, z, r, angle, 1.91, time, .92);
-     if (breach) this.current.gate(x, z, r, angle, time);
+     const angle = breach ? Math.atan2(breach.y - choice.y, breach.x - choice.x) : localTime * .76;
+     this.current.glints(ink, x, z, r, angle, 1.91, localTime, .92);
+     if (breach) this.current.gate(x, z, r, angle, localTime);
    }
    this.hold(grace, choices, unit, dt, room, time);
    this.current.finish();

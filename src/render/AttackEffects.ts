@@ -144,7 +144,7 @@ else{
  float sweepInk=0.,laneFocus=0.,laneSparks=0.,crest=0.;
  float grain=0.;
  bool painted=false;
- float leakRim=0.,leakTeeth=0.,leakBase=0.,leakFill=0.;
+ float leakRim=0.,leakFoam=0.,leakBase=0.,leakFill=0.;
  int first=int(vShape.x+.5),end=int(vShape.y+.5);
  for(int i=first;i<end;i++){
   vec4 o=warningOrigin[i],sz=warningSize[i],tm=warningTime[i];
@@ -169,14 +169,25 @@ else{
    painted=true;
   }
   if(tm.z>1.5){
+   // Viscous folds collect at the locked radius. The warm pockets rise
+   // through the film and break apart in the stippled light on the lip.
    float depth=-boundary;
-   float tooth=abs(fract(atan(q.y,q.x)*2.864789+.5+.1*grain)-.5);
-   float teeth=smoothstep(.065,.083,depth)*(1.-smoothstep(.23,.30,depth+tooth*.63+.071*grain));
-   float rim=1.-smoothstep(.028,.052,abs(depth));
+   float phase=mix(.43,tm.x,warningMotion);
+   vec2 flow=q*3.1+sin(q.yx*2.7+phase*vec2(-4.3,3.8));
+   float curl=sin(flow.x+.79*sin(flow.y)+phase*3.7);
+   float breakage=sin(1.7*flow.y+curl*1.6-phase*5.4);
+   float beads=smoothstep(-.39,.9,.42*curl+.74*breakage+.13*grain);
+   float fold=depth-.16-.097*curl-.26*beads-.019*grain;
+   float lip=1.-smoothstep(.009,.053+.052*beads,abs(fold));
+   float slick=1.-smoothstep(.024,.23,abs(fold+.081));
+   float boil=smoothstep(.57,.98,.44*curl+.43*breakage+.23*sin(flow.x*2.7-flow.y+phase*7.));
+   float pocket=1.-smoothstep(.02,.119,abs(boil-.49));
+   float foam=max(lip*(.13+.73*beads),max(.44*slick*beads,.48*pocket+.24*boil));
+   float rim=1.-smoothstep(.01,.034+.026*beads,abs(depth));
    leakRim=max(leakRim,rim);
-   leakTeeth=max(leakTeeth,teeth);
-   leakBase=max(leakBase,1.-smoothstep(.077,.102,abs(depth-.025)));
-   leakFill=max(leakFill,smoothstep(0.,.04,depth)*(.075+.095*tm.x)*warningFillScale);
+   leakFoam=max(leakFoam,smoothstep(.039,.099,depth)*foam);
+   leakBase=max(leakBase,1.-smoothstep(.047,.079+.042*beads,abs(depth-.019)));
+   leakFill=max(leakFill,smoothstep(0.,.04,depth)*(.071+.087*tm.x+.061*beads+.1*slick)*warningFillScale);
    continue;
   }
   int leader=int(tm.w);
@@ -284,8 +295,8 @@ else{
  if(queuedInk>alpha){color=vec3(.38,.13,.10);alpha=queuedInk;}
  if(leakFill>alpha){color=vec3(.63,.10,.018);alpha=leakFill;}
  if(leakBase>alpha){color=vec3(.018,.008,.004);alpha=.92*leakBase;}
- float ventInk=max(leakRim,leakTeeth);
- color=mix(color,mix(vec3(1.,.24,.035),vec3(1.,.50,.075),leakTeeth),ventInk);
+ float ventInk=max(leakRim,leakFoam);
+ color=mix(color,mix(vec3(1.,.19,.022),vec3(1.,.60,.075),leakFoam),ventInk);
  alpha=max(alpha,.96*ventInk);
 }
 if(alpha<.003)discard;gl_FragColor=vec4(color,alpha);

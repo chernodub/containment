@@ -689,6 +689,7 @@ export class DepthRenderer {
      ...this.flightDeckMarker.warmupMeshes,...this.surveyPostMarker.warmupMeshes,
      ...this.stationMarkers.warmupMeshes,...this.settlementMarks.warmupMeshes,
      ...this.floorChoiceMarkers.warmupMeshes,...this.siegeBoundary.warmupMeshes,
+     ...this.pincerPresentation.warmupMeshes,
     ]);
    }
    finally{if(seedIchor)ichorMesh.count=prevIchorCount;restoreVfx();restoreRigVariants?.();}
@@ -706,7 +707,9 @@ export class DepthRenderer {
    const bars=this.healthBars.root,scissor=this.renderer.getScissor(new T.Vector4());
    this.renderer.setScissor(0,0,0,0);
    try{
-    this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile],this.camera,this.supportSetup.warmupMeshes);
+    this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile],this.camera,[
+     ...this.supportSetup.warmupMeshes,...this.playerBeacon.warmupMeshes,
+    ]);
     this.warmInstanceBuffers(this.lastLight.scene,this.lastLight.scene.children,this.lastLight.camera);
     this.warmInstanceBuffers(this.orchard.scene,this.orchard.scene.children,this.orchard.camera);
    }
@@ -1634,7 +1637,7 @@ export class DepthRenderer {
     realDt, game.roomRevision, floorTime);
    this.siegeBoundary.update(menu || scene ? null : game.siege, p, enemies, floorTime);
   }
-  this.pincerPresentation.update(game, UNIT, realDt, menu);
+  this.pincerPresentation.update(game, UNIT, realDt, menu, reducedMotion);
   const bossFrame = game.boss.snapshot;
   const bossWeight = !menu && bossFrame.active && !bossFrame.defeated;
   const hud = this.hudFraming ??= new HudCombatFraming();
@@ -2090,7 +2093,7 @@ export class DepthRenderer {
    this.roomDepth.update(!menu&&this.tier==='high');
    const hidden=menu||combat.dead||!!scene;
    const reveal=this.graphicsAblation!=='silhouette';
-   this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal);
+   this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal,reducedMotion);
    // The mask needs this frame's pose and depth. Draw it before presentation
    // so the full-resolution canvas stays bound through the HUD draw.
    // Post grade stays on the PR #205 COMBAT_GRADE LUT fast path (preserveVfxChroma handles HDR highlights).

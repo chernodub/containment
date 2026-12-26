@@ -208,6 +208,7 @@ export class ThreatIndicators {
             slot = this.directions.reduce((a, b) => a.life < b.life ? a : b);
         slot.life = .65;
         slot.node.hidden = false;
+        slot.node.style.setProperty('--impact-life', '1');
         slot.node.style.left = `${this.point.x}px`;
         slot.node.style.top = `${this.point.y}px`;
         slot.node.style.setProperty('--angle', `${Math.atan2(this.source.y - this.point.y, this.source.x - this.point.x) + Math.PI / 2}rad`);
@@ -449,7 +450,7 @@ export class ThreatIndicators {
                 continue;
             d.life = Math.max(0, d.life - dt);
             d.node.hidden = !d.life;
-            d.node.style.opacity = String(d.life / .65);
+            d.node.style.setProperty('--impact-life', String(d.life / .65));
         }
     }
     clear(): void {
