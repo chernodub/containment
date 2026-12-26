@@ -93,7 +93,7 @@ const {canTraverseExpedition,hasClearExpeditionShot}=await import(
 const report = {
   profile:human.profile, humanParameters:human.config,
   label, rig, seed, difficulty, policy, preferredDivision, startingMode:resumed?.parent.startingMode??((resumed?.parent.legacy??options.legacy)?'preset':'draft'), drafts:resumed?.state.drafts??[], kitFullDepth:resumed?.state.kitFullDepth??null, hostLoad:{start:loadavg(),logicalCores:cpus().length}, distributionDirectory:distRoot, distributionSourceSHA, distributionAssets, assisted: !!options.assisted, incomingDamageScale: options.assisted ? .15 : 1,
-  campaign: !!options.campaign||!!resumed?.checkpoint.campaign,
+  campaign: resumed ? !!resumed.checkpoint.campaign : !!options.campaign && !options.legacy,
   legacy: resumed?.parent.legacy??!!options.legacy, fastRendering:!!options.fast, lifecycleOnly:!!options['death-probe'], presentation:true, roomLimit, harnessHashes, head: execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
   branch: execFileSync('git',['branch','--show-current'],{encoding:'utf8'}).trim(), started: new Date().toISOString(),
   policyVersion:BOT_POLICY_VERSION, navigationVersion:BOT_NAVIGATION_VERSION,
@@ -380,7 +380,7 @@ try {
   await page.locator('#start').press('Space');
   const difficultyCard = page.locator(`[data-difficulty="${difficulty}"]`);
   await difficultyCard.press('Space');
-  if(options.campaign)await page.locator('#campaign').press('Space');
+  if(report.campaign)await page.locator('#campaign').press('Space');
   await page.locator('#difficulty-begin').press('Space');
   await page.waitForFunction(()=>window.__containmentDebug.game.expedition.run.phase==='starting-boon');
   if(options.legacy) {
