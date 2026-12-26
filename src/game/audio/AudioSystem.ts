@@ -1,3 +1,6 @@
+import { swarms } from '../enemies/speciesTactics';
+import { isBroodSpecies, SPECIES_RIG } from '../enemies/species';
+import { blendBroodVoice, BROOD_CUES, broodCall } from './broodCues';
 import { ARC_STEP_SECONDS } from '../roguelike/elementalImpact';
 import type { GameEffect } from '../../DepthGame';
 import type { CombatSnapshot } from '../combat/CombatSystem';
@@ -79,7 +82,7 @@ const SUPPLIES = {
 } as const satisfies Record<NonNullable<GameEffect['pickupKind']>, string>;
 const SHARD_PITCH = [1, 1.125, 1.25, 1.5, 1.667];
 export const AUDIO_RECIPES: readonly CueRecipe[] = [
-  ...COMBAT_RECIPES, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
+  ...COMBAT_RECIPES, ...BROOD_CUES, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
   ...Object.values(CAMPAIGN_CUES), PURSER_CUE,
 ];
 type Loop = { voice: MixVoice; frame: number; pan: number };
@@ -229,6 +232,9 @@ export class AudioSystem implements GameAudioDirector {
       const score = silent ? Promise.resolve() : this.score.preload(musicDecoder);
       await Promise.all([...synthesized, samples.then(() => {effects = 1; publish();}),
         Promise.all([voices, score]).then(complete)]);
+      if (!this.destroyed && jobs.length && !silent) {
+        for (const call of BROOD_CUES) blendBroodVoice(call, this.buffer(call), this.sfxBuffers);
+      }
     } finally {
       this.decoder = undefined;
       this.synthWorker?.terminate();
@@ -570,12 +576,12 @@ export class AudioSystem implements GameAudioDirector {
       const {elitePower, elitePhase} = effect;
       if (elitePower && elitePower !== 'charge' && elitePhase) {
         const recipe = elitePhase === 'break'
-          ? elitePower === 'link' && ELITE_CUES.link.break
+          ? (elitePower === 'link' || elitePower === 'mend') && ELITE_CUES[elitePower].break
           : ELITE_CUES[elitePower][elitePhase];
         voice = recipe ? this.cue(recipe, {pan: side, distance, minDistanceGain: .58,
           rate: warning ? this.hostileTimeScale : Math.sqrt(this.hostileTimeScale)}) : null;
       } else {
-        voice = this.enemy(family, warning ? 'warning' : 'attack', effect.elite, side, distance, effect.durationMs, cueSeed(`${family}:${effect.id ?? 0}:${effect.x}:${effect.y}`));
+        voice = this.enemy(family, warning ? 'warning' : 'attack', effect.elite, side, distance, effect.durationMs, cueSeed(`${family}:${effect.id ?? 0}:${effect.x}:${effect.y}`), !!effect.meleeShape);
       }
       if (voice && warning && effect.id !== undefined) {
         const id = effect.id;
@@ -889,7 +895,8 @@ export class AudioSystem implements GameAudioDirector {
     // over the first target, but a pile of simultaneous kills has a single body.
     if (rank <= this.burstBodyRank) return;
     this.burstBodyRank = rank;
-    const mass = e.guardian ? .70 : e.pod ? 1.08 : (e.family ? MASS_PITCH[e.family] : undefined) ?? 1;
+    const family = e.family && isBroodSpecies(e.family) ? SPECIES_RIG[e.family] : e.family;
+    const mass = e.guardian ? .70 : e.pod ? 1.08 : (family ? MASS_PITCH[family] : undefined) ?? 1;
     const pitch = mass * (e.elite ? .91 : 1) * (heavy ? .93 : critical ? 1.06 : 1)
       * [1, .97, 1.03, .99][this.nextVariant('contact', 4)];
     const cue: ImpactCueId = blocked ? 'blocked' : e.lethal ? 'kill' : armor ? 'armor' : weapon === 'plasma' ? 'plasma-hit' : 'flesh';
@@ -903,6 +910,11 @@ export class AudioSystem implements GameAudioDirector {
     }, 'contact:' + cue, weapon ? .038 : .075);
     if (!weapon) return;
 
+    // A second click follows a blocked shot as the shield springs back.
+    // Leave the break cue clear when the final plate goes.
+    if (e.shellGuard && !e.plateBroken && this.admitContact('impact:shield', .11, 1)) {
+      this.playCrisp(BULLET_WALL_CUE, {pan, distance, level:.72, rate:.73, delay:.035}, 'shield');
+    }
     // Reinforce the material only when it adds information to the recording.
     const chitin = e.family === 'crawler' || e.family === 'stalker';
     if (armor || blocked || chitin || heavy) {
@@ -971,8 +983,8 @@ export class AudioSystem implements GameAudioDirector {
     this.mixer?.stop(voice, .022);
     this.warnings.delete(id);
   }
-  private enemy(family: string, phase: 'warning' | 'attack' | 'death', elite = false, pan = 0, distance = 0, durationMs?: number, seed = 0): MixVoice | null {
-    const swarm = family === 'crawler' && phase !== 'death';
+  private enemy(family: string, phase: 'warning' | 'attack' | 'death', elite = false, pan = 0, distance = 0, durationMs?: number, seed = 0, melee = false): MixVoice | null {
+    const swarm = swarms(family) && phase !== 'death';
     const warning = phase === 'warning';
     const variation = seed ? .93 + (seed % 111) / 1000 : 1;
     const route = resolveEnemySfx(family, phase, elite);
@@ -983,11 +995,15 @@ export class AudioSystem implements GameAudioDirector {
     const call = stalker && now - (this.lastPlayed.get('stalker:breath') ?? -Infinity) < 1.75 ? this.stalkerCall : 0;
     const clipId = call && this.sfxBuffers.has(STALKER_CALLS[call]) ? STALKER_CALLS[call] : route.clipId;
     const sfx = this.options.loadSamples !== false ? this.sfxBuffers.get(clipId) : undefined;
-    const recipe = enemyRecipe(family, phase, elite);
+    // A volley and a bite from the same head get different warnings.
+    // The species recording is already pitched into its prewarmed buffer.
+    const signature = isBroodSpecies(family) && phase !== 'death' ? broodCall(family, phase, melee) : undefined;
+    const recipe = signature ?? enemyRecipe(isBroodSpecies(family) ? SPECIES_RIG[family] : family, phase, elite);
     const windup = warning && durationMs && durationMs > 0 ? durationMs / 1000 : 0;
-    const length = sfx?.duration ?? recipe.duration;
-    const stretch = windup ? Math.max(.88, Math.min(1.09, length / windup)) : 1;
-    const pitch = route.baseRate * variation * stretch;
+    const length = signature?.duration ?? sfx?.duration ?? recipe.duration;
+    const stretch = windup ? Math.max(signature ? .82 : .88, Math.min(signature ? 1.25 : 1.09, length / windup)) : 1;
+    const baseRate = signature ? (elite ? .94 : 1) : route.baseRate;
+    const pitch = baseRate * variation * stretch;
     // Let the first jaw lock on either side cut through. When a pack keeps
     // advancing, the following calls on that flank should not push the
     // rifle and score back continuously. Preserve the actual strike clock.
@@ -999,13 +1015,15 @@ export class AudioSystem implements GameAudioDirector {
     const level = repeat ? route.level * (warning ? (swarm ? .55 : .66) : .74) : route.level;
     // The source is measured in buffer seconds. Hostile time then stretches
     // both this envelope and the enemy's warning, including mid-windup changes.
-    const voice = this.playSfx(clipId, {
+    const options: VoiceOptions = {
       bus: route.bus, level, priority: route.priority, pan, distance, duckOnDanger: !repeat,
       group: swarm && !elite ? 'swarm' : key, stealOldest: warning,
       rate: pitch * (warning ? this.hostileTimeScale : Math.sqrt(this.hostileTimeScale)),
       duration: windup ? windup * pitch : undefined,
       minDistanceGain: warning ? .58 : undefined,
-    }, key, route.interval, false, recipe);
+    };
+    const voice = signature ? this.cue(signature, options, key, route.interval)
+      : this.playSfx(clipId, options, key, route.interval, false, recipe);
     if (voice && stalker) {
       this.lastPlayed.set('stalker:breath', voice.start);
       this.stalkerCall = (call + 1) % STALKER_CALLS.length;

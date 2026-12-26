@@ -1,4 +1,6 @@
+import {isBroodSpecies, SPECIES_RIG} from '../game/enemies/species';
 import type { ElitePowerSnapshot } from '../game/enemies/elitePowers';
+import {creatureTop} from './OriginalCreatureAnatomy';
 import { EliteMarks } from './EliteMarks';
 import { submitInstances } from './InstanceUploads';
 import * as T from 'three';
@@ -13,6 +15,10 @@ export type HealthBarEntry={
  id?:number;
  x:number;z:number;height:number;health:number;maxHealth:number;
  family?:string;boss?:boolean;barWidth?:number;barHeight?:number;
+ actor?: T.Object3D;
+ /** The actual upper edge, in viewport pixels, for the HUD crest and banked damage. */
+ screenTop?:number;
+ marked?:boolean;
  elite?:boolean;power?:ElitePowerSnapshot;protected?:boolean;
  armor?:number;maxArmor?:number;loss?:number;hits?:number;status?:HealthBarStatus;
  /** 0..1 pure-white overlay across bar fill on damage (75ms decay). */
@@ -156,6 +162,7 @@ export class EnemyHealthBars{
   const hasImpacts=this.impacts.size>0;
   let count=0,pipCount=0,segments=0;
   for(const e of entries){
+   e.screenTop=undefined;
    const fraction=healthFraction(e.health,e.maxHealth);
    const stacks=Math.min(3,e.status?.chillStacks??0),hits=Math.min(5,e.hits??0);
    const armor=healthFraction(e.armor??0,e.maxArmor??0),loss=e.loss??0;
@@ -202,24 +209,37 @@ export class EnemyHealthBars{
    const lethalPop=fraction<=0&&!!impact&&impact.flashAge<HEALTH_BAR_LETHAL_FLASH_SECONDS;
    const hasArmorRail=armor>0||armorBroken>0||armorLoss>0;
    const activeVisual=hits||stacks||e.elite||e.boss||e.power||e.protected||fraction<1||(e.maxArmor&&armor<1)||flash>0||armorBroken>0||hpLoss>0||armorLoss>0;
-   if(hidden||(fraction<=0&&!lethalPop)||(!activeVisual&&!lethalPop)||count>=this.capacity)continue;
+   if(hidden||e.actor?.visible===false||(fraction<=0&&!lethalPop)||(!activeVisual&&!lethalPop)||count>=this.capacity)continue;
    // Camera-space depth preserves pixel size for actors both off-axis and along the deck.
-   const baseY=e.height+.24;
-   const depth=perspective?-this.cameraPoint.set(e.x,baseY,e.z).applyMatrix4(camera.matrixWorldInverse).z:1;
+   // Anchor over the torso and clear the most elevated visible appendage.
+   const rig=e.family&&isBroodSpecies(e.family)?SPECIES_RIG[e.family]:e.family;
+   const top=e.actor&&creatureTop(e.actor,camera);
+   const baseY=top===undefined?e.height+.24:e.height*.42;
+   const point=this.cameraPoint.set(e.x,baseY,e.z).applyMatrix4(camera.matrixWorldInverse);
+   const depth=perspective?-point.z:1;
    if(depth<=0)continue;
+   if(top!==undefined){
+    const center=point.applyMatrix4(camera.projectionMatrix).y;
+    const clearance=(e.power||hits?19:14)+(rig==='brute'?5:0);
+    shakeY+=Math.max(0,(top-center)*viewportHeight*.5)+clearance;
+   }
    const widthPx=e.barWidth??(
     e.boss?56
-     :e.family==='brute'?56
-      :e.family==='carrier'?46
-       :e.family==='stalker'||e.family==='spitter'?38
-        :e.family==='crawler'?34
+     :rig==='brute'?56
+      :rig==='carrier'?46
+       :rig==='stalker'||rig==='spitter'?38
+        :rig==='crawler'?34
          :e.elite?46:36
    );
-   const baseH=e.barHeight??((e.boss||e.elite||e.family==='brute'||e.family==='carrier')?6:5);
+   const baseH=e.barHeight??((e.boss||e.elite||rig==='brute'||rig==='carrier')?6:5);
    const pixel=perPixel*depth,width=widthPx*pixel;
    const barX=e.x+this.right.x*shakeX*pixel+this.up.x*shakeY*pixel;
    const barY=baseY+this.right.y*shakeX*pixel+this.up.y*shakeY*pixel;
    const barZ=e.z+this.right.z*shakeX*pixel+this.up.z*shakeY*pixel;
+   if(e.marked){
+    const y=this.cameraPoint.set(barX,barY,barZ).project(camera).y;
+    e.screenTop=(1-y)*.5*viewportHeight-(hasArmorRail?11:6)-(stacks?6:0);
+   }
    const barH=baseH+Math.max(0,Math.min(3,swell));
    this.dummy.quaternion.copy(camera.quaternion);
    this.dummy.position.set(barX,barY,barZ).addScaledVector(this.up,hasArmorRail?2.5*pixel:0);

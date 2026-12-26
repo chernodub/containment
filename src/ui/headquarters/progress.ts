@@ -1,3 +1,4 @@
+import {BROOD_SPECIES} from '../../game/enemies/species';
 import {SPECIALIZATIONS} from '../../game/combat/specializations';
 import type {WeaponId} from '../../game/combat/types';
 import {PERKS, PERK_IDS, NO_RANKS, isWeapon, validRanks, type Perk, type Outfit} from '../../game/roguelike/outfit';
@@ -23,7 +24,7 @@ export function launchName(id?:Launch|null) {
   const core=ABILITY_CATALOG[id];
   return `${core.name} (${ABILITY_KEYS[core.slot]}) · −${ARMOR_TRADE} armor`;
 }
-export const CREATURES = ['crawler','spitter','brute','stalker','carrier','warden','matron'] as const;
+export const CREATURES = ['crawler','spitter','brute','stalker','carrier',...BROOD_SPECIES,'warden','matron'] as const;
 export type Creature = typeof CREATURES[number];
 export const ARCHIVES = ['specimens','technology','voices'] as const;
 export type Archive = typeof ARCHIVES[number];

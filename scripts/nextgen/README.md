@@ -44,6 +44,17 @@ All fonts must load from `public/fonts/`; CDN font requests, console/page errors
 
 The opt-in `meridian-*` excerpts in [meridian-scenarios.mjs](meridian-scenarios.mjs) pose specific moments on the actual maps. They stage the playhead, player start and camera. Combat framing diagnostics still apply on foot, including the walk to the case. A first-person view or close-up of a sleeper deliberately puts the marine outside the frame. Use a native run to check timing, clearance and transitions.
 
+### Brood studies
+
+```sh
+npm run capture -- --label=brood --burst=1 --scenarios=c6-silhouettes:armory,brood-shoal-high:armory,brood-hunt-high:armory,brood-volley-high:armory,brood-siege-high:armory,brood-kiting-high:armory
+npm run capture -- --label=specimens --scenarios=headquarters-specimens,headquarters-study,headquarters-elite,headquarters-guardian,pause-threats
+```
+
+The four group shots place both ranks on fixed marks. Together with `c6-silhouettes` they cover all 21 standard families. The kiting view stages a mixed pack. Replace `-high` with `-low` to see the same setups on Low. The archive views seed a local collection in the capture session. They use the actual headquarters controls and pause the turntable to show the pose. Use a native desktop campaign to inspect natural encounters, unlocks and damage.
+
+For isolated ranks, chips, breaks, frozen limbs, swing poses and distance meshes see the [Tide sculpting guide](../../tools/assets/actor-remodel/tide/README.md).
+
 ## Native desktop playtest (`npm run playtest`)
 
 Drives the production build through real Playwright mouse and keyboard inputs (`InputController`) from Title → Starting Cache → 20-room campaign. The bot chooses a card; the game itself deals the next draft's Cache when the card is claimed (there is no signal step). Leaving a supply or medical stop deals the next Cache the same way.
@@ -104,7 +115,7 @@ Shows and measures ragdolls, launches, landings and hit reactions on a productio
 
 ```sh
 npm run build
-node scripts/nextgen/bodylab.mjs --dist-dir=dist --label=before --cases=core   # or all, or brute-rocket,hits-stalker
+node scripts/nextgen/bodylab.mjs --dist-dir=dist --label=before --cases=core   # or all 21 species, or viper-rocket,hits-bastion
 node scripts/nextgen/bodylab.mjs --dist-dir=dist --label=before --bench        # nothing else running
 ```
 

@@ -1,3 +1,4 @@
+import {BROOD_SPECIES, isBroodSpecies, SPECIES_RIG, type BroodRig} from '../game/enemies/species';
 import {scheduleActorSkeletons} from './ActorSkeletonScheduling';
 import {extractActorLODs} from './ActorLOD';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -9,18 +10,35 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {prepareFlatActorSkin} from './ActorFlatSkin';
 import {authorActorRegions} from './ActorRegions';
-export const ASSET_NAMES=['marine','dretch','basilisk','marauder','dragoon','tyrant','pistol','rifle','shotgun','plasma','rocket','brood-pod','matron','brute'] as const;
+export const ASSET_NAMES=['marine','dretch','basilisk','marauder','dragoon','tyrant','pistol','rifle','shotgun','plasma','rocket','brood-pod','matron','brute',...BROOD_SPECIES] as const;
 export type AssetName=typeof ASSET_NAMES[number];
+const rigAssets: Record<BroodRig, AssetName> = {
+ crawler:'dretch', stalker:'basilisk', spitter:'marauder', carrier:'dragoon', brute:'brute',
+};
 const templates=new Map<AssetName,GLTF>();
 const pending=new Map<AssetName,Promise<GLTF>>();
 let assetDirectory='assets/models/';
-function loadAsset(name:AssetName,loader:GLTFLoader){
+function loadAsset(name:AssetName,loader:GLTFLoader):Promise<GLTF>{
  const existing=templates.get(name);if(existing)return Promise.resolve(existing);
  const inFlight=pending.get(name);if(inFlight)return inFlight;
  // Share the entire decode, not just its HTTP transfer: each parser owns its
  // embedded images. A failed request must remain retryable on the next boot.
- const url=name==='matron' ? `${import.meta.env.BASE_URL}assets/models/matron.glb` : name==='brood-pod'?`${import.meta.env.BASE_URL}assets/brood-growth/brood-pod${assetDirectory.endsWith('plain/')?'':'-ktx'}.glb`:`${import.meta.env.BASE_URL}${assetDirectory}${name}.glb`;
- const work=loader.loadAsync(url).then(async asset=>{asset.animations.push(...await loadAuthoredMotion(name,loader));registerAsset(name,asset);return asset;}).finally(()=>pending.delete(name));
+ const url=name==='brood-pod'?`${import.meta.env.BASE_URL}assets/brood-growth/brood-pod${assetDirectory.endsWith('plain/')?'':'-ktx'}.glb`:`${import.meta.env.BASE_URL}${assetDirectory}${name}.glb`;
+ const work=loader.loadAsync(url).then(async asset=>{
+  // Share locomotion, construction pose and fallback clips. A strike baked
+  // on this particular skin takes precedence over the shared attack, with
+  // its own contact frame. Each live actor still has an independent mixer.
+  if(isBroodSpecies(name)){
+   const shared=await loadAsset(rigAssets[SPECIES_RIG[name]],loader);
+   const overrides=new Set(asset.animations.map((clip,i)=>{
+    Object.assign(clip,{userData:{...asset.parser.json.animations[i].extras,broodSequence:true}});
+    return clip.name;
+   }));
+   for(const clip of shared.animations)if(!overrides.has(clip.name))asset.animations.push(clip);
+  }else asset.animations.push(...await loadAuthoredMotion(name,loader));
+  registerAsset(name,asset);
+  return asset;
+ }).finally(()=>pending.delete(name));
  pending.set(name,work);return work;
 }
 export function registerAsset(name:AssetName,asset:GLTF){
@@ -30,6 +48,11 @@ export function registerAsset(name:AssetName,asset:GLTF){
   if(mask)node.geometry.setAttribute('k11EmissionRegion',mask);
  });
  const finishLOD=extractActorLODs(asset.scene);
+ // Keep k11Family for semantic rig masks. The reference height is specific
+ // to the skin, including its hood, sail or spines.
+ if(isBroodSpecies(name))asset.scene.traverse(node=>{
+  if(node instanceof T.SkinnedMesh)node.userData.broodSpecies=name;
+ });
  if(name==='matron'||name==='brood-pod')authorActorRegions(asset.scene,false);
  if(['pistol','rifle','shotgun','plasma','rocket'].includes(name)){
   asset.scene.traverse(node=>{
@@ -39,7 +62,7 @@ export function registerAsset(name:AssetName,asset:GLTF){
    }
   });
  }
- if(['marine','tyrant','brute','marauder','basilisk','dretch','dragoon'].includes(name)){authorActorRegions(asset.scene,name==='marine');prepareFlatActorSkin(asset.scene,name,asset.animations);}
+ if(isBroodSpecies(name)||['marine','tyrant','brute','marauder','basilisk','dretch','dragoon'].includes(name)){authorActorRegions(asset.scene,name==='marine');prepareFlatActorSkin(asset.scene,name,asset.animations);}
  asset.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.userData.sharedAsset=true;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const materials=Array.isArray(o.material)?o.material:[o.material];for(const m of materials)if(m instanceof T.MeshStandardMaterial){for(const map of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.emissiveMap])if(map)map.anisotropy=8;}}});
  finishLOD();
  templates.set(name,asset);

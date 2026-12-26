@@ -34,6 +34,7 @@ const options = Object.fromEntries(args.map(arg => {
 }));
 assert(options.forms===undefined||['a','b'].includes(options.forms),'forms must be a or b');
 assert(options.hazard===undefined||['never','healthy','always'].includes(options.hazard),'hazard must be never, healthy or always');
+const startupTimeout=Number(options['startup-timeout-ms']??120000);
 const screenshotTimeout=Number(options['screenshot-timeout-ms']??20000);
 assert(Number.isFinite(screenshotTimeout)&&screenshotTimeout>0,'screenshot-timeout-ms must be positive');
 const distRoot=resolve(String(options['dist-dir']??'dist'));
@@ -333,9 +334,10 @@ async function playScene(s) {
   }
   await wait(verb?120:450);
 }
+let checkpointEntry;
 async function probe(label) {
   await release();
-  const result=await checkpointProbe(page,{label,evidenceDir:resolve(out,'checkpoints'),onPage:listen});
+  const result=await checkpointProbe(page,{label,evidenceDir:resolve(out,'checkpoints'),onPage:listen,startupTimeout,entry:checkpointEntry});
   page=result.page;await enableNative();
   const {page:unused,...receipt}=result;report.checkpoints.push(receipt);
   if(!result.passed)report.defects.push({kind:'checkpoint',label,error:result.error,differences:result.comparison?.differences});
@@ -371,12 +373,12 @@ try {
   if(!options.realtime)await installAudioSpy(context);
   page=await context.newPage();listen(page);
   await page.goto(`http://127.0.0.1:${server.address().port}/containment/?debug=1&seed=${seed}${options.realtime?'&playtest-live=1':''}${encounter.query}`);
-  await page.waitForFunction(()=>!!window.__containmentDebug,undefined,{timeout:Number(options['startup-timeout-ms']??120000)});
+  await page.waitForFunction(()=>!!window.__containmentDebug,undefined,{timeout:startupTimeout});
   await enableNative();
   report.gpu=await page.evaluate(()=>{const r=window.__containmentDebug.renderer,gl=r.renderer.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);});
   if(resumed){
     await page.evaluate(cp=>localStorage.setItem('containment-depth:run:v1',JSON.stringify(cp)),resumed.checkpoint);
-    await page.reload();await page.waitForFunction(()=>!!window.__containmentDebug,undefined,{timeout:Number(options['startup-timeout-ms']??120000)});await enableNative();await page.locator('#continue').press('Space');
+    await page.reload();await page.waitForFunction(()=>!!window.__containmentDebug,undefined,{timeout:startupTimeout});await enableNative();await page.locator('#continue').press('Space');
   }else{
   if(shouldProbe('menu'))await probe('menu');
   for(const [kind,selector]of [['menu-settings','#settings'],['menu-controls','#controls'],['menu-credits','#menu-credits']])if(shouldProbe(kind)){await page.locator(selector).press('Space');await page.locator(kind==='menu-settings'?'.configuration-drawer':kind==='menu-controls'?'.controls-drawer':'.credits-drawer').waitFor({state:'visible'});await probe(kind);}
@@ -541,6 +543,8 @@ try {
       room={hazardKind:s.activeHazard,hazardReward:s.activeHazardReward,id:s.node.templateId,nodeId:s.node.id,depth:s.node.depth,nodeKind:s.node.kind,openingGrammar:s.encounter?.grammar,holdout:!report.legacy&&[9,19].includes(s.node.depth),guardian:s.encounterGuardian,variant:s.variant,condition:s.condition,startedElapsed:s.elapsed,startStats:s.stats,result:'playing',cpuSamples:[],damageSourcesInferred:{},memoryStart:s.memory,boons:[...s.build.mutations,...(s.build.stationCards??[])],loadingHolds:[]};
       room.timingReset=await page.evaluate(()=>{const d=window.__containmentDebug;if(!d.resetStepPerformance)return false;d.resetStepPerformance();return true;});
       room.abilityReceipts={};room.denials={};
+      if (options.checkpoints) checkpointEntry = {run:s.run, build:s.build, stats:s.stats,
+        resources:s.resources, abilities:{overdriveCharge:s.abilities.overdrive.charge}};
       report.rooms.push(room);console.log(`${label}: room ${s.node.depth+1} ${s.node.templateId}`);
       const entryName=`r${s.node.depth+1}-${room.id}-start`;
       await shot(entryName,s);

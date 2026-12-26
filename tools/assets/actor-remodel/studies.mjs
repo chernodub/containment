@@ -1,7 +1,9 @@
 /** Print a studio shot list for a repeatable, isolated model study. */
+import SPECIES_RIG from '../../../src/game/enemies/speciesRigs.json' with { type: 'json' };
 import plan from '../../../scripts/nextgen/studio-plan.mjs';
 
 const names = new Set(process.argv.slice(2));
+const poses = names.delete('--poses');
 const shots = {};
 function add(id, subject) {
   if (names.size && !names.has(id)) return;
@@ -26,10 +28,37 @@ function add(id, subject) {
   if (subject.kind === 'marine') side.subjects[0].pose = 'idle';
   side.cine.camera.eye[1] = 3.42;
   shots[id + '-side'] = side;
+  if (subject.kind === 'enemy' && poses) {
+    if (['brute', 'bastion', 'ram', 'mauler'].includes(subject.family)) {
+      for (const [phase, armorFraction] of [['chipped', .61], ['breached', .28], ['exposed', 0]]) {
+        const pose = structuredClone(shot);
+        Object.assign(pose.subjects[0], { aim: .89, injury: { armorFraction, healthFraction: armorFraction ? 1 : .53 } });
+        shots[id + '-' + phase] = pose;
+      }
+    }
+    const ranged = ['spitter', 'mortar', 'quillback', 'siren'].includes(subject.family);
+    for (const [view, pose, aim, frames] of [
+      ['rear', 'idle', -2.13, 16],
+      ['overhead', 'walk', .43, 26],
+      ['load', ranged ? 'spit' : 'windup', 1.48, 16],
+      ['strike', 'attack', .48, 4],
+      ...(subject.family === 'ram' || id === 'warden' ? [
+        ['coil', 'ram-load', .42, 30], ['charge', 'charge', 1.21, 14], ['stun', 'stun', 1.07, 15],
+      ] : []),
+      ...(id === 'matron' ? [['cast', 'brood', -.3, 25], ['interrupt', 'interrupted', -.3, 9]] : []),
+      ['low', 'idle', 1.04, 18],
+      ['ice', 'frozen', .7, 22],
+    ]) {
+      const copy = structuredClone(shot);
+      Object.assign(copy.subjects[0], { pose, aim, poseFrames: frames, lowDetail: view === 'low', frame: view === 'strike' ? .25 : .91 });
+      if (view === 'overhead') copy.cine.camera.eye = [.025, 9, 1.5];
+      shots[id + '-' + view] = copy;
+    }
+  }
 }
 
 const enemy = (family, aim = 1.04) => ({ kind: 'enemy', family, aim, settleFrames: 90, pose: 'idle', frame: .72, poseFrames: 18 });
-for (const family of ['crawler', 'stalker', 'spitter', 'carrier', 'brute']) {
+for (const family of ['crawler', 'stalker', 'spitter', 'carrier', 'brute', ...Object.keys(SPECIES_RIG)]) {
   for (const elite of [false, true]) {
     add(family + (elite ? '-elite' : '-base'), { ...enemy(family, family === 'stalker' ? 1.31 : 1.04), elite });
   }

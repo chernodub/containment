@@ -1,3 +1,6 @@
+import type {StandardEnemyId} from './enemies/types';
+import {ranged} from './enemies/speciesTactics';
+
 /** Run tuning only; player ability contracts never depend on difficulty.
  * Raised for swarm density (see waves/swarmTuning.ts: SWARM_MELEE_TOKEN_BONUS/SWARM_WINDUP_BONUS).
  * windups/lateWindups bound small-family melee admissions, not warning duration. */
@@ -9,12 +12,19 @@ export const DIFFICULTIES = Object.freeze({
 });
 export function difficultyId(value:unknown):DifficultyId{return value==='story'||value==='veteran'?value:'standard';}
 
+const CONTACT_LIMITS = Object.freeze({
+ crawler:12, stalker:26, spitter:12, carrier:22, brute:42,
+ skate:10, needle:15, leech:10, blister:20,
+ reaper:23, viper:15, harrier:18, mortar:16, quillback:12, siren:18,
+ bastion:34, ram:32, mauler:38, weaver:17, bell:21, choir:15,
+} satisfies Record<StandardEnemyId, number>);
+
 /** Final per-contact ceilings include elite, depth and difficulty scaling. */
 export function incomingDamageLimit(mode:DifficultyId,family:string,depth=0):number {
- const base:Record<string,number>={crawler:12,stalker:26,spitter:12,carrier:22,brute:42};
+ const base=Object.hasOwn(CONTACT_LIMITS,family)?CONTACT_LIMITS[family as StandardEnemyId]:45;
  const depthScale=mode==='story'?1:1+Math.max(0,depth-3)/16*(mode==='veteran'?.14:.45);
  const cap=mode==='story'?45:mode==='veteran'?48:54;
- return Math.min(cap,(base[family]??45)*(family==='spitter'?1:1.1)*(mode==='story'?.7:mode==='veteran'?1.3:1)*depthScale);
+ return Math.min(cap,base*(ranged(family)?1:1.1)*(mode==='story'?.7:mode==='veteran'?1.3:1)*depthScale);
 }
 
 /** Each target takes the strongest triggered boon at full damage per window.

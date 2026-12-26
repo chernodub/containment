@@ -81,6 +81,10 @@ Your suit shows your two strongest Divisions on the helmet and shoulders. The le
 - **Suit perks** stack. Field Weld repairs armor after a clear, Trauma Case adds medkits at launch, Grenade Press replenishes grenades and Second Pulse brings you back from one lethal hit per run. Buy higher ranks to strengthen each perk.
 - **Service bays** supply one extra benefit. Restore the Foundry for 25 armor, Relay for 75 credits or Nursery for a medkit. Upgrade a bay to recall a discovered Dash, Overdrive or Power Core at a cost of 35 starting armor. Select the monitors to inspect scans, pin blueprints and hear the passengers’ recordings with transcripts.
 
+**Pause → Threats** shows enemies in view, with a portrait and advice for each attack. Active warnings come first. You can also review enemies defeated earlier in the run.
+
+**Specimens** records the 21 enemy families and two guardians. Defeat a creature in Expedition or Infinite to recover its scan. In **Headquarters → Service bays → Specimens**, choose **Inspect in 3D** to compare standard and elite forms. Drag or use the arrow keys to turn, scroll or use + and − to zoom, and press Home to reset the view. Press Space while the model has focus to pause or play. Select **1×** to slow an attack to **0.4×** and see which limb leads it.
+
 Each defeat or victory pays one part, plus one on your first return or a run with a new scan, blueprint or distance record. Every two sectors cleared add one part. Victory adds two more. Infinite earns parts every three levels gained, up to five extra, and keeps its own starting conditions. Parts stop accruing when you can afford every remaining upgrade.
 
 Headquarters and checkpoints save separately in this browser. **Continue** keeps the weapon specialization, suit ranks and support that you took on that run. **Quick start** uses your latest equipment.
@@ -89,9 +93,10 @@ Headquarters and checkpoints save separately in this browser. **Continue** keeps
 <summary><strong>Field notes</strong> · Waves, supplies and saves</summary>
 
 - Expedition waves can overlap. The counter tracks the whole room, so watch the hatches while you finish off a group. In Awakening Bay, circle the recovery trolley to split the pack.
+- Quillbacks fire four needles with a gap down the middle. Move out of the Mortar’s circle and stay out until the acid clears. Fire on the Weaver to cut its ally’s shield, or interrupt the Choir before it can mend a wound.
 - When several boons hit the same enemy within 450 ms, the strongest hit counts in full. The others deal 58% damage on Standard and 55% on Veteran. Relaxed keeps every hit at full strength.
 - Boon and status damage and kills earn 46% of the usual Overdrive charge on Standard and 44% on Veteran. Direct hits with weapons and active abilities still earn full charge.
-- On Standard and Veteran, every five swarm crawlers restore 3 armor, up to 6 per room. From room 5, they restore 2 armor per five kills, up to 16 per room. On Veteran that drops to 1 armor per five kills and 6 per room from room 11. Watch for elites that resist freezes and launches in the final six rooms.
+- Every five small swarm kills restore armor. The smaller Crawlers, Skates, Needles, Leeches and Blisters all count. Relaxed restores 3 armor per five. Standard and Veteran start at 3 per five, with a 6-armor room limit for issued suits. From room 5 the rate is 1 per five, up to 12 armor per room. On Veteran the limit drops to 8 from room 11.
 - Infinite changes attack patterns every 45 seconds. Follow the gold arrow to a timed supply drop for a grenade and a shard sweep. Reserves are unlimited. You still have to reload.
 - Each Infinite level earns a draft or service stop. Extra XP carries over. After the last stop, the late rewards repeat and you keep your build.
 - Expedition checkpoints include pending rewards when browser storage is available. **Continue** restores the last checkpoint. Death clears it. Leaving Infinite ends that run and keeps your Expedition checkpoint safe. Your best survival time is stored on this device.

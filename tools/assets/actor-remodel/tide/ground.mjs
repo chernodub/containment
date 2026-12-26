@@ -1,0 +1,88 @@
+import { Vector3 } from 'three';
+
+// Landmarks on the underside of the actual sculpts. Pick the shared
+// articulation up the chain for multi-part weapons (e.g. the two moving
+// halves of the Reaper claw) so the contact never pries them apart.
+export function deckGuides(id, joints, names, matrices) {
+  function guide(pivot, end, ...tips) {
+    const i = names.get(end);
+    if (i === undefined || !names.has(pivot)) throw Error('Missing ground joint ' + id + ' / ' + end);
+    const bone = joints[i];
+    const local = tips.map(([x, y, z, pad = 0]) =>
+      [...new Vector3(x, y, z).applyMatrix4(matrices[i]).toArray(), pad]);
+    const parent = pivot !== end;
+    if (parent && !joints[names.get(pivot)].listChildren().includes(bone)) throw Error('Disconnected ' + end);
+    const deckContact = {parent, local};
+    bone.setExtras({...bone.getExtras(), deckContact});
+    return deckContact;
+  }
+  for (const [s, suffix] of [[-1, '.R'], [1, '.L']]) {
+    const wrist = 'claw' + suffix, fore = s < 0 ? 'leg0_lower' : 'leg5_lower';
+    // A palm transfers load to the heel of the hand. Its lowest pad is
+    // different on each sculpture, even with compatible forearm motion.
+    const heel = {
+      brute:    [[2.932, 2.91*s, .658], [2.446, 3.75*s, .67]],
+      ram:      [[2.521, 2.91*s, .648], [2, 2.91*s, .648], [3.31, 3.418*s, .682]],
+      mauler:   [[2.645, 2.98*s, .673], [3.156, 3.006*s, .729]],
+      bastion:  [[2.57, 3*s, .658], [3.532, 4.183*s, .659], [1.815, 2.93*s, .682]],
+    }[id];
+    if (heel) {
+      const arm = suffix.toLowerCase();
+      guide('forearm' + arm, 'claw' + arm, ...heel).plant = .205;
+    }
+    if (id === 'bastion') {
+      const valve = 'guard' + suffix.toLowerCase();
+      guide(valve, valve, [2.771, 4.353*s, 2.147]);
+    }
+    if (id === 'reaper') {
+      const plate = 'mandiblePlate' + suffix;
+      guide(plate, plate, [1.305, .334*s, 1.271], [1.271, .424*s, 1.256]);
+    }
+    if (id === 'stalker' || (id === 'reaper' && s > 0)) {
+      // The wrist socket has a thick, rounded heel. Preserve its radius
+      // before rolling the finer cutting edge into contact.
+      const elbow = 'arm_mid' + suffix;
+      guide(elbow, elbow, [1.132, .549*s, .777, id === 'reaper' ? .555 : .39]);
+    }
+    if (id === 'stalker') {
+      guide(wrist, 'scythe' + suffix,
+        [-1.296, 1.696*s, .966], [-.871, 1.732*s, 1.475], [-.704, 1.702*s, 1.569],
+        [.822, .902*s, 1.557], [.654, 1.061*s, 1.651], [-.338, 1.571*s, 1.67]);
+    }
+    if (id === 'harrier') guide(wrist, wrist, [.576, .927*s, 1.471], [.282, 1.12*s, 1.257]);
+    if (id === 'leech') {
+      const rear = s < 0 ? 'leg2_lower' : 'leg3_lower';
+      guide(rear, rear, [-.791, .346*s, .018]);
+      guide(fore, fore, [.739, .378*s, .015], [.736, .556*s, .011]);
+    }
+    if (id === 'skate') {
+      const rear = s < 0 ? 'leg2_lower' : 'leg3_lower';
+      guide(rear, rear, [-.713, .502*s, .022]);
+      guide(fore, fore, [.63, .49*s, .022]);
+    }
+    if (id === 'spitter' || id === 'mortar') {
+      const pad = 'hand2' + suffix;
+      guide('hand1' + suffix, pad, [3.28, 1.917*s, .044]);
+    }
+    if (id === 'carrier') guide(wrist, wrist, [6.712, 2.595*s, .425]);
+    if (id === 'needle') {
+      const rear = s < 0 ? 'leg2_lower' : 'leg3_lower';
+      guide(rear, rear, [-.94, .455*s, .016]);
+      guide(fore, fore, [.724, .515*s, .016]);
+    }
+  }
+  if (id === 'reaper') {
+    guide('claw.L', 'claw.L', [-2.309, 1.348, 1.057], [-1.861, 1.735, 1.223]);
+    guide('claw.L', 'harpe.L', [-1.319, 1.284, 1.675], [-.632, 1.179, 2.001],
+      [-.222, 1.083, 2.067], [.138, .87, 1.93], [-.649, 1.13, 1.954]);
+    guide('claw.R', 'claw.R', [.496, -.772, 1.249], [.267, -1.138, 1.171], [.734, -.593, 1.193]);
+  }
+  if (id === 'brute') guide('neck', 'jaw', [3.996, .138, 2.912], [3.996, -.138, 2.912]);
+  if (id === 'ram') guide('neck', 'jaw', [4.413, 0, 2.23], [4.231, 0, 2.073]);
+  if (id === 'harrier') guide('sting', 'sting', [-2.68, 0, 1.308]);
+  if (id === 'leech') {
+    guide('crop', 'crop', [-.855, -.064, .194]);
+    guide('crop', 'fluke', [-1.277, .032, .278], [-1.054, -.062, .212]);
+  }
+  if (id === 'matron') guide('skull', 'skull', [0, .322, 1.271]);
+}

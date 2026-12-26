@@ -280,6 +280,11 @@ export class AuthoredEnemyMotion {
                 }
                 sampled = this.player.sample(strike, T.MathUtils.lerp(impact / strikeDuration, 1, first ? 0 : this.progress), dt);
             } else {
+                // Both clips were cut from one continuous take. Extrapolating
+                // the last sweep velocity into recovery drives planted feet
+                // through the deck. Preserve the authored turn at the seam.
+                if (this.phase === 'recovery' && this.player.isCurrent(strike)
+                    && this.player.graph.clip(base)?.userData?.broodSequence) this.player.snapNext();
                 sampled = this.player.sample(base, this.phase === 'approach' ? anticipation : this.progress, dt, .075);
             }
         } else if (this.exposedIce) {

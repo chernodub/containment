@@ -1,5 +1,6 @@
 import {hasClearExpeditionShot} from './game/world/expeditionGeometry';
 import {aimPointer} from './aimPointer';
+import {ranged} from './game/enemies/speciesTactics';
 import type {DepthGame,GameInput} from './DepthGame';
 import type {DepthRenderer} from './render/DepthRenderer';
 const WEAPONS=['pistol','rifle','shotgun','plasma','rocket'] as const;
@@ -102,7 +103,7 @@ export class InputController {
     if(!this.view.visible(t.x,t.y)){
      if(distance>430)continue;
      const enemy=this.game.enemies.getSnapshot(t.id);
-     if(!(enemy?.type==='spitter'||enemy?.pendingAttack||enemy?.chargeMs||
+     if(!(enemy&&ranged(enemy.type)||enemy?.pendingAttack||enemy?.chargeMs||
       enemy?.meleePhase==='windup'||enemy?.meleePhase==='strike'||t.id===-1))continue;
     }
     if(!hasClearExpeditionShot(this.game.geometry,player,t))continue;

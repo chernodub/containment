@@ -1,3 +1,5 @@
+import {MORTAR_WINDUP_MS, QUILL_ANGLES, QUILL_WINDUP_MS, ranged, shoots} from '../../game/enemies/speciesTactics';
+import {supportPower} from '../../game/enemies/elitePowers';
 import type {DepthGame} from '../../DepthGame';
 import './tacticalMarkers.css';
 import {setHudAttribute, setHudHidden, setHudProperty, setHudText} from './dom';
@@ -58,6 +60,7 @@ type Candidate = {
     shotTargetX?:number;
     shotTargetY?:number;
     shotCharge: number;
+    shotFamily?: EnemySnapshot['type'];
     tactical: '' | 'arrival' | 'sealed' | 'cleanup';
     approaching: boolean;
     point: ScreenPoint;
@@ -94,7 +97,7 @@ const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 /** The mouth closes on the actual windup clock. Each lick of heat narrows
  * along the true bearing. The last tip stops at the projected cover hit. */
-function paintShot(marker: Marker, end: number, charge: number, blocked: boolean) {
+function paintShot(marker: Marker, end: number, charge: number, blocked: boolean, family?: EnemySnapshot['type']) {
     const span = Math.max(0, end - 16);
     const along = (t: number) => Math.round((16 + span * t) * 10) / 10;
     const jaw = 14 - 7 * charge;
@@ -103,7 +106,23 @@ function paintShot(marker: Marker, end: number, charge: number, blocked: boolean
         M-2 ${17+jaw} Q6 23 14 15 Q13 25 6 25 L8 23Z
         M-4 16 Q${pinch} ${13-3*charge} 16 16 Q9 ${19+4*charge} -4 16Z`;
     let light = 'M3 16Q11 13 16 16Q9 18 3 16Z';
-    if (span > 96) {
+    // Keep these launch cues at the edge. The world pass owns the four
+    // clipped rays and the landing pool. A centre streak would lie across
+    // the Quillback's safe gap or across an empty patch under the shell.
+    if (family === 'quillback') {
+        const length = 17 + 10 * charge;
+        for (const angle of QUILL_ANGLES) {
+            const tip = 16 + Math.tan(angle) * length * 1.33;
+            const y = 16 + (tip - 16) * .48;
+            ink += `M11 16 Q21 ${y-3.4} ${16+length} ${tip} Q21 ${y+3.4} 11 16Z`;
+            light += `M16 ${y-.7} L${13+length} ${tip} L19 ${y+1}Z`;
+        }
+    } else if (family === 'mortar') {
+        // The small bead swells into the mouth before launch.
+        const tip = 25 + charge * 9;
+        ink += `M4 16 C18 10 16 -1 ${tip} 9 Q${tip+7} 17 ${tip-2} 21 C20 26 19 17 4 16Z`;
+        light += `M15 14 Q${tip-8} 3 ${tip} 11 Q${tip-6} 9 15 14Z M${tip-3} 12q5 1 1 6Z`;
+    } else if (span > 96) {
         // Separate tapered cuts fan away from the mouth, then draw
         // together as pressure builds. Leave air between the strokes.
         const push = .062 * charge;
@@ -233,8 +252,8 @@ export class ThreatIndicators {
             attack.x = e.x;
             attack.y = e.y;
             attack.angle = e.angle ?? Math.atan2(player.y - e.y, player.x - e.x);
-            attack.life = e.family === 'spitter' ? 3 : .3;
-            attack.ranged = e.family === 'spitter';
+            attack.ranged = (e.family === 'spitter' || e.family === 'quillback') && !e.meleeShape;
+            attack.life = attack.ranged ? 3 : .3;
             this.recentAttack = index;
         }
         if (e.type !== 'hurt')
@@ -257,7 +276,7 @@ export class ThreatIndicators {
         slot.node.style.setProperty('--angle', `${Math.atan2(this.source.y - this.point.y, this.source.x - this.point.x) + Math.PI / 2}rad`);
     }
     private inFlight(enemy: EnemySnapshot, player: Point, bullets?: readonly ThreatBullet[]): boolean {
-        if (enemy.type !== 'spitter')
+        if (!shoots(enemy.type))
             return false;
         if (!bullets) {
             for (const attack of this.attacks)
@@ -281,7 +300,7 @@ export class ThreatIndicators {
         }
         return false;
     }
-    private consider(id: number, kind: ThreatKind, x: number, y: number, distance: number, attacking: boolean, inFlight: boolean, radius = 16, approaching = true, shotCharge = -1, aimX = x, aimY = y, tactical: Candidate['tactical'] = '', clipLane?: DepthGame['clipHostileLane']): void {
+    private consider(id: number, kind: ThreatKind, x: number, y: number, distance: number, attacking: boolean, inFlight: boolean, radius = 16, approaching = true, shotCharge = -1, aimX = x, aimY = y, tactical: Candidate['tactical'] = '', clipLane?: DepthGame['clipHostileLane'], shotFamily?: EnemySnapshot['type']): void {
         if (!tactical && kind !== 'boss' && !attacking && distance > 1000)
             return;
         projectWorld(this.renderer, x, y, this.point);
@@ -331,6 +350,7 @@ export class ThreatIndicators {
         candidate.tactical = tactical;
         candidate.shotCharge = shotCharge;
         candidate.shotBlocked = false;
+        candidate.shotFamily = shotFamily;
         if (shotCharge >= 0) {
             const lane = clipLane?.({x, y}, {x: aimX, y: aimY});
             candidate.shotBlocked = lane?.blocked;
@@ -364,14 +384,15 @@ export class ThreatIndicators {
             if (enemy.health <= 0 || enemy.alpha < .2)
                 continue;
             const power = enemy.elitePower;
-            const casting = power && power.id !== 'link' && (power.phase === 'warning' || power.phase === 'active');
+            const casting = power && !supportPower(power.id) && (power.phase === 'warning' || power.phase === 'active');
             const lance = power?.id === 'lance' && power.phase === 'warning' ? power : undefined;
             const flight = !bullets && this.inFlight(enemy, player), attacking = casting || enemy.windupMs > 0 || enemy.chargeMs > 0 || enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike' || !!enemy.pendingAttack || flight;
-            const kind: ThreatKind = enemy.champion ? 'champion' : enemy.elite ? 'elite' : enemy.type === 'spitter' ? 'ranged' : 'standard';
-            const winding = enemy.type === 'spitter' && enemy.pendingAttack === 'spit' && enemy.windupMs > 0;
+            const kind: ThreatKind = enemy.champion ? 'champion' : enemy.elite ? 'elite' : ranged(enemy.type) ? 'ranged' : 'standard';
+            const winding = shoots(enemy.type) && enemy.pendingAttack === 'spit' && enemy.windupMs > 0;
+            const duration = enemy.type === 'quillback' ? QUILL_WINDUP_MS : enemy.type === 'mortar' ? MORTAR_WINDUP_MS : 500;
             this.consider(enemy.id, kind, enemy.x, enemy.y, Math.hypot(enemy.x - player.x, enemy.y - player.y), attacking, flight, enemy.radius, (player.x - enemy.x) * enemy.velocityX + (player.y - enemy.y) * enemy.velocityY > 0,
-                lance ? clamp(1 - lance.remainingMs / lance.durationMs) : winding ? clamp(1 - enemy.windupMs / 500) : -1,
-                lance?.endX ?? enemy.lockX, lance?.endY ?? enemy.lockY, cleanup && !attacking ? 'cleanup' : '', winding ? clipLane : undefined);
+                lance ? clamp(1 - lance.remainingMs / lance.durationMs) : winding ? clamp(1 - enemy.windupMs / duration) : -1,
+                lance?.endX ?? enemy.lockX, lance?.endY ?? enemy.lockY, cleanup && !attacking ? 'cleanup' : '', winding && enemy.type === 'spitter' ? clipLane : undefined, winding ? enemy.type : undefined);
         }
         let releaseShown=false;
         const windingShot=enemies.some(enemy=>enemy.pendingAttack==='spit'&&enemy.windupMs>0);
@@ -481,7 +502,7 @@ export class ThreatIndicators {
             marker.node.style.setProperty('--bearing', `${bearing}rad`);
             if (shot) {
                 const end = lastStroke ? 16 + Math.hypot(laneX, laneY) * 32 / (30 * scale) : 64;
-                paintShot(marker, end, candidate.shotCharge, !!candidate.shotBlocked);
+                paintShot(marker, end, candidate.shotCharge, !!candidate.shotBlocked, candidate.shotFamily);
             } else {
                 setHudAttribute(marker.glyph, 'd', candidate.tactical === 'sealed' ? 'M3 9l3 11h20l3-11-8 5-5-8-5 8z' : candidate.tactical === 'arrival' ? 'M6 24V8h20v16M11 24v-5h10v5' : candidate.tactical === 'cleanup' ? 'M6 11V6h5m10 0h5v5m0 10v5h-5m-10 0H6v-5M16 13v6' : shapePaths[candidate.kind]);
             }
@@ -490,7 +511,7 @@ export class ThreatIndicators {
             setHudHidden(marker.count, count <= 1);
             setHudText(marker.count, count > 1 ? String(count) : '');
             setHudAttribute(marker.node, 'data-count', String(count));
-            marker.node.setAttribute('aria-label', candidate.tactical==='sealed'?'Sealed entry':`${count > 1 ? `${count} threats, ` : ''}${candidate.kind}, ${formatDistance(candidate.distance)}${shot ? candidate.inFlight ? ', incoming projectile' : candidate.shotBlocked ? ', shot blocked by cover' : ', shot charging' : candidate.attacking ? ', attacking' : ''}`);
+            marker.node.setAttribute('aria-label', candidate.tactical==='sealed'?'Sealed entry':`${count > 1 ? `${count} threats, ` : ''}${candidate.kind}, ${formatDistance(candidate.distance)}${shot ? candidate.inFlight ? ', incoming projectile' : candidate.shotFamily === 'quillback' ? ', four quills charging' : candidate.shotFamily === 'mortar' ? ', acid shell charging' : candidate.shotBlocked ? ', shot blocked by cover' : ', shot charging' : candidate.attacking ? ', attacking' : ''}`);
         }
         for (const marker of this.markers) {
             if (marker.node.hidden === marker.active) marker.node.hidden = !marker.active;

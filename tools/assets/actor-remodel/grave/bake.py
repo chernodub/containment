@@ -102,7 +102,7 @@ def noise(x, y, z):
     return blend(z - w, xy(i), xy(i + 1973))
 
 
-def surface(data, out):
+def surface(data, out, finish=None):
     valid = data[:, :, 6] >= 0
     x, y, z, ao, t, rim, index = data[valid].T
     index = index.round().astype(int)
@@ -197,6 +197,8 @@ def surface(data, out):
         ("sac", (54, 6, 24)),
     ):
         emission += (tissue(label) * clamp(tone - 0.08))[:, None] * glow
+    if finish:
+        finish(color, rough, height, emission, tissue, x, y, z, t, rim, ao, coarse, pock, grit, vein)
     maps = np.zeros((*valid.shape, 10))
     maps[valid] = np.column_stack((color, 255 * ao, rough, 5 + shell * 9, height, emission))
     # Pad the islands before differentiating relief to avoid raised UV seams.
@@ -244,7 +246,7 @@ def export(obj, path):
     print(path, len(rows), len(faces) // 3, flush=True)
 
 
-def publish(obj, paint, regions, weights, out, apply):
+def publish(obj, paint, regions, weights, out, apply, finish=None, lod=0.46, limit=None):
     mesh = obj.data
     attr = mesh.attributes.new("region", "INT", "FACE")
     attr.data.foreach_set("value", regions)
@@ -260,8 +262,13 @@ def publish(obj, paint, regions, weights, out, apply):
     )
     bpy.ops.object.mode_set(mode="OBJECT")
     print("Baking", len(mesh.polygons), "triangles", flush=True)
-    surface(raster(mesh, paint, 1024), out)
+    surface(raster(mesh, paint, 1024), out, finish)
+    # Retain the fully detailed bake for both game meshes. Reduce only
+    # after UV layout so simplifying a rib cannot change its painted edge.
+    if limit and len(mesh.polygons) > limit:
+        apply(obj, "DECIMATE", ratio=limit / len(mesh.polygons))
+        apply(obj, "TRIANGULATE")
     export(obj, out / "high.json")
-    apply(obj, "DECIMATE", ratio=0.46)
+    apply(obj, "DECIMATE", ratio=lod)
     apply(obj, "TRIANGULATE")
     export(obj, out / "low.json")

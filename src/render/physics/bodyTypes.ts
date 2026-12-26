@@ -1,3 +1,6 @@
+import {BROOD_SPECIES, SPECIES_RIG} from '../../game/enemies/species';
+import {enemyMassProfile} from '../../game/enemies/massProfiles';
+
 /** Shared vocabulary for heavy bodies. Presentation only: nothing here may
  * reach combat, navigation, saves or any other simulation state. */
 
@@ -14,7 +17,7 @@ export type BodyClass = Readonly<{
   tone: number;
 }>;
 
-export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
+const RIG_CLASS: Readonly<Record<string, BodyClass>> = {
   crawler: {kg: 35, restitution: .05, tone: .16},
   stalker: {kg: 70, restitution: .04, tone: .22},
   spitter: {kg: 95, restitution: .03, tone: .26},
@@ -24,6 +27,13 @@ export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
   matron: {kg: 800, restitution: 0, tone: .6},
   warden: {kg: 900, restitution: 0, tone: .6},
   queen: {kg: 2000, restitution: 0, tone: .6},
+};
+
+export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
+  ...RIG_CLASS,
+  ...Object.fromEntries(BROOD_SPECIES.map(id => [
+    id, {...RIG_CLASS[SPECIES_RIG[id]], kg: enemyMassProfile(id).kg},
+  ])),
 };
 
 export function bodyClass(family: string): BodyClass {

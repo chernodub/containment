@@ -1,14 +1,16 @@
 import * as T from 'three';
 import type { GameEffect } from '../../DepthGame';
 import type { EnemySnapshot } from '../../game/enemies/EnemySystem';
+import type { ActorModel } from '../models';
 import type { Telegraph } from './TelegraphBatch';
 
 // Frame codes 0–3 belong to the native union, firing cues and recovery flecks.
-const LANCE = 4, RING = 5, LINK = 6, SNAP = 7;
+const LANCE = 4, RING = 5, LINK = 6, SNAP = 7, MEND = 8, SEVER_MEND = 9;
 const WHITE = new T.Color(0xffffff);
 
 type Cue = Telegraph & {
   frame:number; active:boolean; progress:number; elevation:number;
+  owner?: number; strand?: {start:T.Vector3; end:T.Vector3};
   angle:number; length:number; width:number; radius:number; innerRadius:number;
 };
 function cue(): Cue {
@@ -36,15 +38,19 @@ export class EliteTelegraphs {
   private readonly snaps=Array.from({length:8},()=>({...cue(),durationMs:0}));
   private cursor=0;
   private readonly dummy=new T.Object3D();
+  private readonly long=new T.Vector3();
+  private readonly across=new T.Vector3();
+  private readonly face=new T.Vector3();
   readonly protectedIds=new Set<number>();
 
-  sync(enemies:readonly EnemySnapshot[]) {
+  sync(enemies:readonly EnemySnapshot[], actors?: ReadonlyMap<number,ActorModel>) {
     this.count=0;
     this.protectedIds.clear();
     for(const enemy of enemies){
       const p=enemy.elitePower;
       if(!p || enemy.health<=0 || p.id==='charge' || (p.phase!=='warning' && p.phase!=='active'))continue;
       const s=this.live[this.count]??=cue();
+      s.owner=undefined;
       if(p.id==='ring'){
         if(!p.outerRadius || !p.innerRadius || p.innerRadius>=p.outerRadius)continue;
         s.shape='shockwave';
@@ -59,10 +65,18 @@ export class EliteTelegraphs {
         s.elevation=.04;
       }else{
         if(p.endX===undefined || p.endY===undefined)continue;
-        if(p.id==='link'){
+        if(p.id==='link'||p.id==='mend'){
           if(p.targetId===undefined)continue;
-          if(p.phase==='active')this.protectedIds.add(p.targetId);
-          lane(s,p.x,p.y,p.endX,p.endY,.22,LINK);
+          if(p.id==='link' && p.phase==='active')this.protectedIds.add(p.targetId);
+          lane(s,p.x,p.y,p.endX,p.endY,p.id==='mend'?.32:.22,p.id==='mend'?MEND:LINK);
+          const source=actors?.get(enemy.id),target=actors?.get(p.targetId);
+          if(source?.outlet && target){
+            const strand=s.strand??={start:new T.Vector3(),end:new T.Vector3()};
+            source.outlet(strand.start);
+            target.root.getWorldPosition(strand.end);
+            strand.end.y+=target.height*.61;
+            s.owner=enemy.id;
+          }
         }else{
           if(!p.width)continue;
           lane(s,p.x,p.y,p.endX,p.endY,p.width/32,LANCE);
@@ -77,7 +91,20 @@ export class EliteTelegraphs {
   snap(e:GameEffect) {
     if(e.targetX===undefined || e.targetY===undefined)return;
     const s=this.snaps[this.cursor++%this.snaps.length];
-    lane(s,e.x,e.y,e.targetX,e.targetY,.22,SNAP);
+    const mend=e.elitePower==='mend';
+    lane(s,e.x,e.y,e.targetX,e.targetY,mend?.32:.22,mend?SEVER_MEND:SNAP);
+    s.owner=undefined;
+    // The broken ends recoil from the last visible strand even if an
+    // actor has already been released to the pool on this same tick.
+    if(e.id!==undefined) for(let i=0;i<this.count;i++){
+      const last=this.live[i];
+      if(last.owner!==e.id || !last.strand)continue;
+      const strand=s.strand??={start:new T.Vector3(),end:new T.Vector3()};
+      strand.start.copy(last.strand.start);
+      strand.end.copy(last.strand.end);
+      s.owner=e.id;
+      break;
+    }
     s.active=true;
     s.durationMs=Math.max(1,e.durationMs??200);
     s.progress=0;
@@ -114,14 +141,28 @@ export class EliteTelegraphs {
   private write(mesh:T.InstancedMesh,index:number,s:Cue) {
     if(index>=mesh.instanceMatrix.count)return index;
     const ring=s.frame===RING,half=ring?0:s.length*.5;
-    // The guard's threads bow away from the contact line, then draw back
-    // into the two bodies. Only enlarge the drawing surface for that slack.
-    const a = ring ? s.radius : half;
-    const b = ring ? s.innerRadius : s.frame >= LINK ? .38 : s.width * .5;
-    this.dummy.position.set(s.x+Math.cos(s.angle)*half,s.elevation,s.z+Math.sin(s.angle)*half);
-    this.dummy.rotation.set(-Math.PI/2,0,-s.angle);
-    this.dummy.scale.set(a,ring?a:b,1);
-    this.dummy.updateMatrix();
+    // Keep room for bowed threads around the native line.
+    const b=ring?s.innerRadius:s.frame>=MEND?.245:s.frame>=LINK?.38:s.width*.5;
+    let a=ring?s.radius:half;
+    if(s.owner!==undefined && s.strand){
+      // Tilt only the visible silk. The priority mask and proximity queries
+      // retain the native endpoints and the ground projection of the link.
+      const {start,end}=s.strand;
+      this.long.subVectors(end,start);
+      a=this.long.length()*.5;
+      if(a<.001)return index;
+      this.across.set(this.long.z,0,-this.long.x);
+      if(this.across.lengthSq()<1e-8)this.across.set(1,0,0);
+      this.across.normalize().multiplyScalar(b);
+      this.face.crossVectors(this.long,this.across).normalize();
+      this.dummy.position.addVectors(start,end).multiplyScalar(.5);
+      this.dummy.matrix.makeBasis(this.long.multiplyScalar(.5),this.across,this.face).setPosition(this.dummy.position);
+    }else{
+      this.dummy.position.set(s.x+Math.cos(s.angle)*half,s.elevation,s.z+Math.sin(s.angle)*half);
+      this.dummy.rotation.set(-Math.PI/2,0,-s.angle);
+      this.dummy.scale.set(a,ring?a:b,1);
+      this.dummy.updateMatrix();
+    }
     mesh.setMatrixAt(index,this.dummy.matrix);
     mesh.setColorAt(index,WHITE);
     mesh.geometry.getAttribute('effectFrame').setX(index,s.frame);
@@ -226,6 +267,28 @@ vec4 guardThread(vec2 p,vec4 shape,float flash,bool snap){
 vec4 eliteInk(vec2 p,float frame,vec4 shape,float flash){
   float t=shape.z;
   bool released=shape.w>.5;
+  if(frame>7.5){
+    // A soft pulse travels from the Choir to the wound. A fixed spine
+    // remains legible from either side when motion is reduced.
+    float u=.5+.5*p.x;
+    float phase=u*shape.x*5.-3.*t*warningMotion;
+    float fork=abs(abs(p.y)-(.31+.14*sin(phase)));
+    float veins=1.-smoothstep(.067,.23,fork);
+    float node=length(vec2((fract(phase*.21)-.5)*3.,p.y));
+    float flow=1.-smoothstep(.20,.52,node);
+    float filled=released?1.-t:1.-smoothstep(t-.07,t+.04,u);
+    if(frame>8.5){
+      // A broken capillary drains from its midpoint to both open ends.
+      float edge=abs(p.x)-(.035+.96*t);
+      float flare=1.-smoothstep(.0,.125,abs(edge-.085));
+      vec3 torn=mix(vec3(.016,.14,.12),vec3(.17,.95,.48),veins);
+      torn=mix(torn,vec3(.85,1.,.58),flare);
+      return vec4(torn,(1.-t)*smoothstep(.0,.065,edge)*(1.-smoothstep(.53,.81,abs(p.y))));
+    }
+    vec3 silk=mix(vec3(.016,.14,.12),vec3(.17,.95,.48),veins);
+    silk=mix(silk,vec3(.81,1.,.51),flow*(.57+.43*filled));
+    return vec4(silk,max(flow,1.-smoothstep(.52,.81,abs(p.y)))*(.32+.68*filled));
+  }
   if(frame>5.5)return guardThread(p,shape,flash,frame>6.5);
   bool ring=frame>4.5;
   vec2 q=p*shape.xy;

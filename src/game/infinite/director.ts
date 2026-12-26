@@ -1,4 +1,6 @@
 import { MAX_ACTIVE_ENEMIES } from '../constants';
+import { broodRig } from '../enemies/species';
+import { swarms } from '../enemies/speciesTactics';
 import { enemyBodyRadius } from '../enemies/catalog';
 import type { EnemyPlayerState, EnemySpawnOptions, EnemySystem } from '../enemies/EnemySystem';
 import type { StandardEnemyId } from '../enemies/types';
@@ -13,16 +15,28 @@ const REGROUP_MS = 41_500;
 const SLOT_LIMIT = Math.min(60, MAX_ACTIVE_ENEMIES);
 const TAU = Math.PI * 2;
 const FORMATIONS = ['Ring breach', 'Pincer', 'Broadside', 'Crossfire', 'Brood rush'] as const;
-const HUNTERS = ['stalker', 'spitter', 'carrier', 'brute'] as const;
-type Hunter = typeof HUNTERS[number];
+const LIGHT = ['skate', 'needle', 'leech', 'blister'] as const;
+const HUNTERS = {
+  stalker: ['stalker', 'reaper', 'harrier', 'viper'],
+  spitter: ['spitter', 'quillback', 'mortar', 'siren'],
+  carrier: ['carrier', 'weaver', 'bell', 'choir'],
+  brute: ['brute', 'ram', 'mauler', 'bastion'],
+} as const satisfies Record<string, readonly StandardEnemyId[]>;
+type Group = keyof typeof HUNTERS;
+type Hunter = typeof HUNTERS[Group][number];
 type Phase = typeof FORMATIONS[number] | 'Elite hunt' | 'Regroup';
 type Pending = Point & { type: StandardEnemyId; elite: boolean };
 type Arrival = Pending & { delay: number; options: EnemySpawnOptions };
 const NONE: readonly Arrival[] = [];
 
 // Relative to the native body, including a Brute's additional half bar of armor.
-const HUNTER_HEALTH: Record<Hunter, number> = { stalker: 2.8, spitter: 3.2, carrier: 1.65, brute: .95 };
-const SUPPORT_LIMIT: Record<Hunter, number> = { stalker: 5, spitter: 3, carrier: 2, brute: 3 };
+const HUNTER_HEALTH: Record<Hunter, number> = {
+  stalker: 2.8, reaper: 2.35, harrier: 3.7, viper: 3.1,
+  spitter: 3.2, quillback: 2.95, mortar: 2.35, siren: 3,
+  carrier: 1.65, weaver: 1.95, bell: 1.75, choir: 2.2,
+  brute: .95, ram: 1.24, mauler: 1.2, bastion: .86,
+};
+const SUPPORT_LIMIT: Record<Group, number> = { stalker: 5, spitter: 3, carrier: 2, brute: 3 };
 const slots = (type: StandardEnemyId) => type === 'carrier' ? 4 : 1;
 const distanceSquared = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
@@ -35,6 +49,17 @@ function deal<T>(deck: readonly T[], seed: number, index: number): T[] {
     [cards[i], cards[j]] = [cards[j], cards[i]];
   }
   return cards;
+}
+
+/** One hunter per role in every four waves. Deal each species once before
+ * repeating the deck, independent of the number of successful support spawns. */
+function hunterDeck(seed: number, cycle: number) {
+  const decks = Object.values(HUNTERS).map((group, i) => deal<Hunter>(group, seed ^ (i + 1), cycle));
+  const result: Hunter[] = [];
+  for (let i=0; i<decks[0].length; i++) {
+    result.push(...deal(decks.map(group => group[i]), seed, cycle + i));
+  }
+  return result;
 }
 
 /**
@@ -65,7 +90,7 @@ export class InfiniteDirector {
   constructor(private readonly seed: number, private geometry: ExpeditionGeometry) {
     this.formations = deal(FORMATIONS, seed, 0);
     this.phase = this.formations[0];
-    this.hunters = deal(HUNTERS, seed ^ 0x57415244, 0);
+    this.hunters = hunterDeck(seed ^ 0x57415244, 0);
   }
 
   /** Preserve the wave, telegraphs and available spawn budget across seams. */
@@ -105,8 +130,8 @@ export class InfiniteDirector {
       this.nextElite += WAVE_MS;
       const previous = this.hunters.shift();
       if (!this.hunters.length) {
-        this.hunters = deal(HUNTERS, this.seed ^ 0x57415244, wave);
-        if (this.hunters[0] === previous) this.hunters.push(this.hunters.shift()!);
+        this.hunters = hunterDeck(this.seed ^ 0x57415244, wave);
+        if (this.hunters[0] === previous) [this.hunters[0], this.hunters[1]] = [this.hunters[1], this.hunters[0]];
       }
     }
     if (phase === 'Regroup' || this.elapsed < this.nextPack) return NONE;
@@ -148,21 +173,28 @@ export class InfiniteDirector {
       this.announced = true;
     }
 
+    // Mix a single light silhouette into each pack. Stagger its first
+    // appearance so the opening circle still teaches the basic bite.
+    const unlocked = Math.min(LIGHT.length, 1 + Math.floor(this.elapsed / 9500));
+    const accent = LIGHT[openingRoll(this.seed, this.pack, 0x46494e) % unlocked];
     let remaining = room;
     for (let i = 0; i < size && remaining > 0; i++) {
       const roll = openingRoll(this.seed, this.pack, 0x42524500 + i);
       let type: StandardEnemyId = 'crawler';
       if (i === 0 && phase !== 'Elite hunt' && this.elapsed >= this.nextSupport) {
         const family = this.support(roll);
-        const count = live.filter(e => e.type === family).length + pending.filter(e => e.type === family).length;
-        if (count < SUPPORT_LIMIT[family] && slots(family) <= remaining) type = family;
+        const group = broodRig(family) as Group;
+        const count = live.filter(e => broodRig(e.type) === group).length +
+          pending.filter(e => broodRig(e.type) === group).length;
+        if (count < SUPPORT_LIMIT[group] && slots(family) <= remaining) type = family;
         this.nextSupport = this.elapsed + Math.max(1500, 5600 - minutes * 800);
       }
+      if (!opening && i % 2 && (accent !== 'blister' || i === 1)) type = accent;
       const angle = opening ? this.axis + TAU * i / size : this.direction(i, size, player);
       const distance = opening ? 300 + roll % 120 : 425 + roll % 195;
       const point = this.ingress(player, angle, distance, enemyBodyRadius(type), live, pending, opening, arrivals);
       if (!point) continue;
-      const fodder = type === 'crawler' && (opening || (roll >>> 16) % 100 >= Math.min(66, 6 + minutes * 9));
+      const fodder = swarms(type) && (opening || (roll >>> 16) % 100 >= Math.min(66, 6 + minutes * 9));
       arrivals.push({
         ...point, type, elite: false, delay: (fodder ? 330 : 550) + i * 55,
         options: {
@@ -177,13 +209,11 @@ export class InfiniteDirector {
   }
 
   private support(roll: number): Hunter {
-    switch (this.phase) {
-      case 'Crossfire': return 'spitter';
-      case 'Brood rush': return 'carrier';
-      case 'Pincer': return 'stalker';
-      case 'Broadside': return 'brute';
-      default: return HUNTERS[roll % HUNTERS.length];
-    }
+    const group = this.phase === 'Crossfire' ? 'spitter' : this.phase === 'Brood rush' ? 'carrier'
+      : this.phase === 'Pincer' ? 'stalker' : this.phase === 'Broadside' ? 'brute'
+      : (['stalker','spitter','brute','carrier'] as const)[roll % 4];
+    const variants = HUNTERS[group];
+    return variants[(roll >>> 8) % variants.length];
   }
 
   private heading(player: EnemyPlayerState) {

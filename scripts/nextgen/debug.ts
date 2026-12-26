@@ -430,7 +430,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      if(canOccupyExpedition(game.geometry,{x,y},ENEMIES[family].radius)&&hasClearExpeditionShot(game.geometry,{x,y},impact)
        &&(family!=='spitter'||canTraverseExpedition(airspace(game.geometry),{x,y},impact,ENEMY_ATTACK_SHAPES.spitterProjectileRadius))){
       const spawned=game.enemies.spawn(family,x,y,false);
-      if(spawned.spawned)return {x,y,angle,id:spawned.enemy.id};
+      if(spawned.spawned)return {x,y,angle,id:spawned.enemy.id,elite:spawned.enemy.elite};
      }
     }
     throw Error('No clear attack origin in staged death room');
@@ -456,13 +456,13 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    }else if(kind==='charge'){
     const attacker=pose('brute',80,.35);
     runtime.enemyEvents([
-     {type:'attack-warning',enemyId:attacker.id,enemyType:'brute',x:attacker.x,y:attacker.y,targetX:impact.x,targetY:impact.y,durationMs:450},
+     {type:'attack-warning',elite:attacker.elite,enemyId:attacker.id,enemyType:'brute',x:attacker.x,y:attacker.y,targetX:impact.x,targetY:impact.y,durationMs:450},
      {type:'contact-attack',attack:'charge',enemyId:attacker.id,enemyType:'brute',damage:90,
       chargeFootprint:{...impact,angle:attacker.angle,shape:{kind:'line',range:5,width:2*ENEMIES.brute.radius,halfAngle:0}}},
     ]);
    }else if(kind==='spitter'){
     const attacker=pose(kind,78,.2);
-    runtime.enemyEvents([{type:'hazard-attack',enemyId:attacker.id,enemyType:kind,sourceX:attacker.x,sourceY:attacker.y,
+    runtime.enemyEvents([{type:'hazard-attack',elite:attacker.elite,enemyId:attacker.id,enemyType:kind,sourceX:attacker.x,sourceY:attacker.y,
      targetX:impact.x,targetY:impact.y,damage:90}]);
     for(let frame=0;frame<36&&game.status==='playing';frame++)runtime.updateBullets(1/60);
    }else{
@@ -479,6 +479,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   spawn(type:StandardEnemyId,x:number,y:number,elite=false){const radius=ENEMIES[type]?.radius;if(!radius||!canOccupyExpedition(game.geometry,{x,y},radius)||Math.hypot(x-game.player.x,y-game.player.y)<radius+game.player.radius+12)return false;const result=game.enemies.spawn(type,x,y,elite);return result.spawned?result.enemy.id:false;},
   enemyBodyRadius,
   spawnClearance(type:StandardEnemyId){return ENEMIES[type].radius;},
+  enemyBaseSpeed(type:StandardEnemyId){return ENEMIES[type].speed;},
   canStand(x:number,y:number,radius=16){return canOccupyExpedition(game.geometry,{x,y},radius);},
   botClearWalk(from:{x:number;y:number},to:{x:number;y:number}){return canTraverseExpedition(game.geometry,from,to,game.player.radius)&&!game.abilities.blocksMovement(from,to,game.player.radius);},
   botClearDashLanding(point:{x:number;y:number}){return canTraverseExpedition(game.geometry,game.player,point,game.player.radius)&&!game.abilities.blocksMovement(game.player,point,game.player.radius);},

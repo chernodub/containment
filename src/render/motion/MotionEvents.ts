@@ -1,3 +1,4 @@
+import { ranged } from '../../game/enemies/speciesTactics';
 import type {GameEffect} from '../../DepthGame';
 import type {AbilitiesSnapshot, AbilitySlot} from '../../game/abilities/contract';
 import type {ActorModel} from '../models';
@@ -103,6 +104,8 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x
     ? Math.atan2(effect.y - effect.sourceY, effect.x - effect.sourceX)
     : effect.angle ?? Math.PI / 2 - (model.root?.rotation.y ?? Math.PI / 2);
   model.damage?.impact(effect, direction, x, z);
+  const braced = effect.shellGuard && !effect.plateBroken;
+  if (braced) model.deflect?.();
   const decisive = effect.plateBroken || effect.precision || effect.exposedHit || effect.pierced === 'carry';
   const rifle = effect.weapon === 'rifle';
   const carried = momentum(effect, attackerKg);
@@ -111,7 +114,7 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x
     : effect.weapon === 'rocket' ? 1
     : effect.type === 'hurt' ? Math.min(1, Math.max(.24, carried / 950))
     : Math.min(1, (effect.damage ?? 24) / 42);
-  const strength = decisive || effect.lethal ? Math.max(rifle ? .68 : .86, base) : effect.pierced==='plasma' ? base*.65 : base;
+  const strength = braced ? .36 : decisive || effect.lethal ? Math.max(rifle ? .68 : .86, base) : effect.pierced==='plasma' ? base*.65 : base;
   const heavy = !!decisive || !!effect.lethal || effect.weapon==='rocket' ||
     (effect.pellets??0)>=3 || (!effect.weapon && (effect.damage??0)>=36) || (effect.impulse??0)>200 ||
     (effect.type === 'hurt' && (carried >= 480 || effect.incomingSource === 'enemy-charge' || effect.incomingSource === 'boss-attack'));
@@ -131,7 +134,7 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x
     model.root.userData.struckBy = effect;
   blow.dx = Math.cos(direction); blow.dz = Math.sin(direction);
   blow.x = x ?? NaN; blow.z = z ?? NaN;
-  blow.momentum = carried;
+  blow.momentum = braced ? carried * .18 : carried;
   blow.automatic = rifle;
   blow.heavy = heavy || !!effect.plateBroken || blow.momentum >= 480;
   model.hit?.(strength, direction, heavy, effect.weapon, blow);
@@ -150,12 +153,17 @@ export function actorDeathCue(model: ActorModel): 'none' | 'frost' | 'burn' | 'a
 /** Locked warnings keep the body's facing on the same native attack vector. */
 export function enemyMotionAim(enemy: {
   type: string; x: number; y: number; targetX: number; targetY: number;
-  meleePhase?:string;meleeAngle?:number;
+  meleePhase?:string;meleeAngle?:number;guardAngle?:number;
+  elitePower?:{phase:string;endX?:number;endY?:number};
   lockX: number; lockY: number; pendingAttack: 'spit' | 'charge' | null; chargeMs: number;
 }, player: {x: number; y: number}) {
+  if(enemy.guardAngle!==undefined)return enemy.guardAngle;
+  const power=enemy.elitePower;
+  if(power&&(power.phase==='active'||power.phase==='warning')&&power.endX!==undefined&&power.endY!==undefined)
+    return Math.atan2(power.endY-enemy.y,power.endX-enemy.x);
   if(enemy.meleePhase&&enemy.meleePhase!=='approach')return enemy.meleeAngle??0;
   if (enemy.pendingAttack === 'charge' || enemy.chargeMs > 0) return Math.atan2(enemy.lockY, enemy.lockX);
   if (enemy.pendingAttack === 'spit') return Math.atan2(enemy.lockY - enemy.y, enemy.lockX - enemy.x);
-  return Math.atan2((enemy.type === 'spitter' ? player.y : enemy.targetY) - enemy.y,
-    (enemy.type === 'spitter' ? player.x : enemy.targetX) - enemy.x);
+  return Math.atan2((ranged(enemy.type) ? player.y : enemy.targetY) - enemy.y,
+    (ranged(enemy.type) ? player.x : enemy.targetX) - enemy.x);
 }

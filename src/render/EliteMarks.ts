@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { ElitePowerId } from '../game/enemies/elitePowers';
 import { submitInstances, uploadPrefix } from './InstanceUploads';
 
-const marks: Record<ElitePowerId | 'shield', number> = {lance:0, ring:1, charge:2, link:3, shield:4};
+const marks: Record<ElitePowerId | 'shield', number> = {lance:0, ring:1, charge:2, link:3, shield:4, mend:5};
 
 /** A single HUD batch at the same camera depth as the health rails. */
 export class EliteMarks {
@@ -46,11 +46,18 @@ export class EliteMarks {
             vec2 q=abs(vec2(p.x+p.y,p.x-p.y)*.7071);
             float loops=abs(length(vec2(q.x-.56,q.y))-.30)-.11;
             d=min(max(loops,.39-q.x),max(q.x-.49,q.y-.11));
+          }else if(mark.x>4.5){
+            // Four open lobes around the healing channel.
+            d=min(max(a.x-.18,a.y-.69),max(a.y-.18,a.x-.69));
           }else{
             d=max(max(a.x-.61,p.y-.65),max(-p.y+.72*a.x-.79,-p.y-.77));
           }
           vec3 ink=mix(vec3(1.,.51,.19),vec3(1.,.89,.63),mark.y);
           vec3 base=mix(vec3(.006,.010,.012),vec3(.29,.033,.01),mark.y);
+          if(mark.x>4.5){
+            base=vec3(.008,.066,.049);
+            ink=mix(vec3(.39,.91,.53),vec3(.89,1.,.69),mark.y);
+          }
           gl_FragColor=vec4(mix(base,ink,1.-smoothstep(-.05,.05,d)),1.);
           #include <colorspace_fragment>
         }`

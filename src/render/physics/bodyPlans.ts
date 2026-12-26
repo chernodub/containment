@@ -1,3 +1,4 @@
+import {isBroodSpecies, SPECIES_RIG} from '../../game/enemies/species';
 import {bodyClass} from './bodyTypes';
 
 /** What a simulated part is for. Density, shape and joint stiffness follow it. */
@@ -75,6 +76,19 @@ const PLANS: Record<string, BodyPlan> = {
     ],
     trunk: ['neck_lo', 'torso'], hop: 1.0, rebound: 0, legTone: 2.4, curl: .4, tumble: 3.6, loft: .55, settle: .85, maxSpeed: 5.8, maxSpin: 7.5,
   },
+  viper: {
+    parts: [
+      {bone: 'vertebra', role: 'core', hull: true},
+      {bone: 'girdle', parent: 'vertebra', role: 'spine', swing: .88, twist: .55},
+      {bone: 'chord', parent: 'girdle', role: 'spine', swing: .85, twist: .48},
+      {bone: 'nape', parent: 'chord', role: 'spine', swing: .68, twist: .45, fine: true},
+      {bone: 'headCrest', parent: 'nape', role: 'head', swing: .88, twist: .62},
+      {bone: 'coil', parent: 'vertebra', role: 'spine', swing: .78, twist: .48},
+      {bone: 'whip', parent: 'coil', role: 'spine', swing: .92, twist: .51},
+      {bone: 'rattle', parent: 'whip', role: 'lower', swing: 1.16, twist: .83, fine: true},
+    ],
+    trunk: ['headCrest', 'vertebra'], hop: .6, rebound: 0, legTone: 0, curl: 0, tumble: 3.1, loft: .45, settle: .85, maxSpeed: 5.4, maxSpin: 6.7,
+  },
   spitter: {
     parts: [
       {bone: 'bum', role: 'core'},
@@ -132,7 +146,9 @@ const PLANS: Record<string, BodyPlan> = {
 
 const FALLBACK: BodyPlan = {...PLANS.crawler, parts: []};
 
-export function bodyPlan(family: string): BodyPlan {return PLANS[family] ?? FALLBACK;}
+export function bodyPlan(family: string): BodyPlan {
+  return PLANS[family] ?? (isBroodSpecies(family) ? PLANS[SPECIES_RIG[family]] : FALLBACK);
+}
 
 /** Relative density. Bone and plate outweigh a fluid sac of the same size. */
 export const DENSITY: Readonly<Record<PartRole, number>> = {

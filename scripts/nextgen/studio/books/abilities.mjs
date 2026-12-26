@@ -12,7 +12,6 @@ const glow = (color,[x,z],intensity=5,y=.7,distance=2.7) => ({kind:'light',color
 const crate = ([x,z],scale=.5,aim=0) => ({kind:'prop',kit:'industrial',name:'Prop_Crate_Large',x,z,scale,aim});
 const trail = (color,points,radius=.016) => ({kind:'trail',color,points,radius,shadow:0});
 const ring = (color,[x,z],radius,y=0) => ({kind:'ring',color,x,z,radius,y});
-const crack = (color,x,z,scale,y) => ({kind:'glyph',name:'fault-line',color,x,z,scale,y});
 const boon = (kind,at,detail={}) => ({type:'boon',boon:kind,...xy(at),...detail});
 const line = (kind,a,b) => boon(kind,a,target(b));
 const hit = (weapon,at,angle=0) => ({type:'hit',weapon,...xy(at),angle,contact:'damage'});
@@ -537,25 +536,21 @@ export default function apply(plan,cine) {
   plow('workshop',[-1.90,.48],[-.25,.04],[[1.52,.80,.40,'stalker'],[2.33,-.27,.35,'crawler']],
     camera([-1.52,3.54,5.93],[.20,1.05,.12],31,1));
 
-  // This frozen build does not draw the fissure snapshot. After the beam and impact
-  // fade, Railbreaker's deck trench and a few floor-bound crack glyphs describe the fissure.
+  // Photograph the live fracture as it reaches the two bodies.
   const fissure = (family,start,end,marineAt,victims,cam) => {
     const angle=Math.atan2(end[1]-start[1],end[0]-start[0]);
-    const workshop=family==='workshop';
     stage(family,'fault-line','breacher',cam,[
       marine('breacher','seismic-slam',marineAt,{frame:.73,aim:angle,scale:family==='workshop'?1.08:1}),
       ...victims.map(([x,z,kind])=>enemy(kind,'hit',[x,z],{scale:1.06,aim:angle+Math.PI})),
       glow(0xfaa358,[.74,.15],5,.22),
-      ...[[.12,0xc07a45,1.25,.032],[.3,0xe79853,1.4,.035],[.48,0xd98a4a,1.3,.033],[.66,0xe79853,1.15,.034],[.84,0x9e5429,.95,.031]]
-        .map(([t,color,size,y])=>crack(color,start[0]+(end[0]-start[0])*t,start[1]+(end[1]-start[1])*t,size,y)),
       ...[.25,.55,.85].map(t=>glow(0xff9a48,[start[0]+(end[0]-start[0])*t,start[1]+(end[1]-start[1])*t],4,.18,1.8)),
     ],{
-      effect:slam('cast',{angle,durationMs:15}),
+      effect:slam('impact',{angle,durationMs:15}),
       extraEffects:[origin(start,ability('breacher','railbreaker','overdrive','impact',{
         angle,length:Math.hypot(end[0]-start[0],end[1]-start[1])*U,width:20,
       }))],
       zones:[strip(1,'seismic-slam','kinetic',start,end,1.3,family==='workshop'?4500:3000)],
-      effectFrames:122,
+      effectFrames:10,
     },{grade:{bloom:{threshold:.77,strength:.52,radius:8}}});
   };
   fissure('reward',[-1.12,.69],[2.46,-.69],[-1.45,.80],[[.80,-.04,'stalker'],[1.74,-.49,'crawler']],

@@ -1,9 +1,11 @@
-import {FAMILY_POWER,readyPower,pulseContains,lanceEnd,hasEscape,type ElitePower,type ElitePowerSnapshot,type ElitePowerEvent} from './elitePowers';
+import { broodRig, isBroodSpecies } from './species';
+import { approachPace, facingAngle, guarded, huntingGoal, LUNGES, MORTAR_WINDUP_MS, QUILL_WINDUP_MS, plated, ranged, RAM_STUN_MS, shoots, supportsAlly, swarms, type Shooter } from './speciesTactics';
+import {FAMILY_POWER,SPECIES_POWER,activePowerMs,powerRecoveryMs,supportPower,readyPower,pulseContains,lanceEnd,hasEscape,type ElitePower,type ElitePowerSnapshot,type ElitePowerEvent} from './elitePowers';
 import { BOON_WINDOW_MS } from '../difficulty';
 import {BOSS_BODIES,guardianRadius,guardianMeleeShape} from './bossDefinitions';
 import type {EnemyRole} from '../waves/authoredEncounters';
-import {ENEMY_ATTACK_SHAPES} from './attackShapes';
-import {MELEE_ATTACKS, ELITE_MELEE_WINDUP_SCALE, ELITE_MELEE_RECOVERY_SCALE, MELEE_START_STAGGER_MS, calculateMeleeDamage, meleeStrikeContains, type MeleePhase, type MeleeStrikeShape} from './meleeAttacks';
+import {chargeReach, chargeSpeed, ENEMY_ATTACK_SHAPES} from './attackShapes';
+import {MELEE_ATTACKS, VIPER_RETRY_MS, VIPER_FOLLOWUP_MS, ELITE_MELEE_WINDUP_SCALE, ELITE_MELEE_RECOVERY_SCALE, MELEE_START_STAGGER_MS, calculateMeleeDamage, meleeStrikeContains, type MeleePhase, type MeleeStrikeShape} from './meleeAttacks';
 import {
   MAX_ACTIVE_ENEMIES,
   WORLD_HEIGHT,
@@ -42,9 +44,11 @@ const MAX_TIMER_DELTA_MS = 2_000;
 const separationIterations=(alive:number)=>alive<30?6:alive<60?4:3;
 const SEPARATION_SKIN = .5;
 const SEPARATION_SLOP = .05;
-const SPITTER_MIN_RANGE = 126;
 const SPITTER_MAX_RANGE = 350;
-const SPITTER_ATTACK_MIN_RANGE = 116;
+// Keep enough separation for the centre of a four-quill fan to clear
+// the marine, even if a shoulder nudges the shooter forward as it locks.
+const attackRange = (type:StandardEnemyId) => type==='quillback'?141:116;
+const holdingRange = (type:StandardEnemyId) => attackRange(type)+10;
 const SPITTER_ATTACK_MAX_RANGE = 380;
 const RANGED_WINDUP_MAX_DY = 144;
 const STALKER_FLANK_DISTANCE = 180;
@@ -96,6 +100,7 @@ export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:numbe
 export type ContactAttackEvent = Readonly<{
   type: 'contact-attack';
   attack?:'charge';
+  origin?: Vector;
   chargeFootprint?: {x:number;y:number;angle:number;shape:MeleeStrikeShape};
   enemyId: number;
   enemyType: StandardEnemyId;
@@ -104,8 +109,9 @@ export type ContactAttackEvent = Readonly<{
 
 export type HazardAttackEvent = Readonly<{
   type: 'hazard-attack';
+  elite: boolean;
   enemyId: number;
-  enemyType: 'spitter';
+  enemyType: Shooter;
   damage: number;
   sourceX: number;
   sourceY: number;
@@ -136,11 +142,12 @@ export type EnemySpawnRequestEvent = Readonly<{pod?:boolean;hatchMs?:number;beat
   requestIndex: number;
 }>;
 
-export type MeleeWarningEvent = Readonly<{type:'melee-warning';enemyId:number;enemyType:StandardEnemyId;x:number;y:number;angle:number;shape:MeleeStrikeShape;durationMs:number}>;
-export type MeleeStrikeEvent = Readonly<{type:'melee-strike';arrivalSwing?:true;enemyId:number;enemyType:StandardEnemyId;x:number;y:number;angle:number;shape:MeleeStrikeShape}>;
+export type MeleeWarningEvent = Readonly<{type:'melee-warning';elite:boolean;enemyId:number;enemyType:StandardEnemyId;x:number;y:number;angle:number;shape:MeleeStrikeShape;durationMs:number}>;
+export type MeleeStrikeEvent = Readonly<{type:'melee-strike';elite:boolean;arrivalSwing?:true;enemyId:number;enemyType:StandardEnemyId;x:number;y:number;angle:number;shape:MeleeStrikeShape}>;
 
 export type EnemyEvent =
   | ElitePowerEvent
+  | Readonly<{type:'brood-heal';enemyId:number;targetId:number;enemyType:'leech'|'choir';x:number;y:number;amount:number}>
   | Readonly<{type:"ready-shove";x:number;y:number}>
   | Readonly<{type:'melee-miss'|'recovery-stagger';enemyId:number;x:number;y:number}>
   | Readonly<{type:'arrival-wound'|'arrival-recovery';enemyId:number;enemyType:StandardEnemyId;x:number;y:number;damage:number}>
@@ -150,7 +157,7 @@ export type EnemyEvent =
   | HazardAttackEvent
   | EnemyDeathEvent
   | EnemySpawnRequestEvent
-  | Readonly<{type:'attack-warning';empowered?:boolean;enemyId:number;enemyType:StandardEnemyId;x:number;y:number;targetX:number;targetY:number;durationMs:number;spread?:number}>;
+  | Readonly<{type:'attack-warning';elite:boolean;empowered?:boolean;enemyId:number;enemyType:StandardEnemyId;x:number;y:number;targetX:number;targetY:number;durationMs:number;spread?:number}>;
 
 export type CamouflageState = 'camouflaged' | 'revealed' | 'none';
 
@@ -158,6 +165,7 @@ export type PodStage = 'sealed' | 'swelling' | 'opening';
 type ReadyBehaviour = "skitter" | "pace" | "step" | "brace" | "relocate";
 
 export type EnemySnapshot = Readonly<{elitePower?:ElitePowerSnapshot;fodder?:true;arrivalProtected?:true;arrivalBanked?:number;broodDestination?:'relay'|'supply';laneCutter?:boolean;readyBehaviour?:ReadyBehaviour;feintProgress?:number;wallStunAngle?:number;chargeWarningLength?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;pod?:boolean;podRemainingMs?:number;podStage?:PodStage;podProgress?:number;stunRemainingMs?:number;broodRemainingMs?:number;lesson?:'crawler'|'brute'|'stalker';
+  guardAngle?: number;
   id: number;
   type: StandardEnemyId;
   elite: boolean;
@@ -215,6 +223,8 @@ export type SpawnResult =
 
 export type DamageResult = Readonly<{
   applied: boolean;
+  shellGuard?: true;
+  overkill: number;
   absorbedByArmor: number;
   healthDamage: number;
   died: boolean;
@@ -223,6 +233,9 @@ export type DamageResult = Readonly<{
 }>;
 
 type EnemyState = {elitePower?:ElitePower;withdrawing?:true;withdrawalCancelled?:true;lessonDamageScale?:number;recoveryFloorMs?:number;broodDestination?:'relay'|'supply';arrivalDamage?:number;arrivalSwing?:true;arrivalLockLeadMs?:number;firstWardenCharge?:true;openingVolley?:{x:number;y:number}|'lead-marine'|'lead-marine-wide';openingSpitSpread?:number;wallStunAngle?:number;rushing?:boolean;role?:EnemyRole;priority:boolean;controlResistant:boolean;beat?:number;lesson?:'crawler'|'brute'|'stalker';pod:boolean;podRemainingMs:number;podDurationMs:number;podWarned:boolean;stunRemainingMs:number;broodRemainingMs:number;broodDamage:number;slowMultiplier:number;chargeHit:boolean;repositionRemainingMs:number;repositionX:number;repositionY:number;
+  guardAngle?: number;
+  followUpUntil?: number;
+  lungeStep?: number;
   prevSteerSlot?: number;
   wasMeleeRevealed?: boolean;
   readyBehaviour?: ReadyBehaviour;
@@ -507,7 +520,7 @@ export class EnemySystem {
     dx*=resist;dy*=resist;
     if(cancelAttack&&(dx!==0||dy!==0)){
       this.#cancelMelee(enemy);
-      if(enemy.elitePower?.id==='link')this.#finishPower(enemy);
+      if(enemy.elitePower && supportPower(enemy.elitePower.id))this.#finishPower(enemy);
     }
     const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/8));
     if(steps>128)return {blocked:true};
@@ -540,23 +553,28 @@ export class EnemySystem {
 
     const definition = ENEMIES[type];
     const {shape} = MELEE_ATTACKS[type];
-    const fodder = options.fodder === true && type === 'crawler';
+    const fodder = options.fodder === true && swarms(type);
     if (fodder) elite = false;
     const multiplier = elite === true ? this.#balance.eliteHealth : 1;
     const maxHealth = fodder
       ? Math.round(definition.maxHealth * this.#balance.health * this.#roomHealthMultiplier * FODDER_HEALTH_SCALE * Math.min(options.healthScale ?? 1, FODDER_MAX_HEALTH_SCALE / FODDER_HEALTH_SCALE))
       : definition.maxHealth * multiplier * (this.#balance.health*this.#roomHealthMultiplier) * (options.healthScale??1);
-    const maxArmor = type === 'brute' ? maxHealth * BRUTE_ARMOR_RATIO : 0;
+    const armorRatio = type === 'bastion' ? .58 : type === 'mauler' ? .31 : type === 'ram' ? .36 : BRUTE_ARMOR_RATIO;
+    const maxArmor = plated(type) ? maxHealth * armorRatio : 0;
     const clampedX = this.#coordinate(x, WORLD_WIDTH);
     const clampedY = this.#coordinate(y, WORLD_HEIGHT);
     const availableReservations =
       MAX_ACTIVE_ENEMIES - (this.activeCount + this.reservedCount + 1);
     const reservedChildren =
       type === 'carrier' ? Math.min(CARRIER_CHILD_CAP, availableReservations) : 0;
+    const rig = broodRig(type);
+    const inherent = SPECIES_POWER[type];
+    const power = inherent?.id ?? (elite && options.empowered && rig !== 'crawler' && !isBroodSpecies(type)
+      ? FAMILY_POWER[rig] : undefined);
     const state: EnemyState = {
-      elitePower:elite&&options.empowered&&type!=='crawler'&&!options.pod&&!options.closeIngress&&!options.lesson
-        ?readyPower(FAMILY_POWER[type],{x:clampedX,y:clampedY}):undefined,
-      lessonDamageScale:options.lessonDamageScale,recoveryFloorMs:options.recoveryFloorMs,broodDestination:options.broodDestination,openingVolley:options.openingVolley,role:options.role,priority:options.priority??false,controlResistant:options.controlResistant??false,beat:options.beat,lesson:options.lesson,pod:options.pod??false,podRemainingMs:options.pod?options.hatchMs??2400:0,podDurationMs:options.pod?options.hatchMs??2400:0,podWarned:false,stunRemainingMs:0,broodRemainingMs:0,broodDamage:0,slowMultiplier:1,chargeHit:false,repositionRemainingMs:0,repositionX:clampedX,repositionY:clampedY,
+      elitePower: power && !options.pod && (!options.closeIngress || inherent) && !options.lesson
+        ? readyPower(power, {x:clampedX, y:clampedY}, options.closeIngress && !supportsAlly(type) ? 1750 : undefined) : undefined,
+      lessonDamageScale:options.lessonDamageScale,recoveryFloorMs:options.recoveryFloorMs,broodDestination:options.broodDestination,openingVolley:type==='spitter'?options.openingVolley:undefined,role:options.role,priority:options.priority??false,controlResistant:options.controlResistant??false,beat:options.beat,lesson:options.lesson,pod:options.pod??false,podRemainingMs:options.pod?options.hatchMs??2400:0,podDurationMs:options.pod?options.hatchMs??2400:0,podWarned:false,stunRemainingMs:0,broodRemainingMs:0,broodDamage:0,slowMultiplier:1,chargeHit:false,repositionRemainingMs:0,repositionX:clampedX,repositionY:clampedY,
       id: this.#nextId++,
       type,
       elite: elite === true,
@@ -669,10 +687,14 @@ export class EnemySystem {
       this.#windupIndex=i;
       const enemy=combatants[i];
       if(enemy.pod){
-        if(!enemy.podWarned){enemy.podWarned=true;events.push(freezeEvent({type:'attack-warning',enemyId:enemy.id,enemyType:'crawler',x:enemy.x,y:enemy.y,targetX:enemy.x,targetY:enemy.y,durationMs:enemy.podRemainingMs}));}
+        if(!enemy.podWarned){enemy.podWarned=true;events.push(freezeEvent({type:'attack-warning',elite:enemy.elite,enemyId:enemy.id,enemyType:'crawler',x:enemy.x,y:enemy.y,targetX:enemy.x,targetY:enemy.y,durationMs:enemy.podRemainingMs}));}
         enemy.podRemainingMs=Math.max(0,enemy.podRemainingMs-timerDelta);
         if(enemy.podRemainingMs===0){enemy.pod=false;enemy.speed=enemy.baseSpeed*enemy.slowMultiplier;enemy.health=enemy.maxHealth=ENEMIES.crawler.maxHealth*(this.#balance.health*this.#roomHealthMultiplier);enemy.contactCooldownRemainingMs=450;}
         continue;
+      }
+      if (enemy.type === 'bastion' && enemy.stunRemainingMs <= 0 && enemy.speed > 0) {
+        const aim = Math.atan2(player.y-enemy.y, player.x-enemy.x);
+        enemy.guardAngle = facingAngle(enemy.guardAngle, enemy.meleePhase === 'approach' ? aim : enemy.meleeAngle, timerDelta);
       }
       enemy.repositionRemainingMs=Math.max(0,enemy.repositionRemainingMs-timerDelta);
       enemy.stunRemainingMs=Math.max(0,enemy.stunRemainingMs-timerDelta);
@@ -695,7 +717,7 @@ export class EnemySystem {
       if(enemy.champion==='matron'&&enemy.speed>0&&!this.#launched?.(enemy.id)){
         enemy.specialCooldownMs=Math.max(0,enemy.specialCooldownMs-timerDelta/this.#rest);
         if(enemy.broodRemainingMs>0){enemy.broodRemainingMs=Math.max(0,enemy.broodRemainingMs-timerDelta);if(enemy.broodRemainingMs===0){const hatchDistance=(BOSS_BODIES.matron.hatchRingMin+BOSS_BODIES.matron.hatchRingMax)/2;for(const side of [-1,1])events.push(freezeEvent({type:'spawn-request',sourceEnemyId:enemy.id,enemyType:'crawler',x:enemy.x+Math.cos(enemy.id*2.399+ (side<0?0:Math.PI))*hatchDistance,y:enemy.y+Math.sin(enemy.id*2.399+(side<0?0:Math.PI))*hatchDistance,elite:false,requestIndex:side<0?0:1,pod:true,hatchMs:2400,beat:enemy.beat}));enemy.specialCooldownMs=6000;}}
-        else if(enemy.specialCooldownMs===0&&this.activeCount+this.reservedCount<MAX_ACTIVE_ENEMIES-2&&Math.hypot(player.x-enemy.x,player.y-enemy.y)<=340&&Math.abs(player.y-enemy.y)<=165){enemy.broodRemainingMs=1000;enemy.broodDamage=0;enemy.velocityX=enemy.velocityY=0;events.push(freezeEvent({type:'attack-warning',enemyId:enemy.id,enemyType:'carrier',x:enemy.x,y:enemy.y,targetX:enemy.x,targetY:enemy.y,durationMs:1000}));}
+        else if(enemy.specialCooldownMs===0&&this.activeCount+this.reservedCount<MAX_ACTIVE_ENEMIES-2&&Math.hypot(player.x-enemy.x,player.y-enemy.y)<=340&&Math.abs(player.y-enemy.y)<=165){enemy.broodRemainingMs=1000;enemy.broodDamage=0;enemy.velocityX=enemy.velocityY=0;events.push(freezeEvent({type:'attack-warning',elite:enemy.elite,enemyId:enemy.id,enemyType:'carrier',x:enemy.x,y:enemy.y,targetX:enemy.x,targetY:enemy.y,durationMs:1000}));}
       }
       if(enemy.speed===0||this.#launched?.(enemy.id))this.#cancelMelee(enemy);
       if(enemy.meleePhase!=='approach'&&!enemy.attackSlot&&!enemy.arrivalSwing)this.#cancelMelee(enemy);
@@ -714,13 +736,28 @@ export class EnemySystem {
       );
       if(enemy.champion!=='matron')enemy.specialCooldownMs=Math.max(0,enemy.specialCooldownMs-timerDelta/this.#rest);enemy.chargeMs=Math.max(0,enemy.chargeMs-timerDelta);
       if(enemy.windupMs>0){enemy.windupMs=Math.max(0,enemy.windupMs-timerDelta);if(enemy.windupMs===0){
-       if(enemy.pendingAttack==='spit'){events.push(freezeEvent({type:'hazard-attack',enemyId:enemy.id,enemyType:'spitter',damage:enemy.contactDamage,sourceX:enemy.x,sourceY:enemy.y,targetX:enemy.lockX,targetY:enemy.lockY,spread:enemy.openingSpitSpread}));enemy.openingSpitSpread=undefined;this.#beginReposition(enemy,player);}
+       if(enemy.pendingAttack==='spit' && shoots(enemy.type)){
+         events.push(freezeEvent({type:'hazard-attack',elite:enemy.elite,enemyId:enemy.id,enemyType:enemy.type,
+           damage:enemy.contactDamage,sourceX:enemy.x,sourceY:enemy.y,
+           targetX:enemy.lockX,targetY:enemy.lockY,spread:enemy.openingSpitSpread}));
+         enemy.openingSpitSpread=undefined;
+         this.#beginReposition(enemy,player);
+       }
        if(enemy.pendingAttack==='charge')enemy.chargeMs=ENEMY_ATTACK_SHAPES.chargeDurationMs;enemy.pendingAttack=null;enemy.decisionCooldownRemainingMs=0;
       }}
       this.#advanceCamouflage(enemy, timerDelta);
       this.#advanceMelee(enemy,player,timerDelta,events);
     }
 
+    // A Blister spends itself on the warned pulse, even on a miss. Retire
+    // after advancing the ordered windups, before building this tick's jobs.
+    for(let i=combatants.length-1;i>=0;i--){
+      const enemy=combatants[i];
+      if(enemy.type==='blister' && enemy.health===0){
+        this.#die(enemy,events);
+        combatants.splice(i,1);
+      }
+    }
     for(const enemy of combatants)if(enemy.elitePower)this.#advancePower(enemy,player,timerDelta,events);
     this.#blackboard.update(combatants,player,this.#marineTrail,this.#readyTimeMs);
     this.#rebuildSpatialHash();
@@ -745,12 +782,12 @@ export class EnemySystem {
       }
       const distance=Math.hypot(player.x-enemy.x,player.y-enemy.y);
       const reach=MELEE_ATTACKS[enemy.type].engageRange+(player.radius??DEFAULT_PLAYER_RADIUS);
-      if(!this.#packFeintMs&&enemy.type!=='spitter'&&distance<reach+22){
+      if(!this.#packFeintMs&&!ranged(enemy.type)&&distance<reach+22){
         enemy.feintMs=250;
         this.#feintsStarted++;
         this.#packFeintMs=3600;
       }
-      if(enemy.type!=='brute')continue;
+      if(!plated(enemy.type))continue;
       const inReach=distance<reach&&Math.hypot(player.vx??0,player.vy??0)<5&&distance>0;
       enemy.braceMs=inReach?(enemy.braceMs??0)+timerDelta:0;
       if(enemy.braceMs>=1100){
@@ -761,12 +798,12 @@ export class EnemySystem {
       }
     }
 
-    const striker=combatants.find(enemy=>enemy.type==='crawler'&&
+    const striker=combatants.find(enemy=>swarms(enemy.type)&&
       (enemy.meleePhase==='windup'||enemy.meleePhase==='strike'));
     if(striker){
       const strikeSide=striker.meleeAngle+Math.PI;
       for(const enemy of combatants){
-        if(enemy.type!=='crawler'||enemy.meleePhase!=='approach'||enemy.pod||
+        if(!swarms(enemy.type)||enemy.meleePhase!=='approach'||enemy.pod||
           enemy.stunRemainingMs>0||enemy.speed===0||this.#launched?.(enemy.id))continue;
         const dx=enemy.x-player.x,dy=enemy.y-player.y;
         const radius=Math.hypot(dx,dy);
@@ -811,7 +848,7 @@ export class EnemySystem {
     }
     this.#sanitizePositions();
     const caster=this.#powerOwner;
-    if(caster?.elitePower?.id==='link'&&!this.#linkedAlly(caster,this.#enemies.get(caster.elitePower.targetId!)))
+    if(caster?.elitePower&&supportPower(caster.elitePower.id)&&!this.#linkedAlly(caster,this.#enemies.get(caster.elitePower.targetId!)))
       this.#finishPower(caster,events);
     for (const enemy of combatants) enemy.attackDistance=Math.hypot(enemy.x-player.x,enemy.y-player.y);
     this.#blackboard.refreshAttackCounts(combatants);
@@ -833,6 +870,7 @@ export class EnemySystem {
     rigHit=false,
     boonOverlapDamage=1,
     weaponId?: WeaponId,
+    shotFrom?: Readonly<Vector>,
   ): DamageResult {
     this.#cachedSnapshot=null;
     const enemy = Number.isSafeInteger(id) ? this.#enemies.get(id) : undefined;
@@ -840,11 +878,15 @@ export class EnemySystem {
       return this.#damageResult(false, 0, 0, false, { x: 0, y: 0 }, []);
     }
 
+    // Only the forward, intact shell stops a direct shot. Environmental
+    // damage and abilities have no incoming weapon ray to intercept.
+    const shellGuard = enemy.type==='bastion' && weaponHit && shotFrom && guarded(enemy,shotFrom) ? true : undefined;
+    if (shellGuard) amount *= .42;
     const owner=this.#powerOwner;
     const link=owner?.elitePower;
     if(owner&&link?.id==='link'&&link.targetId===id){
       if(!this.#linkedAlly(owner,enemy))this.#finishPower(owner);
-      else if(link.phase==='active')amount*=.75;
+      else if(link.phase==='active')amount*=owner.type==='weaver'?.55:.75;
     }
     // Each enemy takes the peak plus a fraction of all other hits in the
     // window. Only discount the overlap so a small hit cannot waste a blast.
@@ -871,11 +913,19 @@ export class EnemySystem {
     if(enemy.broodRemainingMs>0){enemy.broodDamage+=healthDamage+absorbedByArmor;if(enemy.broodDamage>=20){enemy.broodRemainingMs=0;enemy.specialCooldownMs=4000;}}
     const died = enemy.health === 0;
     const punishableRecovery=weaponHit&&!enemy.champion&&enemy.meleePhase==='recovery'&&
-      (enemy.type==='brute'||enemy.type==='carrier'||enemy.type==='stalker');
+      (!swarms(enemy.type)&&!ranged(enemy.type));
     // Weapon knockback can move the body without cancelling its punish window.
-    const appliedKnockback=died?Object.freeze({x:0,y:0}):this.#applyKnockback(enemy,knockback,!punishableRecovery);
+    // A planted shield takes the recoil until it breaks. Flanking fire,
+    // a heavy enough stagger, freezing and launches can still stop the blow.
+    const braced = shellGuard && enemy.armor>0;
+    const appliedKnockback=died||braced ? Object.freeze({x:0,y:0})
+      :this.#applyKnockback(enemy,knockback,!punishableRecovery);
     const events:EnemyEvent[]=[];
-    if(owner&&((owner===enemy&&(died||link?.id==='link'))||(died&&link?.targetId===id)))
+    // Debuff ticks alone cannot keep an entire support caste silenced.
+    // A direct round, an ability hit, control or the ally's death interrupts.
+    const disrupt = link && supportPower(link.id) &&
+      (enemy.type==='carrier' || weaponHit || rigHit || amount>=18);
+    if(owner && (owner===enemy && (died||disrupt) || died && link?.targetId===id))
       this.#finishPower(owner,events);
     if(!died&&punishableRecovery&&!enemy.recoveryPunished){
       enemy.recoveryPunished=true;
@@ -908,7 +958,7 @@ export class EnemySystem {
       enemy.staggerAccum+=staggerGain;
       enemy.staggerDecayCooldownMs=POISE_STAGGER_DECAY_DELAY_MS;
       if(!punishableRecovery&&enemy.staggerCooldownMs<=0&&enemy.stunRemainingMs<=0&&enemy.staggerAccum>=profile.staggerThreshold&&!(enemy.champion==='warden'&&enemy.chargeMs>0)){
-        const staggerMs=enemy.champion?260:enemy.type==='brute'?300:enemy.type==='carrier'?320:380;
+        const staggerMs=enemy.champion?260:plated(enemy.type)?300:broodRig(enemy.type)==='carrier'?320:380;
         enemy.staggerAccum=0;
         enemy.staggerCooldownMs=enemy.champion?2600:enemy.elite?1800:1200;
         this.stagger(enemy.id,staggerMs);
@@ -916,39 +966,7 @@ export class EnemySystem {
       }
     }
 
-    if (died) {
-      events.push(
-        freezeEvent({
-          type: 'death',...(enemy.fodder?{fodder:true as const}:{}),guardian:enemy.champion,pod:enemy.pod,priority:enemy.priority,beat:enemy.beat,
-          enemyId: enemy.id,
-          enemyType: enemy.type,
-          elite: enemy.elite,
-          x: enemy.x,
-          y: enemy.y,
-          reward: enemy.creditReward,
-          dropChance: enemy.dropChance,
-          impulse: { x: Number.isFinite(knockback?.x) ? knockback!.x * 12 : 0, y: Number.isFinite(knockback?.y) ? knockback!.y * 12 : 0 },
-        }),
-      );
-      if (enemy.type === 'carrier') {
-        for (let index = 0; index < enemy.reservedChildren; index += 1) {
-          const angle = (index * Math.PI * 2) / Math.max(1, enemy.reservedChildren);
-          events.push(
-            freezeEvent({
-              type: 'spawn-request',
-              sourceEnemyId: enemy.id,
-              enemyType: 'crawler',
-              x: this.#coordinate(enemy.x + Math.cos(angle) * enemy.radius, WORLD_WIDTH),
-              y: this.#coordinate(enemy.y + Math.sin(angle) * enemy.radius, WORLD_HEIGHT),
-              elite: false,
-              requestIndex: index,
-              beat: enemy.beat,
-            }),
-          );
-        }
-      }
-      this.#retire(enemy);
-    }
+    if (died) this.#die(enemy,events,knockback);
 
     const result = this.#damageResult(
       true,
@@ -957,9 +975,56 @@ export class EnemySystem {
       died,
       appliedKnockback,
       events,
+      shellGuard,
+      died ? Math.max(0,amount-absorbedByArmor-healthDamage) : 0,
     );
     this.#publish(result.events);
     return result;
+  }
+
+  #die(enemy:EnemyState,events:EnemyEvent[],knockback?:Readonly<Vector>):void {
+    if(this.#powerOwner?.elitePower?.targetId===enemy.id)this.#finishPower(this.#powerOwner,events);
+    this.#finishPower(enemy,events);
+    events.push(
+      freezeEvent({
+        type: 'death',...(enemy.fodder?{fodder:true as const}:{}),guardian:enemy.champion,pod:enemy.pod,priority:enemy.priority,beat:enemy.beat,
+        enemyId: enemy.id,
+        enemyType: enemy.type,
+        elite: enemy.elite,
+        x: enemy.x,
+        y: enemy.y,
+        reward: enemy.creditReward,
+        dropChance: enemy.dropChance,
+        impulse: { x: Number.isFinite(knockback?.x) ? knockback!.x * 12 : 0, y: Number.isFinite(knockback?.y) ? knockback!.y * 12 : 0 },
+      }),
+    );
+    if (enemy.type === 'carrier') {
+      for (let index = 0; index < enemy.reservedChildren; index += 1) {
+        const angle = (index * Math.PI * 2) / Math.max(1, enemy.reservedChildren);
+        events.push(
+          freezeEvent({
+            type: 'spawn-request',
+            sourceEnemyId: enemy.id,
+            enemyType: 'crawler',
+            x: this.#coordinate(enemy.x + Math.cos(angle) * enemy.radius, WORLD_WIDTH),
+            y: this.#coordinate(enemy.y + Math.sin(angle) * enemy.radius, WORLD_HEIGHT),
+            elite: false,
+            requestIndex: index,
+            beat: enemy.beat,
+          }),
+        );
+      }
+    }
+    this.#retire(enemy);
+  }
+
+  /** A bite only replenishes tissue after the combat layer reports a real hit. */
+  feedLeech(id:number,healthLost:number):number {
+    const leech=this.#enemies.get(id);
+    if(!leech||leech.type!=='leech'||!Number.isFinite(healthLost)||healthLost<=0)return 0;
+    const gain=Math.min(healthLost*2,leech.maxHealth-leech.health);
+    if(gain>0){leech.health+=gain;this.#cachedSnapshot=null;}
+    return gain;
   }
 
   #coordinate(value: number, limit: number, inset = 0) {
@@ -971,6 +1036,9 @@ export class EnemySystem {
   rejoin(id: number, point: {x:number; y:number}) {
     const enemy = this.#enemies.get(id);
     if (!this.#streaming || !enemy || !this.#validPlayer(point)) return;
+    if(this.#powerOwner?.elitePower?.targetId===id)this.#finishPower(this.#powerOwner);
+    this.#finishPower(enemy);
+    enemy.followUpUntil=enemy.guardAngle=undefined;
     enemy.prevSteerSlot=undefined;
     this.#cancelMelee(enemy);
     enemy.x = enemy.targetX = enemy.stepStartX = point.x;
@@ -1196,6 +1264,7 @@ export class EnemySystem {
     // Build the common shape in one allocation. Only the exceptional states
     // need extra fields, and snapshots stay immutable once published.
     const snapshot: {-readonly [K in keyof EnemySnapshot]: EnemySnapshot[K]} = {
+      guardAngle:enemy.guardAngle,
       arrivalProtected:enemy.arrivalSwing,arrivalBanked:enemy.arrivalSwing?enemy.arrivalDamage:undefined,
       broodDestination:enemy.pod?enemy.broodDestination:undefined,role:enemy.role,priority:enemy.priority,
       controlResistant:enemy.controlResistant,beat:enemy.beat,pod:enemy.pod,podRemainingMs:enemy.podRemainingMs,
@@ -1249,7 +1318,7 @@ export class EnemySystem {
     }
     if(enemy.elitePower)snapshot.elitePower=this.#powerSnapshot(enemy);
     if (enemy.pendingAttack === 'charge' && enemy.windupMs > 0) {
-      snapshot.chargeWarningLength = ENEMY_ATTACK_SHAPES.chargeSpeed * ENEMY_ATTACK_SHAPES.chargeDurationMs / 1000 * this.#movement;
+      snapshot.chargeWarningLength = chargeReach(enemy.type)*this.#movement;
     }
     return Object.freeze(snapshot);
   }
@@ -1300,7 +1369,7 @@ export class EnemySystem {
   #windupOrder(enemy:EnemyState){let n=1;for(const other of this.#enemies.values())if(other.meleePhase==='windup'&&(other.meleeRemainingMs<enemy.meleeRemainingMs||other.meleeRemainingMs===enemy.meleeRemainingMs&&other.id<enemy.id))n++;return n;}
   #permitsAttack(enemy:EnemyState,player:EnemyPlayerState,attack:'melee'|'ranged'|'charge',attempting=false){
     const power=this.#powerOwner?.elitePower;
-    if(power&&power.id!=='link'&&(attack!=='melee'||power.phase==='active'||power.remainingMs<400))return false;
+    if(power&&!supportPower(power.id)&&(attack!=='melee'||power.phase==='active'||power.remainingMs<400))return false;
     if(attack==='ranged'){
       if(this.#blackboard.chargeWindupCount>0&&this.#blackboard.soleChargeWindupId!==enemy.id)return false;
       const limit=this.#canCommit?2:this.#enemies.size>=8?2:1;
@@ -1317,7 +1386,11 @@ export class EnemySystem {
 
   #decide(enemy: EnemyState, player: EnemyPlayerState): void {
     if(enemy.speed===0||enemy.stunRemainingMs>0||enemy.pod||enemy.broodRemainingMs>0||enemy.windupMs>0||enemy.meleePhase!=='approach'){enemy.velocityX=enemy.velocityY=0;return;}
-    if(enemy.chargeMs>0){const d=normalized(enemy.lockX,enemy.lockY);enemy.velocityX=d.x*ENEMY_ATTACK_SHAPES.chargeSpeed*this.#movement;enemy.velocityY=d.y*ENEMY_ATTACK_SHAPES.chargeSpeed*this.#movement;return;}
+    if(enemy.chargeMs>0){
+      const d=normalized(enemy.lockX,enemy.lockY), speed=chargeSpeed(enemy.type)*this.#movement;
+      enemy.velocityX=d.x*speed;enemy.velocityY=d.y*speed;
+      return;
+    }
     const drillsActive=Boolean(this.#drillsActive?.());
     this.#tacticalSubject=enemy;this.#tacticalPlayer=player;
     enemy.readyBehaviour=undefined;
@@ -1342,17 +1415,23 @@ export class EnemySystem {
     // Neither endpoint moves until integration. Only proposed firing
     // positions need a separate line-of-sight query during this decision.
     const clear = this.#canAttack?.(enemy, player) !== false;
-    if (enemy.type === 'spitter' && clear) {
-      if (distanceToPlayer < SPITTER_MIN_RANGE) {
+    // A companion in reach gives the two support species a real back line.
+    // Peel off the attack lane while a patient is present. If the route is
+    // blocked or the line collapses, fall back to normal pursuit and melee.
+    if(!drillsActive && !enemy.lesson && distanceToPlayer>105 && distanceToPlayer<365 &&
+       supportsAlly(enemy.type) && this.#flankCompanion(enemy,player))return;
+    const standOff=holdingRange(enemy.type);
+    if (ranged(enemy.type) && clear) {
+      if (distanceToPlayer < standOff) {
         const direction = normalized(enemy.x - player.x, enemy.y - player.y);
-        targetX = enemy.x + direction.x * SPITTER_MIN_RANGE;
-        targetY = enemy.y + direction.y * SPITTER_MIN_RANGE;
+        targetX = enemy.x + direction.x * standOff;
+        targetY = enemy.y + direction.y * standOff;
       } else if (distanceToPlayer <= SPITTER_MAX_RANGE && Math.abs(player.y - enemy.y) <= RANGED_WINDUP_MAX_DY - 10) {
         targetX = enemy.x;
         targetY = enemy.y;
-        if (enemy.rangedCooldownRemainingMs > 180) {
+        if (enemy.rangedCooldownRemainingMs > 180 || enemy.type==='siren' && (enemy.elitePower?.remainingMs??0)>180) {
           const primary = ((Math.floor(this.#readyTimeMs / 1100) + enemy.id) % 2) ? 1 : -1;
-          const holdRange = Math.max(SPITTER_MIN_RANGE + 24, Math.min(SPITTER_MAX_RANGE - 24, distanceToPlayer));
+          const holdRange = Math.max(standOff + 24, Math.min(SPITTER_MAX_RANGE - 24, distanceToPlayer));
           const baseBearing = Math.atan2(enemy.y - player.y, enemy.x - player.x);
           for (const angleOffset of [primary * .26, -primary * .26, primary * .52, -primary * .52]) {
             const holdBearing = baseBearing + angleOffset;
@@ -1378,18 +1457,18 @@ export class EnemySystem {
       targetX=this.#goalScratch.x;targetY=this.#goalScratch.y;
     }
     let staging=false;
-    if(enemy.type==='carrier'&&!enemy.champion&&!drillsActive&&!enemy.lesson&&
+    if((enemy.type==='carrier'||supportsAlly(enemy.type))&&!enemy.champion&&!drillsActive&&!enemy.lesson&&
       computeCarrierStagingGoalInto(enemy,player,this.#blackboard,Boolean(player.reloading),this.#positionLegal,this.#coverAdjacent,this.#hazards,this.#hazardCount,this.#goalScratch)){
       targetX=this.#goalScratch.x;targetY=this.#goalScratch.y;staging=distanceToPlayer>135;
     }
-    if(enemy.type==='brute'&&!enemy.champion&&!drillsActive&&!enemy.lesson&&enemy.role!=='anchor'&&
+    if((enemy.type==='brute'||enemy.type==='bastion')&&!enemy.champion&&!drillsActive&&!enemy.lesson&&enemy.role!=='anchor'&&
       computeBruteVanguardGoalInto(enemy,player,this.#blackboard,this.#goalScratch)){
       targetX=this.#goalScratch.x;targetY=this.#goalScratch.y;staging=distanceToPlayer>125;
     }
-    if(enemy.type==='spitter'&&!drillsActive&&!enemy.lesson&&enemy.repositionRemainingMs===0&&
+    if(ranged(enemy.type)&&!drillsActive&&!enemy.lesson&&enemy.repositionRemainingMs===0&&
       hazardPenaltyAtPoint(enemy.x,enemy.y,enemy.radius,this.#hazards,this.#hazardCount,'spitter',false)>.18)this.#beginReposition(enemy,player);
-    if(enemy.type==='spitter'&&enemy.repositionRemainingMs>0){targetX=enemy.repositionX;targetY=enemy.repositionY;}
-    if(enemy.type==='crawler'&&enemy.role==='screen'&&distanceToPlayer>190){
+    if(ranged(enemy.type)&&enemy.repositionRemainingMs>0){targetX=enemy.repositionX;targetY=enemy.repositionY;}
+    if(swarms(enemy.type)&&enemy.role==='screen'&&distanceToPlayer>190){
       const summary=this.#blackboard.beatSummary(enemy.beat);
       const covered=summary?.priorityLeader??summary?.rangedLeader;
       if(covered){const front=normalized(player.x-covered.x,player.y-covered.y),side=enemy.id%2?1:-1;targetX=covered.x+front.x*130-front.y*side*55;targetY=covered.y+front.y*130+front.x*side*55;}
@@ -1407,10 +1486,10 @@ export class EnemySystem {
       const leader=this.#blackboard.beatSummary(enemy.beat)?.priorityLeader;
       if(leader&&distanceToPlayer>170){const toward=normalized(player.x-leader.x,player.y-leader.y);targetX=leader.x+toward.x*100;targetY=leader.y+toward.y*100;}
     }
-    const engagementGoal=staging||enemy.type==='spitter'||enemy.type==='stalker'&&distanceToPlayer>145||enemy.champion==='matron'||enemy.role==='anchor'&&distanceToPlayer>170||enemy.role==='screen'&&distanceToPlayer>190?undefined:this.#engagement.goalInto(enemy,player,this.#goalScratch,player.reloading&&!drillsActive&&!enemy.lesson ? .84 : 1)?this.#goalScratch:undefined;
+    const engagementGoal=staging||ranged(enemy.type)||enemy.type==='stalker'&&distanceToPlayer>145||enemy.champion==='matron'||enemy.role==='anchor'&&distanceToPlayer>170||enemy.role==='screen'&&distanceToPlayer>190?undefined:this.#engagement.goalInto(enemy,player,this.#goalScratch,player.reloading&&!drillsActive&&!enemy.lesson ? .84 : 1)?this.#goalScratch:undefined;
     if(engagementGoal){targetX=engagementGoal.x;targetY=engagementGoal.y;}
 
-    const attackKind=enemy.type==='spitter'?'ranged':'melee';
+    const attackKind=ranged(enemy.type)?'ranged':'melee';
     const waiting=!enemy.champion&&!this.#permitsAttack(enemy,player,attackKind);
     const cornerEligible = enemy.type==='stalker'&&!waiting&&this.#enemies.size===1;
     const stationary=(player.vx??0)===0&&(player.vy??0)===0;
@@ -1436,14 +1515,14 @@ export class EnemySystem {
       corner=undefined;
     }
     if(!enemy.champion&&!clear||waiting){
-      const radius=enemy.type==='spitter'?SPITTER_MIN_RANGE+enemy.radius:enemy.champion==='matron'?240:
+      const radius=ranged(enemy.type)?standOff+enemy.radius:enemy.champion==='matron'?240:
         MELEE_ATTACKS[enemy.type].engageRange+enemy.radius+(player.radius??DEFAULT_PLAYER_RADIUS);
       const bearing=Math.atan2(enemy.y-player.y,enemy.x-player.x);
       let angle=bearing, readyRadius=radius, speed=1;
       if(waiting&&clear&&distanceToPlayer<=radius+enemy.radius+30){
         const phase=this.#readyTimeMs+(Math.imul(this.#readySeed^enemy.id,0x9e3779b1)>>>0)%2400;
         const side=enemy.id%2?1:-1;
-        if(enemy.type==='crawler'){
+        if(swarms(enemy.type)){
           enemy.readyBehaviour='skitter';
           angle+=side*(.22+.14*Math.sin(phase/120));
           readyRadius+=24*Math.sin(phase/155);
@@ -1457,16 +1536,16 @@ export class EnemySystem {
             angle+=Math.max(-.85,Math.min(.85,Math.atan2(Math.sin(retreat-bearing),Math.cos(retreat-bearing))));
             readyRadius=MELEE_ATTACKS.stalker.engageRange+(player.radius??DEFAULT_PLAYER_RADIUS)-8;
           }else angle+=.42*Math.sin(phase/420);
-        }else if(enemy.type==='brute'){
+        }else if(plated(enemy.type)){
           const braced=phase%1200>=480&&distanceToPlayer<=radius;
           enemy.readyBehaviour=braced?'brace':'step';
           angle+=side*(braced?.16:.28)*Math.sin(phase/280);
           speed=braced?.42:.76;
           readyRadius*=.85;
-        }else if(enemy.type==='spitter'){
+        }else if(ranged(enemy.type)){
           enemy.readyBehaviour='relocate';
           angle+=side*.30;
-        }else if(enemy.type==='carrier'){
+        }else if(broodRig(enemy.type)==='carrier'){
           enemy.readyBehaviour='step';
           angle+=side*.32*Math.sin(phase/320);
           readyRadius*=.92;
@@ -1474,8 +1553,8 @@ export class EnemySystem {
       }
       if(player.reloading&&!drillsActive&&!enemy.lesson){readyRadius*=.88;speed*=1.12;}
       const ring=this.#readyRingScratch;
-      ring.x=enemy.type==='spitter'&&enemy.repositionRemainingMs>0?enemy.repositionX:player.x+Math.cos(angle)*readyRadius;
-      ring.y=enemy.type==='spitter'&&enemy.repositionRemainingMs>0?enemy.repositionY:player.y+Math.sin(angle)*readyRadius;
+      ring.x=ranged(enemy.type)&&enemy.repositionRemainingMs>0?enemy.repositionX:player.x+Math.cos(angle)*readyRadius;
+      ring.y=ranged(enemy.type)&&enemy.repositionRemainingMs>0?enemy.repositionY:player.y+Math.sin(angle)*readyRadius;
       const route=this.#readyRoute(enemy,player,ring,readyRadius,clear);
       if(route){
         if(cornerEligible){
@@ -1500,11 +1579,22 @@ export class EnemySystem {
       }
     }
 
-    const goalLegal=enemy.type!=='spitter'||this.#firingPositionLegal(enemy,{x:targetX,y:targetY});
-    const keepFiringGoal=enemy.type==='spitter'&&enemy.firingGoal&&(distanceToPlayer<SPITTER_MIN_RANGE||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||!clear);
+    // Keep reserved berths and story formations authoritative on the last
+    // step. Use a sweep before accepting a new leg around the player's side.
+    if(clear&&!waiting&&!drillsActive&&!enemy.lesson&&
+       !(enemy.role==='screen'&&distanceToPlayer>190)&&
+       (enemy.attackSlot||distanceToPlayer>240||enemy.type==='needle'&&enemy.contactCooldownRemainingMs>0)&&
+       huntingGoal(enemy,player,distanceToPlayer,this.#readyTimeMs,this.#aimScratch)&&
+       this.#movementAllowed(enemy,this.#aimScratch.x,this.#aimScratch.y)){
+      targetX=this.#aimScratch.x;
+      targetY=this.#aimScratch.y;
+    }
+
+    const goalLegal=!ranged(enemy.type)||this.#firingPositionLegal(enemy,{x:targetX,y:targetY});
+    const keepFiringGoal=ranged(enemy.type)&&enemy.firingGoal&&(distanceToPlayer<standOff||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||!clear);
     // A clear direct sweep can reach a berth between grid centers.
     let route=engagementGoal&&this.#movementAllowed(enemy,targetX,targetY)?null:goalLegal&&!keepFiringGoal?this.#route?.(enemy,{x:targetX,y:targetY}):enemy;
-    if(enemy.type==='spitter'&&(keepFiringGoal||!goalLegal||(route?.x===enemy.x&&route.y===enemy.y&&(targetX!==enemy.x||targetY!==enemy.y)))){
+    if(ranged(enemy.type)&&(keepFiringGoal||!goalLegal||(route?.x===enemy.x&&route.y===enemy.y&&(targetX!==enemy.x||targetY!==enemy.y)))){
       const alternative=this.#alternateFiringPosition(enemy,player);
       if(alternative){targetX=alternative.goal.x;targetY=alternative.goal.y;route=alternative.route;}
       else if(!clear||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||enemy.repositionRemainingMs>0){
@@ -1556,7 +1646,8 @@ export class EnemySystem {
     }
 
     const distance=Math.hypot(targetX-enemy.x,targetY-enemy.y);
-    const speed=engagementGoal&&enemy.attackSlot&&distance<.01?0:enemy.speed*this.#movement;
+    const speed=engagementGoal&&enemy.attackSlot&&distance<.01?0:
+      enemy.speed*this.#movement*approachPace(enemy,player,distanceToPlayer);
     this.#applySteering(enemy,player,targetX,targetY,speed,drillsActive);
   }
 
@@ -1569,7 +1660,7 @@ export class EnemySystem {
     this.#spatialHash.queryRadiusInto(enemy.x,enemy.y,enemy.radius+72,this.#steerNeighbors);
     const ctx=this.#steerCtx;
     ctx.goalDirX=gx;ctx.goalDirY=gy;ctx.goalDistance=dist;
-    ctx.lateralBias=!drillsActive&&!enemy.lesson?(enemy.type==='stalker'&&enemy.attackDistance>115&&!enemy.attackSlot ? .22*this.#blackboard.flankSideFor(enemy.id) : enemy.type==='spitter' ? .14*(enemy.id%2?1:-1) : 0):0;
+    ctx.lateralBias=!drillsActive&&!enemy.lesson?(enemy.type==='stalker'&&enemy.attackDistance>115&&!enemy.attackSlot ? .22*this.#blackboard.flankSideFor(enemy.id) : ranged(enemy.type) ? .14*(enemy.id%2?1:-1) : 0):0;
     ctx.playerX=player.x;ctx.playerY=player.y;ctx.playerAngle=player.angle??0;ctx.playerFiring=Boolean(player.firing);
     ctx.drillsActive=drillsActive;ctx.hazardCount=this.#hazardCount;ctx.neighborCount=this.#steerNeighbors.length;
     this.#steerSubject=enemy;
@@ -1585,7 +1676,7 @@ export class EnemySystem {
       const step=this.#route?.(enemy,ring);
       if(step&&Math.hypot(step.x-enemy.x,step.y-enemy.y)>.5)return step;
     }
-    const outer=enemy.type==='spitter'?Math.min(Math.max(radius+50,132),RANGED_WINDUP_MAX_DY-10):Math.max(radius+90,210);
+    const outer=ranged(enemy.type)?Math.min(Math.max(radius+50,132),RANGED_WINDUP_MAX_DY-10):Math.max(radius+90,210);
     const radii=this.#readyRadiiScratch;radii[0]=radius;radii[1]=Math.max(radius+enemy.radius*2,120);radii[2]=outer;
     const alternative=this.#alternateFiringPosition(enemy,player,radii);
     if(alternative)return alternative.route??alternative.goal;
@@ -1636,7 +1727,7 @@ export class EnemySystem {
   #alternateFiringPosition(enemy:EnemyState,player:EnemyPlayerState,readyRadii?:number[]){
     this.#tacticalSubject=enemy;this.#tacticalPlayer=player;
     const options=this.#postOptions,carrier=enemy.champion==='matron',drillsActive=Boolean(this.#drillsActive?.());
-    const minimum=readyRadii?0:carrier?140:SPITTER_MIN_RANGE,maximum=readyRadii?Infinity:carrier?260:SPITTER_MAX_RANGE;
+    const minimum=readyRadii?0:carrier?140:holdingRange(enemy.type),maximum=readyRadii?Infinity:carrier?260:SPITTER_MAX_RANGE;
     options.isMatron=carrier;options.ignoreDy=Boolean(readyRadii);options.radii=readyRadii;
     options.minRange=minimum;options.maxRange=maximum;
     options.route=this.#route?this.#tacticalRoute:undefined;
@@ -1799,7 +1890,9 @@ export class EnemySystem {
       desiredVy*=0.5;
     }
     const profile=enemyMassProfile(enemy.type,{elite:enemy.elite,champion:enemy.champion,fodder:enemy.fodder});
-    const blend=1-Math.exp(-profile.accel*(deltaMs/1_000));
+    // A planted Ram releases from its locked heading. Residual pursuit
+    // velocity would carry the horns sideways out of the painted lane.
+    const blend=enemy.chargeMs>0&&enemy.type==='ram'?1:1-Math.exp(-profile.accel*(deltaMs/1_000));
     enemy.moveVx+=(desiredVx-enemy.moveVx)*blend;
     enemy.moveVy+=(desiredVy-enemy.moveVy)*blend;
     const moveSpeed=Math.hypot(enemy.moveVx,enemy.moveVy);
@@ -1815,9 +1908,18 @@ export class EnemySystem {
     }else this.#slide.delete(enemy.id);
     if (movementX === 0 && movementY === 0) return;
 
-    if(enemy.champion==='warden'&&enemy.chargeMs>0&&(
+    if((enemy.champion==='warden'||enemy.type==='ram')&&enemy.chargeMs>0&&(
       this.#chargeObstacle?.(enemy.id,enemy,{x:enemy.x+movementX,y:enemy.y+movementY},enemy.radius)||
-      !this.#movementAllowed(enemy,enemy.x+movementX,enemy.y+movementY))){enemy.wallStunAngle=Math.atan2(movementY,movementX);enemy.chargeMs=0;enemy.stunRemainingMs=WARDEN_WALL_STUN_MS;enemy.specialCooldownMs=5000;enemy.velocityX=enemy.velocityY=enemy.moveVx=enemy.moveVy=0;this.#cancelMelee(enemy);return;}
+      !this.#movementAllowed(enemy,enemy.x+movementX,enemy.y+movementY))){
+      enemy.wallStunAngle=Math.atan2(movementY,movementX);
+      enemy.chargeMs=0;
+      enemy.stunRemainingMs=enemy.type==='ram'?RAM_STUN_MS:WARDEN_WALL_STUN_MS;
+      enemy.specialCooldownMs=5000;
+      enemy.velocityX=enemy.velocityY=enemy.moveVx=enemy.moveVy=0;
+      this.#finishPower(enemy,events);
+      this.#cancelMelee(enemy);
+      return;
+    }
     // Try forward, then the two slides and the two perpendicular detours.
     // Most enemies can advance without evaluating any fallback.
     const {x,y}=enemy;
@@ -1878,7 +1980,7 @@ export class EnemySystem {
 
   #yieldMeleeBerth(enemy:EnemyState):void {
     enemy.attackSlot=undefined;
-    enemy.engagement=enemy.type==='spitter'||enemy.champion==='matron'?'ranged':'waiting';
+    enemy.engagement=ranged(enemy.type)||enemy.champion==='matron'?'ranged':'waiting';
   }
 
   /** Control breaks an anticipated hit; thawing must earn a fresh warning. */
@@ -1906,12 +2008,14 @@ export class EnemySystem {
   }
 
   #meleeWindup(enemy:EnemyState){
-    return MELEE_ATTACKS[enemy.type].windupMs*(enemy.elite?ELITE_MELEE_WINDUP_SCALE:1)*
+    const base=enemy.type==='viper'&&(enemy.followUpUntil??0)>this.#readyTimeMs?VIPER_FOLLOWUP_MS:
+      enemy.type==='mauler'&&!enemy.armor?540:MELEE_ATTACKS[enemy.type].windupMs;
+    return base*(enemy.elite?ELITE_MELEE_WINDUP_SCALE:1)*
       (enemy.lesson?1.65:enemy.id<=4?this.#openingWindup:1);
   }
 
   #meleeWarning(enemy:EnemyState):EnemyEvent{
-    return freezeEvent({type:'melee-warning',enemyId:enemy.id,enemyType:enemy.type,
+    return freezeEvent({type:'melee-warning',elite:enemy.elite,enemyId:enemy.id,enemyType:enemy.type,
       x:enemy.meleeOriginX,y:enemy.meleeOriginY,angle:enemy.meleeAngle,
       shape:enemy.meleeShape,durationMs:enemy.meleeDurationMs});
   }
@@ -1933,12 +2037,45 @@ export class EnemySystem {
 
   #aimMelee(enemy:EnemyState,player:{x:number;y:number},starting=false) {
     // Advance the footprint by the body clearance added to the authored strike.
-    const advance=enemy.champion?0:enemy.radius-(enemy.type==='brute'?28:ENEMIES[enemy.type].radius);
+    const advance=enemy.champion||enemy.type==='blister'?0:enemy.radius-(enemy.type==='brute'?28:ENEMIES[enemy.type].radius);
     const x=starting?enemy.x:enemy.meleeOriginX-Math.cos(enemy.meleeAngle)*advance;
     const y=starting?enemy.y:enemy.meleeOriginY-Math.sin(enemy.meleeAngle)*advance;
-    enemy.meleeAngle=Math.atan2(player.y-y,player.x-x);
+    enemy.meleeAngle=enemy.guardAngle??Math.atan2(player.y-y,player.x-x);
     enemy.meleeOriginX=x+Math.cos(enemy.meleeAngle)*advance;
     enemy.meleeOriginY=y+Math.sin(enemy.meleeAngle)*advance;
+  }
+
+  /** Commit the body along the locked line. Keep the warning origin fixed
+   * as the actor closes. Every sweep uses the normal collision policy, so
+   * the marine can sidestep without the attack turning or travelling farther.
+   * Waiting for another strike cannot replay a step already taken. */
+  #lunge(enemy:EnemyState, player:EnemyPlayerState, elapsedMs:number):void {
+    const lunge=LUNGES[enemy.type];
+    if(!lunge||!enemy.meleeFacingLocked||enemy.meleeRemainingMs>=lunge.duration||
+       enemy.lungeStep===1||enemy.lesson||enemy.arrivalSwing||enemy.champion)return;
+    const t=1-enemy.meleeRemainingMs/lunge.duration;
+    const before=Math.max(enemy.lungeStep??0,t-elapsedMs/lunge.duration);
+    if(before>=t)return;
+    enemy.lungeStep=t;
+    // Cubic acceleration into the contact pose, with a gentler landing.
+    const delta=lunge.reach*(t*t*(3-2*t)-before*before*(3-2*before));
+    const dx=Math.cos(enemy.meleeAngle),dy=Math.sin(enemy.meleeAngle);
+    let travel=delta;
+    const avoid=(x:number,y:number,clearance:number)=>{
+      const x0=x-enemy.x,y0=y-enemy.y;
+      const front=dx*x0+dy*y0,side=dy*x0-dx*y0;
+      if(front<=0||front>travel+clearance||Math.abs(side)>=clearance)return;
+      travel=Math.min(travel,front-Math.sqrt(clearance*clearance-side*side));
+    };
+    avoid(player.x,player.y,enemy.radius+(player.radius??DEFAULT_PLAYER_RADIUS)+lunge.standOff);
+    for(const other of this.#combatants){
+      if(other===enemy||other.health<=0||this.#launched?.(other.id))continue;
+      avoid(other.x,other.y,enemy.radius+other.radius);
+    }
+    const steps=Math.ceil(travel/8);
+    for(let i=0;i<steps;i++){
+      if(!this.#project(enemy,dx*travel/steps,dy*travel/steps))break;
+    }
   }
 
   #advanceMelee(enemy:EnemyState,player:EnemyPlayerState,deltaMs:number,events:EnemyEvent[]):void {
@@ -1953,16 +2090,21 @@ export class EnemySystem {
       const step=Math.min(remaining,enemy.meleeRemainingMs);
       enemy.meleeRemainingMs=Math.max(0,enemy.meleeRemainingMs-step);remaining-=step;
       enemy.meleeProgress=enemy.meleeDurationMs?Math.min(1,1-enemy.meleeRemainingMs/enemy.meleeDurationMs):1;
+      if(enemy.meleePhase==='windup')this.#lunge(enemy,player,step);
       if(enemy.meleeRemainingMs>0)break;
       if(enemy.meleePhase==='windup'){
         if(this.#meleeStrikeGapMs>0&&!enemy.arrivalSwing){enemy.meleeRemainingMs=this.#meleeStrikeGapMs;break;}
         this.#meleeStrikeGapMs=SWARM_MELEE_FINISH_GAP_MS;
         enemy.meleePhase='strike';enemy.meleeProgress=0;enemy.meleeFacingLocked=true;
         enemy.meleeDurationMs=enemy.meleeRemainingMs=profile.strikeMs;
-        events.push(freezeEvent({type:'melee-strike',arrivalSwing:enemy.arrivalSwing,enemyId:enemy.id,enemyType:enemy.type,x:enemy.meleeOriginX,y:enemy.meleeOriginY,angle:enemy.meleeAngle,shape:enemy.meleeShape}));
+        events.push(freezeEvent({type:'melee-strike',elite:enemy.elite,arrivalSwing:enemy.arrivalSwing,enemyId:enemy.id,enemyType:enemy.type,x:enemy.meleeOriginX,y:enemy.meleeOriginY,angle:enemy.meleeAngle,shape:enemy.meleeShape}));
         enemy.meleeConnected=meleeStrikeContains(enemy.meleeShape,enemy.meleeOriginX,enemy.meleeOriginY,enemy.meleeAngle,player.x,player.y,player.radius??DEFAULT_PLAYER_RADIUS)&&this.#canAttack?.(enemy,player)!==false;
         if(enemy.meleeConnected){
-          events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,damage:calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion)*(this.#canCommit&&!enemy.champion?1.26:1)*(enemy.lessonDamageScale??(enemy.lesson==='stalker'?.65:1))}));
+          events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,origin:{x:enemy.x,y:enemy.y},damage:calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion)*(this.#canCommit&&!enemy.champion?1.26:1)*(enemy.lessonDamageScale??(enemy.lesson==='stalker'?.65:1))}));
+        }
+        if(enemy.type==='blister'){
+          enemy.health=0;
+          break;
         }
       }else if(enemy.meleePhase==='strike'){
         if(enemy.arrivalSwing)events.push(freezeEvent({type:'arrival-recovery',enemyId:enemy.id,enemyType:enemy.type,x:enemy.x,y:enemy.y,damage:enemy.arrivalDamage??0}));
@@ -1975,7 +2117,7 @@ export class EnemySystem {
         enemy.recoveryPunished=false;
         if(!enemy.champion&&!enemy.meleeConnected){
           events.push(freezeEvent({type:'melee-miss',enemyId:enemy.id,x:enemy.x,y:enemy.y}));
-          const minimum=enemy.type==='brute'||enemy.type==='carrier'?450:enemy.type==='stalker'?320:0;
+          const minimum=plated(enemy.type)||broodRig(enemy.type)==='carrier'?450:broodRig(enemy.type)==='stalker'?320:0;
           enemy.meleeDurationMs=enemy.meleeRemainingMs=Math.max(minimum,enemy.meleeRemainingMs);
         }
       }else{
@@ -1983,6 +2125,15 @@ export class EnemySystem {
         enemy.arrivalLockLeadMs=undefined;
         enemy.recoveryFloorMs=undefined;
         enemy.meleePhase='approach';enemy.meleeProgress=0;enemy.meleeDurationMs=enemy.meleeRemainingMs=0;enemy.meleeFacingLocked=false;enemy.decisionCooldownRemainingMs=0;enemy.contactCooldownRemainingMs=profile.cooldownMs*this.#rest*(enemy.champion?1:this.#ordinaryIdleScale);
+        // A second lunge has to win its own berth, warning and dodge window.
+        if(enemy.type==='viper'){
+          if(enemy.followUpUntil)enemy.followUpUntil=undefined;
+          else {
+            enemy.followUpUntil=this.#readyTimeMs+1400;
+            enemy.contactCooldownRemainingMs=VIPER_RETRY_MS;
+          }
+        }
+        if(enemy.type==='mauler'&&enemy.armor===0)enemy.contactCooldownRemainingMs*=.55;
         this.#yieldMeleeBerth(enemy);
       }
       if(remaining<=0)break;
@@ -1997,9 +2148,41 @@ export class EnemySystem {
   readonly #powerBlocked:EnemySystemOptions['powerBlocked'];
 
   #linkedAlly(caster:EnemyState,ally?:EnemyState):ally is EnemyState {
-    return !!ally&&!ally.elite&&!ally.fodder&&!ally.champion&&!ally.pod&&!ally.lesson&&
-      !ally.arrivalSwing&&!ally.withdrawing&&ally.health>0&&
+    // Brood specialists can reinforce a ranked soldier. Never shield
+    // a priority target, a guardian or another healer with the same power.
+    const specialist = supportsAlly(caster.type);
+    if (!ally || ally===caster || ally.fodder || ally.champion || ally.pod || ally.lesson) return false;
+    if (specialist ? ally.priority || ally.type===caster.type : ally.elite) return false;
+    return !ally.arrivalSwing&&!ally.withdrawing&&ally.health>0&&
       Math.hypot(ally.x-caster.x,ally.y-caster.y)<=300&&this.#canAttack?.(caster,ally)!==false;
+  }
+
+  #flankCompanion(enemy:EnemyState,player:EnemyPlayerState) {
+    let leader:EnemyState|undefined,best=-Infinity;
+    for(const ally of this.#enemies.values()){
+      if(supportsAlly(ally.type)||!this.#linkedAlly(enemy,ally))continue;
+      const score=Math.min(ally.health+ally.armor,190)-ally.attackDistance*.33;
+      if(score>best){best=score;leader=ally;}
+    }
+    if(!leader || leader.attackDistance>315)return false;
+    const angle=Math.atan2(leader.y-player.y,leader.x-player.x);
+    const reach=enemy.type==='weaver'?193:243;
+    const side=enemy.id%2?1:-1;
+    const goal=this.#goalScratch;
+    // Leave the central lane clear, including the player's shot at the
+    // ally. A side step can break the tether by drawing it across cover.
+    for(let i=0;i<2;i++){
+      const bearing=angle+(i?-side:side)*.49;
+      goal.x=player.x+Math.cos(bearing)*reach;
+      goal.y=player.y+Math.sin(bearing)*reach;
+      if(Math.hypot(goal.x-leader.x,goal.y-leader.y)>260||
+         !this.#movementAllowed(enemy,goal.x,goal.y)||
+         this.#canAttack?.({...goal,type:enemy.type},leader)===false)continue;
+      const d=Math.hypot(goal.x-enemy.x,goal.y-enemy.y);
+      this.#applySteering(enemy,player,goal.x,goal.y,enemy.speed*this.#movement*Math.min(1,d/25),false);
+      return true;
+    }
+    return false;
   }
 
   #powerSnapshot(enemy:EnemyState):ElitePowerSnapshot {
@@ -2010,7 +2193,7 @@ export class EnemySystem {
   }
 
   #powerEvent(enemy:EnemyState,broken=false,damage?:number):ElitePowerEvent {
-    return freezeEvent({type:'elite-power',enemyId:enemy.id,enemyType:enemy.type,
+    return freezeEvent({type:'elite-power',enemyId:enemy.id,enemyType:enemy.type,elite:enemy.elite,
       power:this.#powerSnapshot(enemy),
       broken:broken?true:undefined,damage});
   }
@@ -2018,8 +2201,8 @@ export class EnemySystem {
   #finishPower(enemy:EnemyState,events:EnemyEvent[]=this.#breaks){
     if(this.#powerOwner!==enemy)return;
     const power=enemy.elitePower!;
-    if(power.id==='link'){
-      events.push(this.#powerEvent(enemy,true));
+    if(supportPower(power.id)){
+      if(power.id==='link'||power.phase==='warning')events.push(this.#powerEvent(enemy,true));
       power.targetId=undefined;
     }
     if(power.id==='charge'){
@@ -2029,7 +2212,7 @@ export class EnemySystem {
     this.#powerOwner=undefined;
     this.#nextPowerAt=this.#readyTimeMs+950;
     power.phase='recovery';
-    power.durationMs=power.remainingMs=power.id==='charge'?950:750;
+    power.durationMs=power.remainingMs=powerRecoveryMs(power.id);
     enemy.velocityX=enemy.velocityY=enemy.decisionCooldownRemainingMs=0;
   }
 
@@ -2038,7 +2221,10 @@ export class EnemySystem {
     power.remainingMs=Math.max(0,power.remainingMs-ms);
     if(power.phase==='ready')return;
     if(power.phase==='recovery'){
-      if(!power.remainingMs)enemy.elitePower=readyPower(power.id,enemy,5800);
+      if(!power.remainingMs){
+        const delay=SPECIES_POWER[enemy.type]?.cooldownMs??5800;
+        enemy.elitePower=readyPower(power.id,enemy,delay);
+      }
       return;
     }
     if(this.#powerBlocked?.(enemy.id)||this.#combatants.some(other=>other.champion)||this.#launched?.(enemy.id)||
@@ -2056,7 +2242,8 @@ export class EnemySystem {
       }else this.#finishPower(enemy,events);
       return;
     }
-    if(power.id==='link'&&!this.#linkedAlly(enemy,this.#enemies.get(power.targetId!))){
+    const ally=power.targetId===undefined?undefined:this.#enemies.get(power.targetId);
+    if(supportPower(power.id)&&!this.#linkedAlly(enemy,ally)){
       this.#finishPower(enemy,events);
       return;
     }
@@ -2066,57 +2253,85 @@ export class EnemySystem {
       return;
     }
     power.phase='active';
-    power.remainingMs=power.durationMs=power.id==='link'?2300:160;
-    const hit=power.id!=='link'&&pulseContains(power,player)&&
-      (power.id!=='lance'||this.#canAttack?.({...power,type:enemy.type},player)!==false);
+    power.remainingMs=power.durationMs=activePowerMs(power.id);
+    if(power.id==='mend'&&ally){
+      // A single, interruptible pulse. Never mend broken armour or revive.
+      const amount=Math.min(ally.maxHealth-ally.health,ally.maxHealth*.28,enemy.elite?72:46);
+      if(amount>0){
+        ally.health+=amount;
+        events.push(freezeEvent({type:'brood-heal',enemyId:enemy.id,enemyType:'choir',
+          targetId:ally.id,x:ally.x,y:ally.y,amount}));
+      }
+    }
+    const hit=!supportPower(power.id)&&pulseContains(power,player)&&
+      ((power.id!=='lance'&&enemy.type!=='bell')||this.#canAttack?.({...power,type:enemy.type},player)!==false);
     events.push(this.#powerEvent(enemy,false,hit?enemy.contactDamage:undefined));
   }
 
   #tryPower(enemy:EnemyState,player:EnemyPlayerState,events:EnemyEvent[]):boolean {
     const ready=enemy.elitePower!;
+    const backline = supportsAlly(enemy.type);
     if(ready.remainingMs||this.#powerOwner||this.#readyTimeMs<this.#nextPowerAt||
       this.#powerBlocked?.(enemy.id)||this.#combatants.some(other=>other.champion)||this.#launched?.(enemy.id)||
       enemy.arrivalSwing||enemy.openingVolley||enemy.chargeMs||enemy.pendingAttack||
-      this.#blackboard.chargeWindupCount||this.#blackboard.rangedWindupCount)return false;
+      this.#blackboard.chargeWindupCount||!backline&&this.#blackboard.rangedWindupCount)return false;
     const distance=enemy.attackDistance,id=ready.id;
-    if(Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY||distance>380||
-      this.#canAttack?.(enemy,player)===false)return false;
-    const durationMs=id==='charge'?1100:id==='link'?300:1000;
+    // The target of a support strand is the ally. The caster can stay
+    // behind cover if the strand itself has an unobstructed path.
+    if(distance>380 || !backline && (Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY ||
+      this.#canAttack?.(enemy,player)===false))return false;
+    const durationMs=SPECIES_POWER[enemy.type]?.windupMs??(id==='charge'?1100:id==='link'?300:1000);
     const power:ElitePower={id,phase:'warning',remainingMs:durationMs,durationMs,x:enemy.x,y:enemy.y};
-    if(id==='link'){
-      let closest:EnemyState|undefined,best=260;
+    if(supportPower(id)){
+      let closest:EnemyState|undefined,best=Infinity;
       for(const ally of this.#enemies.values()){
         const d=Math.hypot(ally.x-enemy.x,ally.y-enemy.y);
-        if(d<best&&this.#linkedAlly(enemy,ally)){closest=ally;best=d;}
+        if(d>260 || !this.#linkedAlly(enemy,ally))continue;
+        if(id==='mend' && ally.health>=ally.maxHealth)continue;
+        // The Weaver guards its nearest neighbour. The Choir seeks a wound.
+        const wound=Math.min(ally.maxHealth-ally.health, ally.maxHealth*.28, enemy.elite?72:46);
+        const score=id==='mend'?-wound*Math.min(1,ally.health/36):d;
+        if(score<best){closest=ally;best=score;}
       }
       if(!closest)return false;
       power.targetId=closest.id;
     }else{
       const radius=player.radius??DEFAULT_PLAYER_RADIUS;
       if(id==='ring'){
-        power.innerRadius=94;power.outerRadius=158;
+        power.innerRadius=enemy.type==='bell'?72:94;power.outerRadius=enemy.type==='bell'?182:158;
         if(!pulseContains(power,player))return false;
       }else if(id==='lance'){
         if(distance<100||this.#rangedStartGapMs)return false;
         const end=lanceEnd(enemy,player,(a,b)=>this.#canAttack?.({...a,type:'spitter'},b)!==false);
-        power.endX=end.x;power.endY=end.y;power.width=44;
+        power.endX=end.x;power.endY=end.y;power.width=enemy.type==='siren'?34:44;
       }else{
-        const travel=ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000*this.#movement;
+        const travel=chargeReach(enemy.type)*this.#movement;
         if(distance<110||distance>travel||!this.#movementAllowed(enemy,player.x,player.y))return false;
         power.width=2*(enemy.radius+radius);
       }
       if(!hasEscape(power,player,to=>this.#movementAllowed(enemy,to.x,to.y,player.x,player.y,radius)&&
         !this.#combatants.some(other=>(other.meleePhase==='windup'||other.meleePhase==='strike')&&
-          meleeStrikeContains(other.meleeShape,other.meleeOriginX,other.meleeOriginY,other.meleeAngle,to.x,to.y,radius))))return false;
+          meleeStrikeContains(other.meleeShape,other.meleeOriginX,other.meleeOriginY,other.meleeAngle,to.x,to.y,radius)))) {
+        // Find another bearing if every sidestep is obstructed. Never hold
+        // a silent beam on a player tucked into a recess indefinitely.
+        if (enemy.type==='siren' && !enemy.repositionRemainingMs) {
+          this.#beginReposition(enemy,player);
+          ready.remainingMs=600;
+        }
+        return false;
+      }
     }
     const attack=id==='charge'?'charge':id==='lance'?'ranged':'melee';
-    if(this.#canCommit?.(enemy,player,this.#enemies.values(),attack)===false)return false;
+    // A strand only affects an ally. Testing the caster's unused melee
+    // arc against the marine's exits can suppress the entire heal window.
+    // The global power slot still permits just one channel at a time.
+    if(!backline && this.#canCommit?.(enemy,player,this.#enemies.values(),attack)===false)return false;
     this.#powerOwner=enemy;
     enemy.elitePower=power;
     enemy.readyBehaviour=enemy.commitmentDeniedAt=undefined;
     enemy.velocityX=enemy.velocityY=0;
     enemy.decisionCooldownRemainingMs=0;
-    this.#meleeStartGapMs=SWARM_MELEE_START_GAP_MS;
+    if(!backline)this.#meleeStartGapMs=SWARM_MELEE_START_GAP_MS;
     if(id==='charge')this.#beginCharge(enemy,player,durationMs,6000,events);
     else{
       if(id==='ring'){enemy.alpha=1;enemy.camouflageState='revealed';}
@@ -2134,7 +2349,7 @@ export class EnemySystem {
     this.#blackboard.soleChargeWindupId=this.#blackboard.chargeWindupCount===1?enemy.id:-1;
     enemy.lockX=aim.x-enemy.x;enemy.lockY=aim.y-enemy.y;
     enemy.specialCooldownMs=cooldown;enemy.velocityX=enemy.velocityY=0;
-    events.push(freezeEvent({type:'attack-warning',...(enemy.elitePower?{empowered:true}:{}),
+    events.push(freezeEvent({type:'attack-warning',elite:enemy.elite,...(enemy.elitePower?{empowered:true}:{}),
       enemyId:enemy.id,enemyType:enemy.type,x:enemy.x,y:enemy.y,targetX:aim.x,targetY:aim.y,durationMs:windup}));
   }
 
@@ -2181,7 +2396,7 @@ export class EnemySystem {
     if(enemy.meleePhase!=='approach'||this.#launched?.(enemy.id))return;
     const melee=MELEE_ATTACKS[enemy.type];
     const pressureAvailable=melee.heavy?this.#heavyMeleeActive<1:this.#smallMeleeActive<this.#windups;
-    const crawlerSlots=enemy.type!=='crawler'||this.#smallMeleeActive<this.#crawlerBiteCap||
+    const crawlerSlots=!swarms(enemy.type)||this.#smallMeleeActive<this.#crawlerBiteCap||
       this.#blackboard.crawlerBiterCount<this.#crawlerBiteCap;
     const corner=this.#stalkerCorners.get(enemy);
     const contact=enemy.radius+playerRadius;
@@ -2205,12 +2420,13 @@ export class EnemySystem {
     if(distance<=melee.engageRange*(enemy.champion?BOSS_BODIES[enemy.champion].rankScale:1)+(enemy.champion?0:enemy.radius-ENEMIES[enemy.type].radius)+playerRadius&&enemy.attackSlot&&enemy.chargeMs===0&&enemy.contactCooldownRemainingMs===0&&this.#meleeStartGapMs===0&&pressureAvailable&&crawlerSlots&&this.#canAttack?.(enemy,player)!==false&&this.#permitsAttack(enemy,player,'melee',true)){
       enemy.commitmentDeniedAt=undefined;
       this.#stalkerCorners.delete(enemy);
-      enemy.meleePhase='windup';enemy.meleeProgress=0;enemy.meleeFacingLocked=false;
+      enemy.meleePhase='windup';enemy.meleeProgress=0;enemy.meleeFacingLocked=false;enemy.lungeStep=0;
       this.#aimMelee(enemy,player,true);
+      if((enemy.followUpUntil??Infinity)<=this.#readyTimeMs)enemy.followUpUntil=undefined;
       enemy.meleeDurationMs=enemy.meleeRemainingMs=this.#meleeWindup(enemy);
       if(this.#blackboard.latestMeleeWindupMs>0)enemy.meleeRemainingMs=Math.max(enemy.meleeRemainingMs,this.#blackboard.latestMeleeWindupMs+SWARM_MELEE_FINISH_GAP_MS);
       this.#blackboard.latestMeleeWindupMs=Math.max(this.#blackboard.latestMeleeWindupMs,enemy.meleeRemainingMs);
-      if(enemy.type==='crawler')this.#blackboard.crawlerBiterCount++;
+      if(swarms(enemy.type))this.#blackboard.crawlerBiterCount++;
       enemy.meleeDurationMs=enemy.meleeRemainingMs;
       if(enemy.meleeDurationMs<=melee.lockLeadMs)enemy.meleeFacingLocked=true;
       enemy.contactCooldownRemainingMs=0;enemy.velocityX=enemy.velocityY=0;enemy.yieldMs=0;enemy.blockedMs=0;
@@ -2221,15 +2437,17 @@ export class EnemySystem {
     }
 
     if (
-      enemy.type === 'spitter' &&
-      distance >= SPITTER_ATTACK_MIN_RANGE &&
+      shoots(enemy.type) &&
+      distance >= attackRange(enemy.type) &&
       distance <= SPITTER_ATTACK_MAX_RANGE &&
       Math.abs(player.y - enemy.y) <= RANGED_WINDUP_MAX_DY &&
       enemy.rangedCooldownRemainingMs === 0 && this.#canAttack?.(enemy,player)!==false
     ) {
       if(this.#rangedStartGapMs>0||!this.#permitsAttack(enemy,player,'ranged'))return;
-      if(this.#balance.specials||this.#canCommit){
-        if(!drillsActive&&!enemy.lesson){
+      if(this.#balance.specials||this.#canCommit||enemy.type!=='spitter'){
+        // A salvo always centres on the actual bearing. Leading would sweep
+        // a quill into the painted safe lane, or move an impact off the deck.
+        if(enemy.type==='spitter'&&!drillsActive&&!enemy.lesson){
           computeSpitterLeadAimInto(enemy,player,this.#blackboard,this.#spitWindupMs,ENEMY_ATTACK_SHAPES.spitterProjectileSpeed,this.#readySeed,roomDepth,this.#tacticalCanAttack,this.#aimScratch);
           this.#windUpSpit(enemy,this.#aimScratch,events);
         }else this.#windUpSpit(enemy,player,events);
@@ -2238,8 +2456,9 @@ export class EnemySystem {
       events.push(
         freezeEvent({
           type: 'hazard-attack',
+          elite: enemy.elite,
           enemyId: enemy.id,
-          enemyType: 'spitter',
+          enemyType: enemy.type,
           damage: enemy.contactDamage,
           sourceX: enemy.x,
           sourceY: enemy.y,
@@ -2247,7 +2466,7 @@ export class EnemySystem {
           targetY: player.y,
         }),
       );
-      this.#beginReposition(enemy,player);enemy.rangedCooldownRemainingMs = ENEMIES.spitter.attackCooldownMs;
+      this.#beginReposition(enemy,player);enemy.rangedCooldownRemainingMs = ENEMIES[enemy.type].attackCooldownMs;
     }
   }
 
@@ -2271,14 +2490,15 @@ export class EnemySystem {
     this.#rangedStartGapMs=220;
     this.#blackboard.rangedWindupCount++;
     this.#blackboard.soleRangedWindupId=this.#blackboard.rangedWindupCount===1?enemy.id:-1;
-    const durationMs=enemy.openingSpitSpread?850:this.#spitWindupMs;
+    const durationMs=enemy.type==='quillback'?QUILL_WINDUP_MS:enemy.type==='mortar'?MORTAR_WINDUP_MS:
+      enemy.openingSpitSpread?850:this.#spitWindupMs;
     enemy.windupMs=durationMs;
     enemy.windupOriginX=enemy.x;enemy.windupOriginY=enemy.y;
     enemy.pendingAttack='spit';
     enemy.lockX=target.x;enemy.lockY=target.y;
-    enemy.rangedCooldownRemainingMs=ENEMIES.spitter.attackCooldownMs+durationMs;
+    enemy.rangedCooldownRemainingMs=ENEMIES[enemy.type].attackCooldownMs+durationMs;
     enemy.velocityX=enemy.velocityY=0;
-    events.push(freezeEvent({type:'attack-warning',enemyId:enemy.id,enemyType:enemy.type,
+    events.push(freezeEvent({type:'attack-warning',elite:enemy.elite,enemyId:enemy.id,enemyType:enemy.type,
       x:enemy.x,y:enemy.y,targetX:target.x,targetY:target.y,durationMs,spread:enemy.openingSpitSpread}));
   }
 
@@ -2388,10 +2608,14 @@ export class EnemySystem {
     died: boolean,
     appliedKnockback: Readonly<{ x: number; y: number }>,
     events: EnemyEvent[],
+    shellGuard?: true,
+    overkill = 0,
   ): DamageResult {
     this.#cachedSnapshot=null;
     return Object.freeze({
       applied,
+      shellGuard,
+      overkill,
       absorbedByArmor,
       healthDamage,
       died,

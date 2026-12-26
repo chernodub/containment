@@ -584,6 +584,7 @@ export function createScreens(context: ScreenContext) {
       selectedRoute=button.dataset.inspectRoute!;playUiCue(audio,'select');syncScreen(true);
       root.querySelector<HTMLButtonElement>(`.route-option[data-route="${selectedRoute}"]`)?.focus();
     }));
+    if (pauseTab === 'threats' && game.status === 'paused') secondary.bindThreatPages(root);
     const weaponButtons = root.querySelectorAll<HTMLButtonElement>('.pause-weapon-picker [data-weapon]');
     for (const button of weaponButtons) {
       const inspect = () => {
@@ -657,7 +658,7 @@ export function createScreens(context: ScreenContext) {
       fieldChange=undefined;
       headquarters.open=false;
     }
-    if(game.campaign?.destroyed&&(pauseTab==='weapons'||pauseTab==='loadout')) pauseTab='resume';
+    if(game.campaign?.destroyed&&(pauseTab==='weapons'||pauseTab==='loadout'||pauseTab==='threats')) pauseTab='resume';
     if(status!=='paused') pendingDifficulty='';
     if(pendingHandling&&(status!=='reward'||pendingHandling.run!==run))pendingHandling=undefined;
     if(status==='reward'&&!pendingHandling&&!context.graphicsLost()){
@@ -745,7 +746,7 @@ export function createScreens(context: ScreenContext) {
     else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game),secondary.buildIcons(game,true),headquarters.debrief());
     else if(difficultyOpen) html=difficultyCards();
     else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersStatus(headquarters.store.data));
-    else if(status==='paused') html=secondary.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
+    else if(status==='paused') html=secondary.pauseScreen(game,renderer,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
     else if(status==='reward') {
       const payout=!infinite&&game.checkpointStatus!=='superseded'&&run.outfit&&run.phase==='reward'?headquarters.returnPreview(returnTrip()):'';
       html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')
@@ -881,7 +882,7 @@ export function createScreens(context: ScreenContext) {
       return;
     }
     if(headquarters.open) {
-      if(event.key==='Escape'){event.preventDefault();el('hq-back')?.click();}
+      if(event.key==='Escape'){event.preventDefault();(el('hq-leave-study')??el('hq-back'))?.click();}
       else if(target?.matches('[data-section],[data-gun],[data-perk]')&&event.key.startsWith('Arrow')){
         event.preventDefault();
         const selector=target.matches('[data-section]')?'[data-section]':target.matches('[data-gun]')?'[data-gun]':'[data-perk]';
@@ -1083,6 +1084,7 @@ export function createScreens(context: ScreenContext) {
   document.addEventListener('keydown',onKeyDown,true);
   return {
     syncScreen,reviewDialogue,
+    get specimen(){return headquarters.open?headquarters.study:undefined;},
     get launch(){return launch();},
     get outfit(){const {weapon,ranks}=headquarters.store.data;return {weapon,ranks};},
     resumeFieldRun() {

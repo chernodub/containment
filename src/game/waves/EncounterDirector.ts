@@ -1,3 +1,5 @@
+import { roomRoster } from './broodRoster';
+import { lightHunter, ranged, supportsAlly, swarms } from '../enemies/speciesTactics';
 import {counterattackSpawns} from './counterattacks';
 import {mapPlan} from '../maps';
 import {meleeStrikeContains} from '../enemies/meleeAttacks';
@@ -190,6 +192,7 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
  // doesn't shift all the later hatches to the wrong side of the room.
  const entries=map?.hatches.map(h=>positions?.find(p=>p.x===h.x&&p.y===h.y)?.id);
  let front=0;
+ const compose=roomRoster(node.templateId,options.seed,position);
  const beats=source.map((beat,beatIndex)=>{
   const start=schedule.length;let marked=false;
   for(const [authoredGroup,group] of beat.groups.entries()){
@@ -436,7 +439,9 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
     }));
    }
   }
-  schedule.push(...arrivals.sort((a,b)=>a.atMs-b.atMs));
+  arrivals.sort((a,b)=>a.atMs-b.atMs);
+  compose(arrivals,beatIndex,!!beat.packs);
+  schedule.push(...arrivals);
   return Object.freeze({grammar:beat.grammar,label:beat.label,lullMs:beat.lullMs,start,end:schedule.length,counterattack:!!beat.packs,consequence:beat.consequence,recallAfterLunge:beat.recallAfterLunge,rehearseHeavy:beat.rehearseHeavy,cleanup:beat.cleanup??(beat.recallAfterLunge?undefined:node.depth>0?(beat.grammar==='siege'?'withdraw':'rush'):undefined)});
  });
  const concurrentBonus=cryoCrossfire?2:veteranLate?3:standardFinalAct?DIFFICULTIES.standard.finalActConcurrentBonus:0;
@@ -550,7 +555,7 @@ export class EncounterDirector {
       ? this.plan.beats?.findIndex(beat=>{
         const arrivals=this.plan.schedule.slice(beat.start,beat.end);
         return arrivals.some(enemy=>enemy.enemyId==='brute'&&enemy.role==='anchor')&&
-          arrivals.some(enemy=>enemy.enemyId==='crawler'||enemy.enemyId==='stalker'||enemy.enemyId==='spitter');
+          arrivals.some(enemy=>lightHunter(enemy.enemyId)||ranged(enemy.enemyId));
       })??-1 : -1;
     this.withdrawLateScreen=options.difficulty==='standard'&&options.node.depth>=10;
     this.tokens=DIFFICULTIES[options.difficulty??'standard'];
@@ -588,11 +593,12 @@ export class EncounterDirector {
       const power=other.elitePower;
       if(power&&(power.phase==='warning'||power.phase==='active')){
         if(power.id==='lance')ranged++;
-        if(power.id==='ring'||power.id==='link')melee++;
+        // Healing or guarding a companion leaves its own attack slot open.
+        if(power.id==='ring'||power.id==='link'&&!supportsAlly(other.type))melee++;
       }
       if(other.pendingAttack==='spit')ranged++;
       if(other.meleePhase!=='approach'||other.pendingAttack==='charge'||other.chargeMs>0)
-        melee+=other.type==='crawler'?(other as {fodder?:true}).fodder?FODDER_MELEE_TOKEN_COST:.5:1;
+        melee+=swarms(other.type)?(other as {fodder?:true}).fodder?FODDER_MELEE_TOKEN_COST:.5:1;
     }
     if(active.length&&sidestep?.clear){
       const angle=Math.atan2(player.y-enemy.y,player.x-enemy.x);
@@ -612,7 +618,7 @@ export class EncounterDirector {
     if(sidestep?.attempting)this.delayedLocks.delete(enemy.id);
     if(enemy.champion)return attack!=='charge'||melee<=this.tokens.meleeTokens-1;
     if(attack==='ranged')return ranged<this.tokens.rangedTokens;
-    return melee+(enemy.type==='crawler'?(enemy as {fodder?:true}).fodder?FODDER_MELEE_TOKEN_COST:.5:1)<=this.tokens.meleeTokens-Number(charging);
+    return melee+(swarms(enemy.type)?(enemy as {fodder?:true}).fodder?FODDER_MELEE_TOKEN_COST:.5:1)<=this.tokens.meleeTokens-Number(charging);
   }
   markedClosedEntry(arrivalsPending:boolean){
     if(!this.coolantEntry)return;
@@ -713,12 +719,12 @@ export class EncounterDirector {
     if(this.broken)return 'withdraw';
     if(this.isLungeRecall(live,pending))return 'withdraw';
     if(this.coolantPlant&&beat.grammar==='crossfire'&&!pending&&this.dispatched===beat.end&&live.length>0&&
-      live.every(enemy=>!enemy.priority&&(enemy.type==='crawler'||enemy.type==='stalker')))return 'withdraw';
+      live.every(enemy=>!enemy.priority&&lightHunter(enemy.type)))return 'withdraw';
     if(this.withdrawLateScreen&&!pending&&this.dispatched===beat.end&&
       (beat.grammar!=='siege'||siegeReady)&&live.length>0&&live.length<=Math.max(3,OVERLAP_ALIVE[this.act])&&
-      live.every(enemy=>!enemy.priority&&(enemy.type==='crawler'||enemy.type==='stalker'))&&
+      live.every(enemy=>!enemy.priority&&lightHunter(enemy.type))&&
       this.plan.schedule.slice(beat.start,beat.end).some(request=>
-        request.priority||request.enemyId==='brute'||request.enemyId==='spitter'||request.enemyId==='carrier'))return 'withdraw';
+        request.priority||!lightHunter(request.enemyId)))return 'withdraw';
     if(!pending&&this.dispatched===beat.end&&live.length<=Math.max(3,OVERLAP_ALIVE[this.act])&&!live.some(enemy=>enemy.priority)
       &&(beat.grammar!=='siege'||siegeReady))return beat.cleanup;
   }
@@ -846,7 +852,7 @@ export class EncounterDirector {
       const due=this.defeatedGuardianBeat===this.beatIndex
         ?request.guardianReserveAtMs??request.atMs
         :request.atMs;
-      if(due>this.beatElapsedMs||cost>slots||request.enemyId==='crawler'&&crawlerSlots===0)break;
+      if(due>this.beatElapsedMs||cost>slots||swarms(request.enemyId)&&crawlerSlots===0)break;
       if(request.rehearsalFlank){
         if(!heavyRecovered&&occupiedCount>0&&this.beatElapsedMs<request.atMs+3000)break;
         this.rehearsalReleaseMs=this.beatElapsedMs;
@@ -858,7 +864,7 @@ export class EncounterDirector {
       if(request.reinforcement&&request.role==='flanker'&&arrival.breachId===this.closedFlankId){
         this.dispatched++;this.canceledReinforcements++;continue;
       }
-      if(request.enemyId==='crawler')crawlerSlots--;
+      if(swarms(request.enemyId))crawlerSlots--;
       const otherArm=beat.grammar==='pincer'&&this.interruptedBrood&&
         (this.plan.schedule.slice(beat.start,beat.end).find(spawn=>spawn.breachId!==this.coolantEntry)?.breachId!==request.breachId);
       const delayed=beat.grammar==='pincer'&&this.interruptedBrood&&

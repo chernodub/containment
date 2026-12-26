@@ -2,8 +2,9 @@ import {incomingDamageLabel} from './incomingDamageLabel';
 export {incomingDamageLabel} from './incomingDamageLabel';
 import {formatDamage} from '../../game/formatDamage';
 import {exchangeEnemy, exchangeMarine} from './exchangeGlyphs';
+import {MORTAR_RADIUS, QUILL_RADIUS, QUILL_SPEED} from '../../game/enemies/speciesTactics';
 import {pulseContains} from '../../game/enemies/elitePowers';
-import {ENEMY_ATTACK_SHAPES} from '../../game/enemies/attackShapes';
+import {chargeReach, ENEMY_ATTACK_SHAPES} from '../../game/enemies/attackShapes';
 import {WEAPONS} from '../../game/combat/catalog';
 import {AREA_ATTACK_RADIUS} from '../../game/enemies/QueenBossSystem';
 import {getCampaign, getDepletedArrival, getRepairDecision, getRoomDamage} from '../gameAdapter';
@@ -106,9 +107,11 @@ function attackGuide(receipt: RunStatsSnapshot['lastDamage']): LastExchange {
   const earlier = {...marine,x:65,y:40};
   let shape: AttackFootprint['shape'] = {kind:'circle',range:AREA_ATTACK_RADIUS};
   if (source==='enemy-contact' && family!=='queen') shape=MELEE_ATTACKS[family].shape;
-  if (source==='enemy-charge') shape={kind:'line',range:ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000,width:2*ENEMIES.brute.radius,halfAngle:0};
+  if (source==='enemy-charge') shape={kind:'line',range:chargeReach(family),width:2*ENEMIES[family].radius,halfAngle:0};
   if (source==='enemy-projectile') shape={kind:'line',range:ENEMY_ATTACK_SHAPES.spitterProjectileSpeed*ENEMY_ATTACK_SHAPES.spitterProjectileLife,width:2*ENEMY_ATTACK_SHAPES.spitterProjectileRadius,halfAngle:0};
-  if(source==='acid-pool') shape={kind:'circle',range:AREA_ATTACK_RADIUS*.75};
+  if (source==='enemy-projectile' && family==='quillback')
+    shape={kind:'line',range:QUILL_SPEED*ENEMY_ATTACK_SHAPES.spitterProjectileLife,width:2*QUILL_RADIUS,halfAngle:0};
+  if (source==='acid-pool') shape={kind:'circle',range:family==='mortar'?MORTAR_RADIUS:AREA_ATTACK_RADIUS*.75};
   if(source==='self-blast') shape={kind:'circle',range:WEAPONS.rocket.splashRadius};
   const known=source && source!=='scripted' && source!=='unknown';
   const x=source==='enemy-projectile'?-90:source==='enemy-contact'?marine.x-Math.min(shape.range*.72,75):0;
@@ -147,10 +150,11 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
       break;
     }
   }
+  const radial = (shape: AttackFootprint['shape']) => shape.kind === 'circle' || shape.halfAngle >= Math.PI;
   const focus: {x:number;y:number}[] = [marine, ...(earlier ? [earlier] : []), ...(step ? [step] : [])];
   if (fatal) {
     const reach = fatal.shape.range;
-    if (fatal.shape.kind === 'circle') {
+    if (fatal.shape.kind === 'circle' || radial(fatal.shape)) {
       focus.push({x:fatal.x-reach,y:fatal.y-reach},{x:fatal.x+reach,y:fatal.y+reach});
     } else {
       const trailing = fatal.shape.kind === 'line' ? Math.min(reach, 120) : reach;
@@ -173,13 +177,14 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
       const inner=attack.power.innerRadius!,outer=shape.range;
       return `<g class="exchange-attack" data-fatal="${attack===fatal}"><circle cx="${x}" cy="${y}" r="${(inner+outer)/2}" style="fill:none" stroke-width="${outer-inner}"/></g>`;
     }
-    const body = shape.kind === 'circle' ? `<circle cx="${x}" cy="${y}" r="${shape.range}"/>`
+    const sector = shape.kind !== 'circle' && `M${xy(x,y)} L${point(angle-shape.halfAngle)} A${shape.range} ${shape.range} 0 ${Number(shape.halfAngle>Math.PI/2)} 1 ${point(angle+shape.halfAngle)} Z`;
+    const body = radial(shape) ? `<circle cx="${x}" cy="${y}" r="${shape.range}"/>`
       : shape.kind === 'line' ? `<path d="M${xy(x,y)} L${point(angle)}" stroke-width="${shape.width}" stroke-linecap="${attack.power?'butt':'round'}"/>`
-      : `<path d="M${xy(x,y)} L${point(angle-shape.halfAngle)} A${shape.range} ${shape.range} 0 0 1 ${point(angle+shape.halfAngle)} Z"/>`;
+      : `<path d="${sector}"/>`;
     // A crisp perimeter keeps the footprint legible over the translucent wash.
-    const edge = shape.kind === 'circle' ? `<circle class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" cx="${x}" cy="${y}" r="${shape.range}"/>`
+    const edge = radial(shape) ? `<circle class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" cx="${x}" cy="${y}" r="${shape.range}"/>`
       : shape.kind === 'line' ? ''
-      : `<path class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" d="M${xy(x,y)} L${point(angle-shape.halfAngle)} A${shape.range} ${shape.range} 0 0 1 ${point(angle+shape.halfAngle)} Z"/>`;
+      : `<path class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" d="${sector}"/>`;
     return `<g class="exchange-attack" data-fatal="${attack === fatal}">${body}${edge}</g>`;
   };
   const pose = (p: typeof marine, ghost = false) => exchangeMarine(p.x,p.y,p.angle,ghost,glyphScale*(ghost?.76:1));
@@ -231,7 +236,8 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
     }).join('');
   };
   const advice = !fatal ? 'Move to clear ground on the danger cue.' : step ? 'Take the marked step before impact.' : 'Reposition before the lanes close.';
-  const family = fatal?.power?.id==='ring'?'Stalker Shock Ring':fatal?.power?.id==='lance'?'Spitter Lance'
+  const family = fatal?.power?.id==='ring'?(fatal.family==='bell'?'Toll bell pulse':'Stalker Shock Ring')
+    : fatal?.power?.id==='lance'?(fatal.family==='siren'?'Siren beam':'Spitter Lance')
     : receipt.source === 'self-blast' ? 'Your blast' : fatal ? ENEMIES[fatal.family].label : 'Unrecorded attack';
   const reachLabel = fatal ? `${recorded&&receipt.source==='enemy-projectile'?'Shot travelled':'Reach'} ${(fatal.shape.range/32).toFixed(1)} m` : '';
   return `<figure class="last-exchange" aria-label="Last exchange">
@@ -245,6 +251,7 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
       ${radar}
       ${blockers.map(b=>`<rect class="exchange-cover" style="fill:url(#exchange-cover-hatch)" x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}"/>`).join('')}
             ${shapes.map(mapAttack).join('')}
-      ${shapes.filter(attack=>attack.shape.kind!=='circle').map(attack=>exchangeEnemy(attack.family,attack.x,attack.y,attack.angle,glyphScale)).join('')}${blockers.map(coverEdge).join('')}${path}${exit}${pose(marine)}
+      ${shapes.filter((attack,index)=>attack.shape.kind!=='circle' &&
+        !shapes.slice(index+1).some(later=>later.owner===attack.owner&&later.at===attack.at)).map(attack=>exchangeEnemy(attack.family,attack.x,attack.y,attack.angle,glyphScale)).join('')}${blockers.map(coverEdge).join('')}${path}${exit}${pose(marine)}
     </svg><figcaption>${advice} ${reachLabel?`<span class="exchange-reach-label"> · ${reachLabel}</span>`: ''}</figcaption></figure>`;
 }

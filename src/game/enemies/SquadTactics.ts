@@ -1,3 +1,4 @@
+import { ranged, swarms, plated } from './speciesTactics';
 import { openingRoll, type EnemyRole } from '../waves/authoredEncounters';
 import type { StandardEnemyId } from './types';
 
@@ -145,7 +146,7 @@ export class TacticalBlackboard {
             if (enemy.meleePhase === 'windup') {
                 this.latestMeleeWindupMs = Math.max(this.latestMeleeWindupMs, enemy.meleeRemainingMs);
             }
-            if (enemy.type === 'crawler' && (enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike'))
+            if (swarms(enemy.type) && (enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike'))
                 this.crawlerBiterCount++;
         }
         if (this.rangedWindupCount !== 1) this.soleRangedWindupId = -1;
@@ -202,19 +203,19 @@ export class TacticalBlackboard {
             if (enemy.meleePhase === 'windup') {
                 this.latestMeleeWindupMs = Math.max(this.latestMeleeWindupMs, enemy.meleeRemainingMs);
             }
-            if (enemy.type === 'crawler' && (enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike'))
+            if (swarms(enemy.type) && (enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike'))
                 this.crawlerBiterCount++;
             if (!active(enemy)) continue;
             const dx = enemy.x - player.x, dy = enemy.y - player.y;
             const distance = Math.hypot(dx, dy);
-            if ((enemy.type === 'brute' || enemy.type === 'crawler' || enemy.type === 'stalker') && distance <= 280) {
+            if ((plated(enemy.type) || swarms(enemy.type) || enemy.type === 'stalker' || enemy.type === 'viper' || enemy.type === 'reaper' || enemy.type === 'harrier') && distance <= 280) {
                 this.frontlineCount++;
                 if (distance > 0) {
                     frontlineX += dx / distance;
                     frontlineY += dy / distance;
                 }
             }
-            if (enemy.type === 'spitter' && this.spitterCount < 32) {
+            if (ranged(enemy.type) && this.spitterCount < 32) {
                 const index = this.spitterCount++;
                 this.spitterIds[index] = enemy.id;
                 this.spitterBearings[index] = Math.atan2(dy, dx);
@@ -233,7 +234,7 @@ export class TacticalBlackboard {
                 }
                 if (enemy.priority && leads(enemy, summary.priorityLeader)) summary.priorityLeader = enemy;
                 if (enemy.role === 'anchor' && leads(enemy, summary.anchorLeader)) summary.anchorLeader = enemy;
-                if (enemy.type === 'spitter' && leads(enemy, summary.rangedLeader)) summary.rangedLeader = enemy;
+                if (ranged(enemy.type) && leads(enemy, summary.rangedLeader)) summary.rangedLeader = enemy;
             }
             if (enemy.type === 'stalker') {
                 this.#stalkerSeen.set(enemy.id, this.generation);
@@ -456,7 +457,7 @@ export function computeBruteVanguardGoalInto(
     enemy: TacticalCombatant, player: TacticalPoint, blackboard: TacticalBlackboard, out: TacticalPoint,
 ): boolean {
     const distance = Math.hypot(enemy.x - player.x, enemy.y - player.y);
-    if (enemy.type !== 'brute' || enemy.armor <= 0 || enemy.champion || distance <= 118) return false;
+    if ((enemy.type !== 'brute' && enemy.type !== 'bastion') || enemy.armor <= 0 || enemy.champion || distance <= 118) return false;
     const summary = blackboard.beatSummary(enemy.beat);
     let ally = summary?.rangedLeader;
     if (!ally || ally.id === enemy.id || Math.hypot(ally.x - enemy.x, ally.y - enemy.y) > 360) {
@@ -509,7 +510,7 @@ export function computeCarrierStagingGoalInto(
     isCoverAdjacent: ((point: TacticalPoint) => boolean) | undefined,
     hazards: readonly SquadHazard[] | undefined, hazardCount: number, out: TacticalPoint,
 ): boolean {
-    if (enemy.type !== 'carrier' || enemy.champion || playerReloading || blackboard.frontlineCount < 2
+    if ((enemy.type !== 'carrier' && enemy.type !== 'weaver' && enemy.type !== 'choir') || enemy.champion || playerReloading || blackboard.frontlineCount < 2
         || Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 135) return false;
     const bearing = Math.atan2(blackboard.frontlineDirY, blackboard.frontlineDirX);
     let best = -Infinity, goalX = 0, goalY = 0;

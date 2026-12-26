@@ -109,6 +109,7 @@ export async function stageGraphicsKiting(room, options={}){
   if(!live){Object.assign(g.player,{x:lane.x,y:lane.y,angle:lane.angle});d.setInput({x:0,y:0,fire:false,angle:lane.angle,autoAim:false});d.step(600);}
   const targetCount=options.count??12, spread=targetCount>12?13:7;
   const enemies=[];
+  const roster=options.roster??['brute','crawler','spitter','stalker','crawler','carrier'];
   if(live){
    for(const p of live.pack){
     const id=d.spawn(p.family,p.x,p.y,p.elite);
@@ -118,7 +119,7 @@ export async function stageGraphicsKiting(room, options={}){
   }else for(const range of (targetCount>12?[170,230,290,350,410,470]:[170,230,290,350]))for(let i=0;i<spread&&enemies.length<targetCount;i++){
    const angle=lane.angle+(i-(spread-1)/2)*.24,p={x:lane.x+Math.cos(angle)*range,y:lane.y+Math.sin(angle)*range};
    if(!d.canStand(p.x,p.y,28)||!d.clearShot(p.x,p.y)||enemies.some(e=>Math.hypot(e.x-p.x,e.y-p.y )<55))continue;
-   const family=['brute','crawler','spitter','stalker','crawler','carrier'][enemies.length%6],elite=enemies.length%5===0,id=d.spawn(family,p.x,p.y,elite);if(id)enemies.push({...p,id,family,elite});
+   const family=roster[enemies.length%roster.length],elite=enemies.length%5===0,id=d.spawn(family,p.x,p.y,elite);if(id)enemies.push({...p,id,family,elite});
   }
   // The twenty-contact dressing study also uses the guaranteed clear arena
   // interior when surrounding machinery occludes the ordinary forward fan.
@@ -158,6 +159,8 @@ function integrationKitingSetup(tier){
 }
 
 import {meridianScenes} from './meridian-scenarios.mjs';
+const broodLane = ['bastion','blister','harrier','skate','reaper','needle','viper','mauler','weaver','quillback','mortar','siren'];
+
 export const SCENARIOS=[
  ...meridianScenes,
  ...['lance','ring','charge','link'].map(power=>({
@@ -249,8 +252,9 @@ export const SCENARIOS=[
  ...I4_SCENARIOS,...V2_SCENARIOS,...V3_SCENARIOS,
  ...ABILITY_SCENARIOS,...KIT13_ABILITY_SCENARIOS,DESKTOP_ABILITY_SCENARIO,INTEGRATION_SETTINGS_SCENARIO,
  {id:'title',state:'menu',required:['.title-screen','#start'],setup:async()=>{const d=window.__containmentDebug;await d.startRun();d.game.menu();d.refresh();}},
- ...['headquarters','headquarters-armory','headquarters-perks','headquarters-restored','headquarters-archive'].map(id=>({
-  id,state:'menu',setupArgument:id,setup:async scene=>{
+ ...['headquarters','headquarters-armory','headquarters-perks','headquarters-restored','headquarters-archive','headquarters-specimens','headquarters-study','headquarters-elite','headquarters-guardian'].map(id=>({
+  id,state:'menu',diagnosticOnly:/^headquarters-(specimens|study|elite|guardian)$/.test(id),setupArgument:id,setup:async scene=>{
+    const scansView=/^headquarters-(specimens|study|elite|guardian)$/.test(scene);
     const d=window.__containmentDebug;
     d.game.menu();d.refresh();
     if(scene!=='headquarters'){
@@ -259,19 +263,40 @@ export const SCENARIOS=[
         issue:'frost-trail',kills:{crawler:173,spitter:35,brute:19,stalker:21,carrier:6,warden:3,matron:1},deepest:20,infiniteBest:6,
         displays:{specimens:'matron',voices:'log-8'},recent:['3:1729']}));
     }
+    if(scansView){
+      const key='containment.headquarters.v1', save=JSON.parse(localStorage.getItem(key));
+      const scans=['skate','needle','leech','blister','reaper','viper','harrier','mortar','quillback','siren',
+        'bastion','ram','mauler','weaver','bell','choir'];
+      for(const [i,id] of scans.entries())save.kills[id]=1+Math.floor(60/(i+1));
+      save.displays.specimens='mortar';
+      localStorage.setItem(key,JSON.stringify(save));
+    }
     if(scene==='headquarters-perks'||scene==='headquarters-armory'){
       const key='containment.headquarters.v1', save=JSON.parse(localStorage.getItem(key));
       localStorage.setItem(key,JSON.stringify({...save,version:2,earned:42,deepest:4,unlocked:['rifle','shotgun'],
         weapon:'shotgun',ranks:{weld:1,trauma:1,press:0,pulse:0}}));
     }
     document.querySelector('#headquarters').click();
-    if(scene==='headquarters-archive'||scene==='headquarters-restored')document.querySelector('#hq-bays').click();
+    if(scene==='headquarters-archive'||scene==='headquarters-restored'||scansView)document.querySelector('#hq-bays').click();
     if(scene==='headquarters-armory')document.querySelector('#hq-gun-shotgun').click();
     if(scene==='headquarters-perks'){
       document.querySelector('#hq-perks').click();
       document.querySelector('#hq-perk-pulse').click();
     }
     if(scene==='headquarters-restored')document.querySelector('#hq-forge').click();
+    if(scansView)document.querySelector('#hq-specimens').click();
+    if(scansView&&scene!=='headquarters-specimens'){
+      document.querySelector('#hq-inspect').click();
+      if(scene==='headquarters-elite'){
+        document.querySelector('#hq-file-reaper').click();
+        document.querySelector('#hq-elite').click();
+      }
+      if(scene==='headquarters-guardian')document.querySelector('#hq-file-matron').click();
+      const freeze=document.querySelector('#hq-freeze');
+      if(freeze.textContent.includes('Pause'))freeze.click();
+      if(scene!=='headquarters-study')document.querySelector('#hq-pose-attack').click();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    }
     if(scene==='headquarters-archive')document.querySelector('#hq-voices').click();
     const assets=[...document.querySelectorAll('.hq img')].map(img=>img.src);
     assets.push(...[...document.querySelectorAll('.hq-bay')].map(bay=>bay.style.backgroundImage.slice(5,-2)));
@@ -514,6 +539,15 @@ export const SCENARIOS=[
    d.game.pause();d.refresh();for(let i=0;i<900&&!document.querySelector('[data-pause-tab=loadout]');i++)await new Promise(requestAnimationFrame);document.querySelector('[data-pause-tab=loadout]').click();
    const panel=document.querySelector('#pause-tabpanel');panel.scrollTop=panel.scrollHeight;
  }},
+ {id:'pause-threats',state:'paused',diagnosticOnly:true,required:['.pause-panel','#resume'],
+  nativeKeys:[['ArrowRight',0],['ArrowRight',0],['ArrowRight',0]],
+  setup:new Function(`return (async()=>{
+    const d=window.__containmentDebug;
+    await (${stageGraphicsKiting.toString()})('armory',{tier:'high',roster:${JSON.stringify(broodLane)}});
+    d.game.pause();d.refresh();
+    for(let i=0;i<900&&!document.querySelector('#tab-resume');i++)await new Promise(requestAnimationFrame);
+    document.querySelector('#tab-resume').focus();
+  })();`)},
  {id:"pause-weapons",state:"paused",required:[".pause-weapons"],nativeKeys:[["ArrowRight",0],["ArrowRight",0],["Tab",0],["4",0],["ArrowRight",0]],setup:async()=>{
    const d=window.__containmentDebug;
    await d.gotoRoom("passenger-vault");
@@ -725,6 +759,11 @@ export const SCENARIOS=[
  {id:'g2-legacy-low',rooms:true,state:'playing',setup:async room=>{const d=window.__containmentDebug,seeds={'receiving':5,'cold-aisle':2,'rail-depot':2,'cryo-gallery':1,'pump-ring':1,'power-conduits':2,'waste-processing':3,'turbine-hall':11};await d.gotoRoom(room,{version:2,seed:seeds[room]??0});d.renderer.setQuality('low');await d.prepare();d.invulnerable(true);d.measureLuminance=true;d.refresh();}},
  {id:'g2-calm-high',rooms:true,state:'playing',setup:async room=>{const d=window.__containmentDebug;await d.gotoRoom(room);d.invulnerable(true);d.measureLuminance=true;d.refresh();}},
  {id:'g2-calm-low',rooms:true,state:'playing',setup:async room=>{const d=window.__containmentDebug;await d.gotoRoom(room);d.renderer.setQuality('low');await d.prepare();d.invulnerable(true);d.measureLuminance=true;d.refresh();}},
+ ...['high','low'].map(tier=>({
+  id:'brood-kiting-'+tier,diagnosticOnly:true,rooms:true,state:'playing',burst:true,
+  setup:new Function('room',`return (${stageGraphicsKiting.toString()})(room,{tier:'${tier}',
+   roster:${JSON.stringify(broodLane)}});`),
+ })),
  {id:'g2-kiting-high',rooms:true,state:'playing',burst:true,setup:new Function('room',`return (${stageGraphicsKiting.toString()})(room,{tier:'high'});`)},
  {id:'g2-kiting-low',rooms:true,state:'playing',burst:true,setup:new Function('room',`return (${stageGraphicsKiting.toString()})(room,{tier:'low'});`)},
  {id:'g2-title-low',state:'menu',required:['.title-screen','#start'],setup:async()=>{const d=window.__containmentDebug;await d.startRun();d.renderer.setQuality('low');await d.prepare();d.game.menu();d.refresh();}},

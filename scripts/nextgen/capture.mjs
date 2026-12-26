@@ -157,6 +157,7 @@ try{
      const d=window.__containmentDebug;
      // Recovery deliberately blocks menu actions until the user acknowledges it.
      document.querySelector('#graphics-continue:enabled')?.click();
+     document.querySelector('#hq-leave-study')?.click();
      document.querySelector('#hq-back')?.click();
      document.querySelector('#difficulty-back')?.click();
      document.querySelector('#infinite-back')?.click();

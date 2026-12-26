@@ -43,6 +43,7 @@ export type HudEffect = Readonly<{
     boon?: string;
     ability?: AbilityEvent;
     family?: string;
+    meleeShape?: GameEffect['meleeShape'];
     elite?: boolean;
     elitePower?: GameEffect['elitePower'];
     angle?: number;

@@ -1,3 +1,4 @@
+import { lightHunter, plated, shoots, swarms } from '../game/enemies/speciesTactics';
 import { DISCHARGE, grenadeHeight } from './vfx/Ordnance';
 import {evolutions} from '../game/roguelike/evolutions';
 import { BroodRemains } from './damage/BroodRemains';
@@ -74,6 +75,7 @@ import {addWorldDressing,updateWorldDressing} from './world/WorldDressing';
 import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/OriginalInteriorCutaways';
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {SceneLighting,ContactShadows} from './SceneLighting';
+import {BroodStudy, type SpecimenView} from './BroodStudy';
 import {ActorPool,CORPSE_CAP,CORPSE_FADE_RESERVE,WAVE_RESERVES} from './ActorPool';
 import {PickupInstances} from './PickupInstances';
 import {batch} from './meshParts';
@@ -177,6 +179,16 @@ export class DepthRenderer {
  private readonly remains=new BroodRemains(this.scene,()=>this.ragdolls,this.contextResources);
  // M10: conservative pose-only culling; roots, warnings and actor visibility stay native.
  private actorPoseFrustum=new T.Frustum();private actorPoseMatrix=new T.Matrix4();private actorPoseBounds=new T.Sphere();
+ private study?:BroodStudy;
+ presentSpecimen(view:SpecimenView|undefined,delta:number,reduced:boolean){
+  if(view?.canvas?.isConnected&&!this.disposed&&!this.recoveringGraphics&&!this.roomLoading){
+   this.study??=new BroodStudy(this.actorPool,this.scene.environment);
+   this.study.render(this.renderer,view,delta,reduced);
+  }else if(this.study){
+   this.study.dispose();
+   this.study=undefined;
+  }
+ }
  private actorPool=new ActorPool();private player=marine();private playerBeacon=new PlayerBeacon(this.player.root,this.hudScene);private corpses:Corpse[]=[];private readonly corpseBounds=new T.Box3();private effects:AttackEffects;
  private initializedTextures=new WeakMap<T.Texture,number>();private introspectedPrograms=new WeakSet<object>();
  private preparationHistory:RoomPreparationTiming[]=[];private preparationTiming:RoomPreparationTiming|null=null;
@@ -196,7 +208,7 @@ export class DepthRenderer {
  private fadingStrikeOwner=-1;
  private readonly actorPosition = (id:number) => this.actors.get(id)?.body.getWorldPosition(this.recoveryPosition);
  private pendingShots:GameEffect[]=[];private shotSocket=new T.Vector3();
- private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.frameQueue.reset();this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;this.roomDepth.detach();this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
+ private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.presentSpecimen(undefined,0,true);this.frameQueue.reset();this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;this.roomDepth.detach();this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
   this.shadowsDirty=true;this.recoveringGraphics=true;
   const generation=this.graphicsGeneration;
   // An in-flight room warmup belongs to the lost context, even while it waits on assets.
@@ -633,7 +645,7 @@ export class DepthRenderer {
      // Multiple crawlers can shed the same part in one shotgun volley.
      // Reserve each regular LOD once, leaving rarer variants on demand.
      preparedCuts.add(skin.geometry);
-     this.remains.prepareWave(cuts,skin,kind==='crawler'?5:kind==='spitter'?2:1);
+     this.remains.prepareWave(cuts,skin,kind==='crawler'?5:swarms(kind)||shoots(kind)?2:1);
     }
     m.root.position.copy(this.focus);
     warm.add(m.root);
@@ -786,6 +798,9 @@ export class DepthRenderer {
   return this.raycaster.ray.intersectPlane(this.ground,result)?{x:result.x*UNIT,y:result.z*UNIT}:null;
  }
  visible(x:number,y:number){const p=this.visiblePoint.set(x/UNIT,.6,y/UNIT).project(this.camera),v=this.hudFraming?.viewport??FULL_COMBAT_VIEWPORT;return combatPointVisible(p,v);}
+ actorBarTop(id:number){
+  for(const entry of this.healthEntries)if(entry.id===id)return entry.screenTop;
+ }
  /** Fill caller-owned CSS bounds for a live body, including its authored family/rank height. */
  actorScreenBounds(id:number,x:number,y:number,radius:number,out:{left:number;top:number;right:number;bottom:number}):boolean {
   const model=id===-1?this.queen:this.actors.get(id);
@@ -1000,12 +1015,14 @@ export class DepthRenderer {
  }
  private arrivalWoundTimes=new Map<number,number>();
  private arrivalReleases=new Map<number,{effect:GameEffect;at:number}>();
- private currentEnemyModel(id:number,pod:boolean,champion?:string){
+ private currentEnemyModel(id:number,kind:string,elite=false,champion?:string){
   const model=this.actors.get(id);
   if(!model)return;
-  // Hatches and promotions keep the native ID. A lethal hit can arrive
-  // between the native transition and the next drawn frame.
-  if(!!model.root.userData.broodPod===pod && !!model.root.userData.matron===(champion==='matron'&&!pod))return model;
+  // A lethal hit can arrive between a hatch or family change and the
+  // next drawn frame. Never hand a prior occupant's pose to a new body.
+  if(this.actorPool.matches(model,kind,elite,champion))return model;
+  this.tumbles.delete(id);
+  this.releaseChargeTrack(id);
   this.pincerPresentation.releaseActor(model);
   this.actorPool.release(model);
   this.actors.delete(id);
@@ -1119,15 +1136,16 @@ export class DepthRenderer {
    return;
   }
   if(effect.type==='recovery-stagger'&&effect.id!==undefined)this.actors.get(effect.id)?.recoveryStagger?.();
-  if(effect.type==='enemy-attack'&&(!effect.elitePower||effect.elitePower==='charge')){if(effect.id===-1)this.queen?.attack?.();else this.actors.get(effect.id!)?.attack?.();}
+  if(effect.type==='enemy-attack'&&(!effect.elitePower||effect.elitePower==='charge'||effect.elitePhase==='active')){if(effect.id===-1)this.queen?.attack?.();else this.actors.get(effect.id!)?.attack?.(effect.elitePower);}
   let motionDeathCue:'none'|'frost'|'burn'|'arc'|'acid'='none';
   let corpseEffectOwned=false;
   if(effect.type==='corpse'){
    if(effect.id===undefined)return;
    this.corpseIds??=new Set();if(this.corpseIds.has(effect.id))return;this.corpseIds.add(effect.id);
-   let existing=effect.family?this.currentEnemyModel(effect.id,!!effect.pod,effect.guardian):this.actors.get(effect.id);
+   let existing=effect.family?this.currentEnemyModel(effect.id,effect.pod?'brood-pod':effect.family,effect.elite,effect.guardian):this.actors.get(effect.id);
    if(!existing&&effect.family){existing=this.actorPool.take(effect.pod?'brood-pod':effect.family,effect.elite,effect.guardian);
     if(effect.guardian)existing.setThreat?.(0,null,effect.guardian,1);
+    else existing.applyCombatFinish?.();
     existing.root.position.set(x,0,z);
     registerGeometry(existing.root,effect.guardian?GEOMETRY_CLASSES.boss:GEOMETRY_CLASSES.enemy);
     this.scene.add(existing.root);this.contextResources?.track(existing.root);
@@ -1453,11 +1471,11 @@ export class DepthRenderer {
   if(!track)return;
   if(hitMarine)track.hitMarine=true;
   if(track.active&&!track.slammed&&!track.hitMarine&&track.peakSpeed>=4){
-   const wardenWall=e.champion==='warden'&&(e.stunRemainingMs??0)>0;
+   const stunnedAtWall=(e.champion==='warden'||e.type==='ram')&&(e.stunRemainingMs??0)>0;
    this.chargeProbe.x=e.x+track.dirX*18;this.chargeProbe.y=e.y+track.dirZ*18;
-   if(wardenWall||!canOccupyExpedition(game.geometry,this.chargeProbe,e.radius)){
+   if(stunnedAtWall||!canOccupyExpedition(game.geometry,this.chargeProbe,e.radius)){
     this.emitChargeWallSlam(e,model,track.dirX,track.dirZ,track.peakSpeed);
-   }else if(e.type==='brute'){
+   }else if(plated(e.type)){
     model.springs?.surge(0,-.45,1.35,.7);
    }
   }
@@ -1713,7 +1731,7 @@ export class DepthRenderer {
   for(let index=0;index<enemies.length;index++){
    const e=enemies[index],d=(e.x-p.x)**2+(e.y-p.y)**2;
    if(!menu&&!combat.dead&&e.health>0&&d<=(4*UNIT)**2)closeEnemies++;
-   if(!striker&&e.type==='crawler'&&(e.meleePhase==='strike'||e.meleePhase==='recovery'&&e.meleeProgress<.75))striker=e;
+   if(!striker&&swarms(e.type)&&(e.meleePhase==='strike'||e.meleePhase==='recovery'&&e.meleeProgress<.75))striker=e;
    if(d<distances[3]){
     let i=3;
     while(i>0&&d<distances[i-1]){distances[i]=distances[i-1];i--;}
@@ -1749,7 +1767,7 @@ export class DepthRenderer {
    let nearest=Infinity;
    for(let index=0;index<enemies.length;index++){
     const e=enemies[index];
-    if(e.type!=='crawler'||e.meleePhase!=='approach'||e.engagement!=='waiting')continue;
+    if(!swarms(e.type)||e.meleePhase!=='approach'||e.engagement!=='waiting')continue;
     const distance=(striker.x-e.x)**2+(striker.y-e.y)**2;
     if(distance<(striker.radius+e.radius+UNIT)**2 && distance<nearest){nearest=distance;queuedBite=e.id;}
    }
@@ -1758,9 +1776,10 @@ export class DepthRenderer {
   this.player.root.userData.struckBy=undefined;
   for(let index=0;index<enemies.length;index++){
    const e=enemies[index];
-   let model=this.currentEnemyModel(e.id,!!e.pod,e.champion);
+   let model=this.currentEnemyModel(e.id,e.pod?'brood-pod':e.type,e.elite,e.champion);
    if(!model){
     model=this.actorPool.take(e.pod?'brood-pod':e.type,e.elite,e.champion);
+    if(!e.champion)model.applyCombatFinish?.();
     useActorContactShadows(model.root,true);
     model.setMotionSeed?.(e.id);
     model.setFlashIntensity?.(this.options.flashIntensity);
@@ -1769,14 +1788,18 @@ export class DepthRenderer {
     this.scene.add(model.root);
     this.contextResources?.track(model.root);
    }
-   if(!e.pod&&(e.type==='brute'||e.champion==='warden'||e.champion==='matron')){
+   if(!e.pod&&(plated(e.type)||e.champion==='warden'||e.champion==='matron')){
     model.onFootstep=this.heavyFootstep;
    }else if(model.onFootstep){
     model.onFootstep=undefined;
    }
    this.tumbles.get(e.id)?.restore(model);
    const position=this.motion.enemy(e);
-   model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(Math.hypot(e.x-p.x,e.y-p.y),170,260):1);const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(this.options.screenShake,!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);model.setThreat?.(e.windupMs||(e.broodRemainingMs??0),e.broodRemainingMs?'spit':e.pendingAttack,e.champion,e.alpha);/* I13: presentation follows authoritative guardian clocks. */model.setBossState?.(e.champion||(e.type==='brute'&&e.maxArmor>0&&e.armor<=0)?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined);if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
+   model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(Math.hypot(e.x-p.x,e.y-p.y),170,260):1);const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(this.options.screenShake,!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);
+   const power=e.elitePower?.phase==='warning'?e.elitePower:undefined;
+   const lance=power?.id==='lance'?power.remainingMs:0;
+   model.setThreat?.(e.windupMs||lance||(e.broodRemainingMs??0),e.broodRemainingMs||lance?'spit':e.pendingAttack,e.champion,e.alpha);
+   /* I13: presentation follows authoritative guardian clocks. */model.setBossState?.(e.champion||e.type==='ram'||(plated(e.type)&&e.maxArmor>0&&e.armor<=0)?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined);if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
    model.damage?.update(e,this.remains.release);
    model.setPlateOpen?.(e.maxArmor>0?Math.floor(3*(1-e.armor/e.maxArmor))/3:0);
    const ranged=e.engagement==='ranged';
@@ -1795,10 +1818,10 @@ export class DepthRenderer {
     model.root.position.x+=nx*step;
     model.root.position.z+=nz*step;
    }
-   if(e.type==='crawler')model.setQueuedBite?.(e.id===queuedBite);
-   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);
+   if(swarms(e.type))model.setQueuedBite?.(e.id===queuedBite);
+   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape,e.elitePower);
    if(struckBy&&Math.hypot((struckBy.sourceX??Infinity)-e.x,(struckBy.sourceY??Infinity)-e.y)<e.radius)model.connectBlow?.();
-   this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);
+   this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ (lightHunter(e.type)&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);
    // A launch owns travel until the skid ends. The stored pursuit velocity
    // would make the feet keep running forward while the body flies back.
    const launched=game.isLaunched(e.id);
@@ -1824,14 +1847,17 @@ export class DepthRenderer {
    }
   }
   for(const [id,pips] of this.hitPips)if(pips.until<=this.time)this.hitPips.delete(id);
-  if(menu)this.effects.elite.clear();else this.effects.elite.sync(enemies);
+  if(menu)this.effects.elite.clear();else this.effects.elite.sync(enemies,this.actors);
   let healthCount=0;
   for(let index=0;index<enemies.length&&healthCount<128;index++){
    const e=enemies[index];
    if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;
    const bar=this.healthEntries[healthCount++],position=this.motion.enemy(e),actor=this.actors.get(e.id);
    bar.id=e.id;
-   bar.x=position.x/UNIT;bar.z=position.y/UNIT;bar.height=(actor?.height??1)+Math.max(0,actor?.body.position.y??0)*(this.tumbles.has(e.id)?1:0);
+   bar.x=actor?.root.position.x??position.x/UNIT;bar.z=actor?.root.position.z??position.y/UNIT;
+   bar.actor=actor?.root;
+   bar.marked=!!(e.priority||e.controlResistant||e.arrivalBanked);
+   bar.height=(actor?.height??1)+Math.max(0,actor?.body.position.y??0)*(this.tumbles.has(e.id)?1:0);
    bar.health=e.health;bar.maxHealth=e.maxHealth;bar.family=e.type;bar.boss=!!e.champion;bar.elite=e.elite||!!e.champion;
    bar.power=e.elitePower;
    bar.protected=this.effects.elite.protectedIds.has(e.id);
@@ -1841,7 +1867,7 @@ export class DepthRenderer {
    bar.loss=0;
    bar.status=actor?.root.userData.visualStatus;
   }
-  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.id=-100-n.id;bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.family=undefined;bar.boss=false;bar.elite=false;bar.power=undefined;bar.protected=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++){this.healthEntries[i].id=undefined;this.healthEntries[i].health=0;this.healthEntries[i].family=undefined;this.healthEntries[i].boss=false;}
+  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.id=-100-n.id;bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.actor=undefined;bar.marked=false;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.family=undefined;bar.boss=false;bar.elite=false;bar.power=undefined;bar.protected=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++){this.healthEntries[i].actor=undefined;this.healthEntries[i].id=undefined;this.healthEntries[i].health=0;this.healthEntries[i].family=undefined;this.healthEntries[i].boss=false;}
   this.menuActors.visible=menu;
   if(menu){this.menuMarine.root.position.set(TITLE_STAGE.marine.x,0,TITLE_STAGE.marine.z);this.menuAlien.root.position.set(TITLE_STAGE.creature.x,0,TITLE_STAGE.creature.z);this.menuMarine.animate(this.time,0,TITLE_STAGE.marine.angle);this.menuThreatClock=this.motionQuery?.matches?0:this.menuThreatClock+dt;if(this.menuThreatClock>5.5){this.menuAlien.attack?.();this.menuThreatClock=0;}this.menuAlien.animate(this.time,.12,TITLE_STAGE.creature.angle);}else this.menuThreatClock=0;
   if(this.lastMenu!==menu)this.shadowsDirty=true;
@@ -1876,7 +1902,7 @@ export class DepthRenderer {
     const e=enemies[index];
     const attacking=e.elitePower?.phase==='warning'||e.elitePower?.phase==='active'||e.windupMs>0||(e.broodRemainingMs??0)>0||e.meleePhase==='windup'||e.meleePhase==='strike'||e.chargeMs>0;
     const contact=blackout&&e.health>0&&(attacking||Math.hypot(e.x-p.x,e.y-p.y)<=6*UNIT);
-    const shooter=e.type==='spitter'&&!e.pod&&e.windupMs>0&&e.pendingAttack==='spit';
+    const shooter=shoots(e.type)&&!e.pod&&e.windupMs>0&&e.pendingAttack==='spit';
     const contactScale=contact&&!shooter?1.25:1;
     const contactInk=contact?(shooter?3:1):0;
     const position=this.motion.enemy(e);
@@ -1890,7 +1916,7 @@ export class DepthRenderer {
    // Append small palm shadows after all body and threat indicators.
    if(!blackout)for(let index=0;index<enemies.length;index++){
     const e=enemies[index];
-    if(e.type!=='brute')continue;
+    if(!plated(e.type))continue;
     const palms=this.actors.get(e.id)?.root.userData.heavyPalmContacts;
     if(palms)for(const palm of palms)if(palm.held)
      this.contacts.add(palm.anchor.x,palm.anchor.z,e.radius/UNIT*.24,4);
@@ -1968,7 +1994,6 @@ export class DepthRenderer {
   updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches);
   this.effects.beginPriorityActors(this.camera);
   this.healthBars.advance(deathDt);
-  this.healthBars.update(this.healthEntries,this.camera,this.viewportWidth,this.viewportHeight,menu);
   // CAM12 final-pose framing end.
   const socket=this.player.muzzleWorld!(this.shotSocket);
   const ejectPos=this.player.ejectionWorld?.(this.ejectSocket)??undefined;
@@ -2105,7 +2130,7 @@ export class DepthRenderer {
   if(!menu&&this.graphicsAblation!=='silhouette')for(let index=0;index<enemies.length;index++){
    const enemy=enemies[index];
    // Small bodies inherit the same exclusive owner as the contact stroke.
-   if(enemy.type!=='brute' && enemy.id!==this.effects.strikeOwner)continue;
+   if(!plated(enemy.type) && enemy.id!==this.effects.strikeOwner)continue;
    if(enemy.champion==='warden'||enemy.health<=0||!(enemy.windupMs>0||enemy.chargeMs>0||enemy.meleeOrder===1||enemy.meleePhase==='strike'))continue;
    const actor=this.actors.get(enemy.id);if(actor)this.post.markCombatOutline(actor.root);
   }
@@ -2164,6 +2189,8 @@ export class DepthRenderer {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
      this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));
    });
+   // The world pass has resolved this frame's bones, including pose and rank changes.
+   this.healthBars.update(this.healthEntries,this.camera,this.viewportWidth,this.viewportHeight,menu);
    const site=activeSupport?game.supportSalvage:undefined;
    const mark=activeSupport?game.supportReturnMark:undefined;
    const markedId=mark&&mark.remainingMs>0?mark.id:undefined;
@@ -2234,9 +2261,10 @@ export class DepthRenderer {
  }
 
  private readonly roomCutawayTargets=new RoomCutawayTargets();
- private syncPools(pools:readonly {id:number;x:number;y:number;radius:number;life:number}[],hull?:RoomTemplate['boundary']){
+ private syncPools(pools:readonly {id:number;x:number;y:number;radius:number;life:number;warning:number}[],hull?:RoomTemplate['boundary']){
   const poolIds=this.activePoolIds;poolIds.clear();
   for(const p of pools){
+   if(p.warning>0)continue;
    poolIds.add(p.id);let mesh=this.poolMeshes.get(p.id);
    if(!mesh){mesh=new T.Mesh(acidPoolGeometry(p,hull),new AcidPoolMaterial(p.id));registerGeometry(mesh);mesh.renderOrder=29;mesh.rotation.x=-Math.PI/2;this.scene.add(mesh);this.contextResources?.track(mesh);this.poolMeshes.set(p.id,mesh);}
    mesh.position.set(p.x/UNIT,ACID_POOL_Y,p.y/UNIT);mesh.scale.setScalar(p.radius/UNIT);
@@ -2246,5 +2274,5 @@ export class DepthRenderer {
   for(const[id,mesh]of this.poolMeshes)if(!poolIds.has(id)){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();this.poolMeshes.delete(id);}
  }
  private clearPools(){for(const mesh of this.poolMeshes.values()){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();}this.poolMeshes.clear();}
- dispose(){if(this.disposed)return;this.disposed=true;this.lastLight.dispose();this.orchard.dispose();this.bodyImpacts.dispose();for(const room of this.rooms.values())room.physics.onContact=undefined;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.projectileMeshes){for(const mesh of this.projectileMeshes){mesh.geometry?.dispose();mesh.removeFromParent();}}this.projectileMaterial?.dispose();for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.presentSpecimen(undefined,0,true);this.lastLight.dispose();this.orchard.dispose();this.bodyImpacts.dispose();for(const room of this.rooms.values())room.physics.onContact=undefined;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.projectileMeshes){for(const mesh of this.projectileMeshes){mesh.geometry?.dispose();mesh.removeFromParent();}}this.projectileMaterial?.dispose();for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
 }

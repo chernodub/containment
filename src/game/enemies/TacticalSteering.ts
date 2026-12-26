@@ -6,6 +6,7 @@
  * into the caller-supplied `out` object, so steering performs zero heap
  * allocations per call.
  */
+import { swarms, plated } from './speciesTactics';
 import type { StandardEnemyId } from './types';
 
 /** A hazard the actor should avoid: a room hazard or a player-placed zone. */
@@ -162,10 +163,10 @@ export function roleHazardWeight(type: StandardEnemyId, fodder: boolean, roomHaz
   if (fodder) {
     return 0.1;
   }
-  if (type === 'spitter' || type === 'stalker' || type === 'carrier') {
+  if (!swarms(type) && !plated(type)) {
     return 0.82;
   }
-  // Crawler and brute: the only standard types left.
+  // Swarm bodies and plated fronts tolerate a short detour.
   return 0.3;
 }
 
@@ -518,7 +519,7 @@ export function solveContextSteering(actor: SteerActor, ctx: SteerContext): void
     addNeighborDanger(actor, ctx);
   }
   if (!scripted && ctx.playerFiring && actor.armor <= 0 && !actor.champion &&
-      actor.type !== 'crawler' && actor.type !== 'stalker' && actor.type !== 'brute') {
+      !swarms(actor.type) && actor.type !== 'stalker' && !plated(actor.type)) {
     addMuzzleDanger(actor, ctx);
   }
 

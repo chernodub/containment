@@ -1,3 +1,5 @@
+import { STANDARD_ENEMY_IDS } from './catalog';
+import { BROOD_SPECIES, SPECIES_RIG, type BroodSpecies } from './species';
 import type { StandardEnemyId } from './types';
 
 export type EnemyMassFamily = StandardEnemyId | 'fodder' | 'warden' | 'matron';
@@ -30,7 +32,7 @@ export type EnemyMassOptions = Readonly<{
 
 const freeze = (profile: EnemyMassProfile): EnemyMassProfile => Object.freeze(profile);
 
-const BASE_PROFILES: Readonly<Record<EnemyMassFamily, EnemyMassProfile>> = Object.freeze({
+const RIG_PROFILES: Readonly<Record<Exclude<EnemyMassFamily, BroodSpecies>, EnemyMassProfile>> = Object.freeze({
   fodder: freeze({
     family: 'fodder',
     kg: 22,
@@ -121,8 +123,23 @@ const BASE_PROFILES: Readonly<Record<EnemyMassFamily, EnemyMassProfile>> = Objec
   }),
 });
 
+const massKg: Record<BroodSpecies, number> = {
+  skate: 27, needle: 33, leech: 37, blister: 29, reaper: 102, viper: 60, harrier: 49,
+  mortar: 139, quillback: 104, siren: 77, bastion: 540, ram: 365, mauler: 390,
+  weaver: 128, bell: 162, choir: 143,
+};
+
+const BASE_PROFILES = Object.freeze(BROOD_SPECIES.reduce((profiles, family) => {
+  const anatomy = RIG_PROFILES[SPECIES_RIG[family]];
+  const ratio = Math.sqrt(massKg[family] / anatomy.kg);
+  profiles[family] = freeze({...anatomy, family, kg: massKg[family], accel: anatomy.accel / ratio,
+    knockbackResist: anatomy.knockbackResist / ratio, staggerThreshold: anatomy.staggerThreshold * ratio,
+    airborneMinSpeed: anatomy.airborneMinSpeed * ratio});
+  return profiles;
+}, {...RIG_PROFILES} as Record<EnemyMassFamily, EnemyMassProfile>));
+
 const ELITE_PROFILES: Readonly<Record<StandardEnemyId, EnemyMassProfile>> = Object.freeze(
-  (['crawler', 'stalker', 'spitter', 'carrier', 'brute'] as const).reduce(
+  STANDARD_ENEMY_IDS.reduce(
     (acc, family) => {
       const base = BASE_PROFILES[family];
       acc[family] = freeze({

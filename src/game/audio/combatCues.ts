@@ -52,6 +52,21 @@ export const ELITE_CUES = {
       noise(.75, 1700, .28, {attack: .035, decay: 3}),
     ]),
   },
+  // A soft intake swells into a pulsing throat sac, cut short by an interrupt.
+  mend: {
+    warning: eliteCue('mend:warning', .53, [
+      noise(.37, 1680, .51, {attack: .12, decay: .83, am: .84, pulse: 8}),
+      tone(.78, 123, 364, .49, {attack: .08, decay: .72, fm: .68}),
+    ]),
+    active: eliteCue('mend:active', .39, [
+      tone(.94, 210, 681, .25, {attack: .024, decay: 2, fm: .8}),
+      noise(.64, 2480, .28, {delay: .08, decay: 3}),
+    ]),
+    break: eliteCue('mend:break', .21, [
+      noise(.84, 3370, .094, {attack: .003}),
+      tone(.82, 306, 73, .196, {decay: 3, fm: .65}),
+    ]),
+  },
   // The two strands settle a fifth apart. A dry crack and falling twang cut them loose.
   link: {
     warning: eliteCue('link:warning', .27, [

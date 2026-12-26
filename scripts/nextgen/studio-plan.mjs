@@ -1,3 +1,4 @@
+import SPECIES_RIG from '../../src/game/enemies/speciesRigs.json' with { type: 'json' };
 import {L8_CAPTURE_API,L8_CAPTURE_ROOMS} from './l8-capture-data.mjs';
 import {cine} from './studio/presets.mjs';
 const rigKit = {
@@ -247,7 +248,7 @@ const roomStages={
 };
 const opener=(family,champion)=>({kind:'enemy',family,champion,aim:2.3});
 add('route-legacy-queen',[opener('queen')],{frameSubject:true,transparent:true,format:'webp'});
-for(const name of ['crawler','stalker','spitter','brute','carrier','warden','matron']){
+for(const name of ['crawler','stalker','spitter','brute','carrier',...Object.keys(SPECIES_RIG),'warden','matron']){
   const family=name==='warden'?'brute':name==='matron'?'carrier':name;
   add('route-threat-'+name,[opener(family,name===family?undefined:name)],{frameSubject:true,transparent:true,format:'webp'});
 }
@@ -348,4 +349,6 @@ applyAbilityBook(plan,cine);
 applyRouteBook(plan,cine);
 applyKeyBook(plan,cine);
 applyProductBook(plan,cine);
+import applySpecimenBook from './studio/books/specimens.mjs';
+applySpecimenBook(plan,cine);
 export default plan;

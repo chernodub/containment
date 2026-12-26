@@ -33,7 +33,10 @@ void actorInk(vec2 uv, uvec2 center, out float edge, out float crease) {
  uint kind = center.y & 7u;
  uint region = center.y >> 3u;
  float committed = kind >= 4u ? texelFetch(combatOutlineIds, ivec2(int(center.x), 0), 0).r : 0.;
- float width = mix(inkStyle.x * 1.12, 2., committed);
+ // The silhouette is drawn inside the mesh. Keep colour in narrow claws
+ // and wing tips at rest, then give a committed attack its full two pixels.
+ float resting = inkStyle.x * (kind == 4u || kind == 5u ? .65 : 1.12);
+ float width = mix(resting, 2., committed);
  edge = crease = 0.;
  for (int i = 0; i < 8; ++i) {
   float a = float(i) * .7853981634;

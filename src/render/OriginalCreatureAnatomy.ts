@@ -182,7 +182,7 @@ function select(skin: CreatureSkin, rank: Rank, force = false): void {
   const toRoot = root.matrixWorld.clone().invert().multiply(skin.mesh.matrixWorld);
   // The first rank sample may be a compressed spawn/wind-up pose. Keep the
   // fixed-idle reference, including authored uniform boss scale, as a floor.
-  const reference = rankHeights.get(String(skin.mesh.userData.k11Family))?.[resolved] ?? 0;
+  const reference = rankHeights.get(String(skin.mesh.userData.broodSpecies ?? skin.mesh.userData.k11Family))?.[resolved] ?? 0;
   skin.height = Math.max(reference, skin.mesh.boundingBox!.clone().applyMatrix4(toRoot).max.y);
 
 }
@@ -311,7 +311,76 @@ export function originalCreatureHeight(root: T.Object3D): number {
 const footprintFits = new Map<string, Partial<Record<Rank, number>>>();
 const rankScales = new Map<string, Partial<Record<Rank, number>>>();
 const rankHeights = new Map<string, Partial<Record<Rank, number>>>();
+// Sample the extent seen from around the body once in the construction
+// pose. Include the crown and outermost leg tips. Some pose transitions
+// rotate a level leg above the spine. Store shared bind points per rank.
+const railDirections = [.02,.62,1.35,3.8].flatMap(rise =>
+  Array.from({length:12}, (_,i) => {
+    const phi=i*Math.PI/6;
+    return new T.Vector3(Math.cos(phi),rise,Math.sin(phi));
+  }));
 type StandingBounds = { floor: number; top: number };
+type Extremity = {joint: number; local: T.Vector3; weight: number};
+const healthContours = new WeakMap<T.BufferGeometry,Extremity[][]>();
+const contourPoint=new T.Vector3(), contourJoint=new T.Vector3();
+
+export function prepareHealthContour(object:T.SkinnedMesh){
+  const contour=new Int32Array(railDirections.length);
+  const extents=new Float32Array(contour.length).fill(-Infinity);
+  return {
+    add(point:T.Vector3,index:number){
+      for (let j=0;j<contour.length;j++){
+        const extent=point.dot(railDirections[j]);
+        if(extent>extents[j]){
+          extents[j]=extent;
+          contour[j]=index;
+        }
+      }
+    },
+    save(){
+      const geometry=object.geometry;
+      const joints=geometry.getAttribute('skinIndex'), weights=geometry.getAttribute('skinWeight');
+      const samples=[...new Set(contour)].map(index=>{
+        const bind=new T.Vector3().fromBufferAttribute(geometry.getAttribute('position'),index)
+          .applyMatrix4(object.bindMatrix);
+        const influences:Extremity[]=[];
+        for(let lane=0;lane<4;lane++){
+          const joint=joints.getComponent(index,lane), weight=weights.getComponent(index,lane);
+          if(weight>0)influences.push({joint,weight,local:bind.clone().applyMatrix4(object.skeleton.boneInverses[joint])});
+        }
+        return influences;
+      });
+      healthContours.set(geometry,samples);
+    },
+  };
+}
+
+/** The Matron owns a single mesh and never goes through rank consolidation. */
+export function registerMatronSkin(root:T.Object3D,mesh:T.SkinnedMesh,height:number){
+  skins.set(root,{mesh,variants:{boss:mesh.geometry},rank:'boss',height,root});
+}
+
+/** Read the same pose as the completed scene pass. Bind-local samples
+ * survive low-detail, frost or shed-plate geometry changes. No second
+ * skeleton update, vertex scan or layout read is needed during a fight. */
+export function creatureTop(root:T.Object3D, camera:T.Camera) {
+  const skin=skins.get(root);
+  if (!skin || !root.visible) return;
+  const full=skin.variants[skin.rank];
+  const contour=full && healthContours.get(full);
+  if (!contour?.length) return;
+  const bones=skin.mesh.skeleton.bones;
+  let top=-Infinity;
+  for (const sample of contour) {
+    contourPoint.set(0,0,0);
+    for(const {joint,local,weight} of sample) {
+      contourJoint.copy(local).applyMatrix4(bones[joint].matrixWorld);
+      contourPoint.addScaledVector(contourJoint,weight);
+    }
+    top=Math.max(top,contourPoint.project(camera).y);
+  }
+  return top;
+}
 const authoredStandingBounds = new Map<string, Partial<Record<Rank, StandingBounds>>>();
 const soleDirections = [[0,1,0], ...[-.5,0,.5,1.5].flatMap(rise =>
   Array.from({length: 8}, (_, i) => [Math.cos(i * Math.PI / 4), rise, Math.sin(i * Math.PI / 4)]))];
@@ -381,10 +450,11 @@ export function originalCreatureRankHeight(family: string, rank: Rank): number {
 const BRUTE_IDLE_FIT = { radius: 4.9607, top: 5.3362, eliteTop: 5.4715 } as const;
 
 /** Construction-only fixed M10 idle sample; never depends on the first combat pose. */
-export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, clips: readonly T.AnimationClip[], family: string, radius: number) {
+export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, clips: readonly T.AnimationClip[], family: string, radius: number, rig = family) {
   const key = family + ':' + radius;
   const cached = footprintFits.get(key);if (cached) return cached;
-  const idle = clips.find(clip => clip.name === 'm10-idle');
+  const stance = clips.find(clip => clip.name === 'm10-idle');
+  const idle = (rig === 'stalker' && clips.find(clip => clip.name === 'm10-footprint')) || stance;
   const fits: Partial<Record<Rank, number>> = {};
   if (!idle) return fits;
   const poses: Array<{bone:T.Bone;position:T.Vector3;quaternion:T.Quaternion;scale:T.Vector3}> = [];
@@ -399,6 +469,7 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
     const rank = rankOf(object.name);if(!rank)return;
     let radial = 0, top = -Infinity, floor = Infinity;
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
+    const contour=material.userData.authoredActorFinish?prepareHealthContour(object):undefined;
     if (family === 'brute' && rank !== 'boss' && !material.userData.authoredActorFinish) {
       radial = BRUTE_IDLE_FIT.radius * asset.scale.x;
       top = (rank === 'elite' ? BRUTE_IDLE_FIT.eliteTop : BRUTE_IDLE_FIT.top) * asset.scale.y;
@@ -406,17 +477,18 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
       const positions = object.geometry.getAttribute('position');
       // Select support vertices once in the same fixed idle as the footprint.
       // Sloped directions cover the heel and toes through charge recoil.
-      const soles = material.userData.authoredActorFinish && (family === 'brute' || family === 'spitter')
+      const soles = material.userData.authoredActorFinish && (rig === 'brute' || rig === 'spitter')
         ? new Map<number, {score: number; index: number}[]>() : undefined;
-      const talons = family === 'stalker' && material.userData.authoredActorFinish
+      const talons = rig === 'stalker' && material.userData.authoredActorFinish
         ? new Map<number, number[]>() : undefined;
-      const directions = family === 'spitter' ? [soleDirections[0]] : soleDirections;
+      const directions = rig === 'spitter' ? [soleDirections[0]] : soleDirections;
       const joints = object.geometry.getAttribute('skinIndex'), weights = object.geometry.getAttribute('skinWeight');
       for(let i=0;i<positions.count;i++) {
         object.getVertexPosition(i,point).applyMatrix4(object.matrixWorld).applyMatrix4(inverse);
         radial = Math.max(radial,Math.hypot(point.x,point.z));
         top = Math.max(top, point.y);
         floor = Math.min(floor, point.y);
+        contour?.add(point,i);
         if (talons && weights.getX(i) > .9999) {
           const joint = joints.getX(i);
           if (/^leg_(back|front)_lo/.test(object.skeleton.bones[joint].name)) {
@@ -430,7 +502,7 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
           for (let c = 1; c < 4; c++) if (weights.getComponent(i,c) > weights.getComponent(i,channel)) channel = c;
           const joint = joints.getComponent(i,channel);
           const bone = object.skeleton.bones[joint].name;
-          if (!(family === 'spitter' ? /^(leg|hand)/i : /^(foot|shoulder|hand|wrist)/i).test(bone)) continue;
+          if (!(rig === 'spitter' ? /^(leg|hand)/i : /^(foot|shoulder|hand|wrist)/i).test(bone)) continue;
           let samples = soles.get(joint);
           if (!samples) { samples = directions.map(() => ({score: Infinity, index: -1})); soles.set(joint, samples); }
           for (let corner = 0; corner < directions.length; corner++) {
@@ -452,7 +524,7 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
           }
         }
         footPads.set(object.geometry, pads);
-      } else if (soles && family === 'spitter') {
+      } else if (soles && rig === 'spitter') {
         const pads = [];
         for (const [joint, samples] of soles) {
           const local = object.skeleton.boneInverses[joint].clone().multiply(object.bindMatrix);
@@ -475,6 +547,7 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
     const scale = Number(object.userData.k11RankScale) || 1;
     if (material.userData.authoredActorFinish && Number.isFinite(floor)) {
       const bounds = authoredStandingBounds.get(family) ?? {};
+      contour?.save();
       bounds[rank] = {floor, top};
       authoredStandingBounds.set(family, bounds);
     }
@@ -484,6 +557,29 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
     // A scaled boss rank owns a proportionally larger collider (integration scales the native radius by the same factor).
     if(radial>0&&rank!=='elite')fits[rank]=scale*radius*.94/radial;
   });
+  // Leapers have a construction stance with a wider footprint and
+  // differently flexed ankles. Keep its radius, but register the soles
+  // against the feet seen in the combat idle.
+  if (stance && stance !== idle) {
+    mixer.stopAllAction();
+    mixer.clipAction(stance).play();
+    mixer.setTime(Math.min(.5, stance.duration));
+    for (const pose of poses) pose.bone.updateMatrix();
+    root.updateMatrixWorld(true);
+    asset.traverse(mesh => {
+      if (!(mesh instanceof T.SkinnedMesh)) return;
+      const rank = rankOf(mesh.name);
+      const standing = rank && authoredStandingBounds.get(family)?.[rank];
+      const pads = footPads.get(mesh.geometry);
+      if (!standing || !pads?.length) return;
+      let floor = Infinity;
+      for (const pad of pads) {
+        point.copy(pad.point).applyMatrix4(mesh.skeleton.bones[pad.joint].matrixWorld).applyMatrix4(inverse);
+        floor = Math.min(floor, point.y);
+      }
+      standing.floor = floor;
+    });
+  }
   // Elite skins share the base anatomy. Added blades and armour must not rescale it.
   if(fits.base!==undefined)fits.elite=fits.base*originalCreatureRankScale(family,'elite');
   mixer.stopAllAction();mixer.uncacheRoot(asset);
