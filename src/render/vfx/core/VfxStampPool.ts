@@ -3,7 +3,7 @@ import { bindPriorityMask } from '../../abilities/PriorityMask';
 import { FIELD_VISIBILITY, type CasterVisibility } from '../../abilities/CasterVisibility';
 import { submitInstances, uploadPrefix } from '../../InstanceUploads';
 import { coreGain, midGain, VFX_PALETTE, type VfxPaletteId } from './VfxPalette';
-import { hash1 } from './VfxMotion';
+import { hash1, keyHash01 } from './VfxMotion';
 import { IMPACT_STAMPS, RESIDUE_STAMPS, FIELD_STAMPS } from './impactShaders';
 import { PYRO_STAMPS } from '../pyroShaders';
 import { CRYO_STAMPS } from '../cryoShaders';
@@ -125,15 +125,6 @@ export interface PersistentStampSpec {
 
 const HIGH_CAP = 768;
 const LOW_CAP = 200;
-
-function keyHash01(key: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < key.length; i++) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return hash1((h % 100000) * 0.0137 + 1.0);
-}
 
 function lerpAngle(current: number, target: number, alpha: number): number {
   const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));

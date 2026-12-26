@@ -10,6 +10,16 @@ export function hash1(seed: number): number {
   return s - Math.floor(s);
 }
 
+/** Stable phase for a persistent visual, independent of world position. */
+export function keyHash01(key: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return hash1((h % 100000) * 0.0137 + 1.0);
+}
+
 /** Deterministic 2D hash in [0, 1). */
 export function hash2(x: number, y: number): number {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;

@@ -13,6 +13,7 @@ export const enum RibbonProfile {
   Stroke,
   Exhaust,
   Plasma,
+  Current,
 }
 
 export interface RibbonSegmentSpec {
@@ -24,6 +25,7 @@ export interface RibbonSegmentSpec {
   u0?: number; u1?: number;
   life: number;
   orient?: RibbonOrient;
+  profile?: RibbonProfile;
   /** Speed at which head advances across [0, 1] (default 0.35 -> zips fast in first 35% of life). */
   headDurationFrac?: number;
   /** Normalized age at which tail begins retracting (default 0.25). */
@@ -142,8 +144,24 @@ void main(){
   float widthLimit = sqrt(tipTaper);
 
   float aa = clamp(fwidth(side) * .70,.013,.78);
-  float strake = 0., hot = 0.;
-  if(vEnv.z > .5){
+  float strake = 0., hot = 0., corona = 0.;
+  if(vEnv.z > 2.5){
+    // Let the charged core wander inside a softer violet fringe. The
+    // coordinates belong to the whole bolt, including its sharpest bends.
+    // A subpixel thread collapses to a single antialiased filament.
+    float fine = 1.-smoothstep(.17,.55,aa);
+    float phase = u*27.4 - uMotionTime*12.7;
+    float curl = sin(phase + .84*sin(2.07*phase));
+    float roll = sin(phase*.47 + 1.53*curl);
+    side -= (.13*curl+.07*roll)*fine*widthLimit;
+    across = abs(side);
+    float plume = .5 + .5*roll;
+    float thread = abs(side - (.44+.24*curl)*widthLimit);
+    strake = (1.-smoothstep(.008,.028+aa,thread))*fine*plume*.84;
+    corona = (1.-smoothstep(.17,.97,across))*fine*(.32+.17*plume);
+    hot = .76+.21*curl;
+    widthLimit *= mix(.74,.32+.24*plume+.095*curl,fine);
+  }else if(vEnv.z > .5){
     // At full flight speed the head is attached to the round. Combustion
     // runs backwards along the wake, with two independently fraying tips.
     float wave = 17.*u + 21.*uMotionTime;
@@ -176,8 +194,8 @@ void main(){
   float inkScale = widthLimit * (1.0 + isTip * 0.22);
   float innerLimit = max(0.0, widthLimit - inkW * inkScale);
 
-  if(widthLimit < 0.02 || (outerD > aa && strake < .02)) discard;
-  float outerAlpha = max(strake, 1.0 - smoothstep(-aa, aa, outerD));
+  if(widthLimit < 0.02 || (outerD > aa && max(strake,corona) < .02)) discard;
+  float outerAlpha = max(max(strake,corona), 1.0 - smoothstep(-aa, aa, outerD));
   if(outerAlpha < 0.02) discard;
 
   float fillMask = max(min(1.,2.*strake),1.0 - smoothstep(-aa, aa, across - innerLimit));
@@ -206,6 +224,7 @@ void main(){
   vec3 overCol = max(rawFill - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
   vec3 fillCol = min(baseCol + overCol, vec3(uHdrCap));
   vec3 col = mix(vInk, fillCol, fillMask);
+  if(corona > 0.) col = mix(min(vMid,vec3(1.)), col, smoothstep(-aa,aa,-outerD));
 
   float alpha = outerAlpha * tipMask * alphaEnv;
   if(alpha < 0.025) discard;
@@ -259,6 +278,7 @@ export class VfxRibbonPool {
   private readonly age = new Float32Array(HIGH_CAP);
   private readonly life = new Float32Array(HIGH_CAP);
   private readonly orient = new Uint8Array(HIGH_CAP);
+  private readonly profile = new Uint8Array(HIGH_CAP);
   private readonly headFrac = new Float32Array(HIGH_CAP);
   private readonly tailFrac = new Float32Array(HIGH_CAP);
   private readonly capStart = new Float32Array(HIGH_CAP);
@@ -336,6 +356,12 @@ export class VfxRibbonPool {
 
   get activeCount(): number {
     return this.count + this.persistent.size;
+  }
+
+  /** Reserve the last 40% for primary attacks and attached effects.
+   * Choose once per new stroke so a moving strand never sheds a segment. */
+  get hasDetailBudget(): boolean {
+    return this.activeCount < this.cap * .6;
   }
 
   setOptions(low: boolean, reducedMotion: boolean, flashScale: number): void {
@@ -454,6 +480,7 @@ export class VfxRibbonPool {
     this.age[i] = -(spec.delay ?? 0);
     this.life[i] = Math.max(0.065, spec.life);
     this.orient[i] = spec.orient ?? RibbonOrient.CameraFacing;
+    this.profile[i] = spec.profile ?? RibbonProfile.Stroke;
     this.headFrac[i] = Math.max(0.01, Math.min(0.95, spec.headDurationFrac ?? 0.30));
     this.tailFrac[i] = Math.max(0.0, Math.min(0.9, spec.tailStartFrac ?? 0.22));
     this.capStart[i] = spec.capStart ? 1 : 0;
@@ -757,6 +784,7 @@ export class VfxRibbonPool {
     this.u0[dst] = this.u0[src]; this.u1[dst] = this.u1[src];
     this.age[dst] = this.age[src]; this.life[dst] = this.life[src];
     this.orient[dst] = this.orient[src];
+    this.profile[dst] = this.profile[src];
     this.headFrac[dst] = this.headFrac[src]; this.tailFrac[dst] = this.tailFrac[src];
     this.capStart[dst] = this.capStart[src]; this.capEnd[dst] = this.capEnd[src];
     this.inkWidth[dst] = this.inkWidth[src]; this.hdr[dst] = this.hdr[src];
@@ -809,7 +837,8 @@ export class VfxRibbonPool {
     this.midVec.addVectors(this.startVec, this.endVec).multiplyScalar(0.5);
     this.mat.makeBasis(this.acrossVec, this.dirVec, this.normalVec).setPosition(this.midVec);
     this.mesh.setMatrixAt(out, this.mat);
-    this.attrWidths.setXY(out, w0, w1);
+    const breadth = profile === RibbonProfile.Current ? 1.54 : 1;
+    this.attrWidths.setXY(out, w0 * breadth, w1 * breadth);
     this.attrSpan.setXYZW(out, Math.max(0, u0 - startOverlap * rate), Math.min(1, u1 + endOverlap * rate), tailT, headT);
     this.attrStyle.setXYZW(out, capStart, capEnd, inkWidth, hdr);
     this.attrEnv.setXYZ(out, alphaEnv, hdrEnv, profile);
@@ -880,6 +909,7 @@ export class VfxRibbonPool {
           this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2],
           this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2],
           this.coreRgb[i3], this.coreRgb[i3 + 1], this.coreRgb[i3 + 2],
+          this.profile[i],
         )) out++;
       }
 

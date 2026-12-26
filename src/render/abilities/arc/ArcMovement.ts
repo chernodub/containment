@@ -2,6 +2,7 @@ import type { VfxEngine } from '../../vfx/core/VfxEngine';
 import { drawArcBolt, drawArcBurst } from '../../vfx/arcFx';
 import { drawStreamer } from '../../vfx/ArcCurrent';
 import { ParticleKind } from '../../vfx/core/VfxParticlePool';
+import { RibbonProfile } from '../../vfx/core/VfxRibbonPool';
 import { hash1 } from '../../vfx/core/VfxMotion';
 import { VFX_PALETTE } from '../../vfx/core/VfxPalette';
 
@@ -40,7 +41,7 @@ export function drawStepWake(vfx: VfxEngine, x: number, z: number, tx: number, t
       const next = strength * bend * (.18 + .67 * t + .82 * noise);
       vfx.ribbons.segment({
         palette: 'arc', x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
-        w0: width, w1: next, u0: prev, u1: t, capStart: j === 1, capEnd: j === steps,
+        profile: RibbonProfile.Current, w0: width, w1: next, u0: prev, u1: t, capStart: j === 1, capEnd: j === steps,
         midRgb: i ? ARC.mid : ARC.shadow, coreRgb: i ? ARC.accent : ARC.core,
         life, delay, headDurationFrac: .135, tailStartFrac: .31, hdr: 1.05, inkWidth: .105,
       });
@@ -48,7 +49,7 @@ export function drawStepWake(vfx: VfxEngine, x: number, z: number, tx: number, t
         const recoil = Math.min(i ? .73 : 1.21, len * .26) / len;
         const spread = reach * (.51 + .49 * noise);
         drawStreamer(vfx, bx, by, bz, px * spread - dx * recoil, .10 + noise * .13, pz * spread - dz * recoil,
-          seed + j, i ? .048 : .069, t, life, delay, true, true);
+          seed + j, i ? .048 : .069, t, life, delay, true, .135, .31);
       }
       ax = bx; ay = by; az = bz; width = next; prev = t;
     }

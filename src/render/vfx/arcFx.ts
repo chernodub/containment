@@ -250,7 +250,9 @@ function arcBlade(
   vfx: VfxEngine, x: number, z: number, y: number, radius: number, angle: number,
   sweep: number, width: number, delay: number, cyan: boolean,
 ): void {
-  const n = vfx.isLow || vfx.isReducedMotion ? 6 : 14;
+  const flourish = vfx.ribbons.hasDetailBudget;
+  const n = vfx.isLow || vfx.isReducedMotion ? (flourish ? 10 : 6) : 14;
+  const split = Math.ceil(n * .4);
   let ax = x + Math.cos(angle) * radius * .22, az = z + Math.sin(angle) * radius * .22;
   let ay = y, last = .018;
   for (let i = 1; i <= n; i++) {
@@ -259,13 +261,29 @@ function arcBlade(
     const dist = radius * (.22 + .78 * t + env * .115);
     const bx = x + Math.cos(a) * dist, bz = z + Math.sin(a) * dist;
     const by = y + env * .4 + (t - t * t) * Math.sin(a * 2.6);
-    const next = width * env * (.38 + t);
+    const pressure = .74 + .19 * Math.cos(t * 14.4 + angle) + .11 * Math.sin(t * 29.8);
+    const next = width * env * (.38 + t) * pressure;
     vfx.ribbons.segment({
       palette: 'arc', x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
       w0: last, w1: next, u0: (i - 1) / n, u1: t, capStart: i === 1, capEnd: i === n,
-      midRgb: ARC.shadow, coreRgb: cyan ? ARC.accent : ARC.mid,
+      midRgb: ARC.shadow, coreRgb: cyan ? ARC.accent : ARC.core,
       life: .42, delay, headDurationFrac: .28, tailStartFrac: .32, hdr: 1.10, inkWidth: .045,
     });
+    // A cold splinter separates from the drawing edge, runs alongside
+    // the blade and folds back into the tip. No second cast or hit.
+    if (flourish && i > split) {
+      const prev = (i - 1) / n;
+      const d0 = Math.sin(Math.PI * (i - 1 - split) / (n - split)) * width * .83;
+      const d1 = Math.sin(Math.PI * (i - split) / (n - split)) * width * .83;
+      const b = angle + sweep * prev;
+      vfx.ribbons.segment({
+        palette: 'arc', x0: ax + Math.cos(b) * d0, y0: ay + d0, z0: az + Math.sin(b) * d0,
+        x1: bx + Math.cos(a) * d1, y1: by + d1, z1: bz + Math.sin(a) * d1,
+        w0: d0 * .27, w1: d1 * .27, u0: prev, u1: t,
+        midRgb: ARC.mid, coreRgb: ARC.accent, inkWidth: .044, hdr: .78,
+        life: .42, delay, headDurationFrac: .28, tailStartFrac: .32,
+      });
+    }
     ax = bx; ay = by; az = bz; last = next;
   }
 }
