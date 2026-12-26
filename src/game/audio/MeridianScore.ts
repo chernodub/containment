@@ -176,7 +176,9 @@ export class MeridianScore {
     const pressure = infinitePressure === 'Regroup' ? 0 : Math.max(intensity,
       state.boss || infinitePressure === 'Elite hunt' ? .82 : base === 'overload' ? .6 : 0);
     const swell = pressure * pressure * (3 - 2 * pressure);
-    this.choose(cue, .50 + .29 * swell, 1450 + 13050 * swell);
+    // Let the pulse carry through running footsteps and give the wood a
+    // little extra room under sustained fire. Danger still ducks this bus.
+    this.choose(cue, .79 + .57 * swell, 1450 + 13050 * swell);
   }
 
   private choose(id: Cue | null, level = 0, cutoff = 18000) {
