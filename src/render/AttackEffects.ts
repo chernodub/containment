@@ -141,7 +141,7 @@ else if(style>5.5 && vFrame>.5){
 }
 else{
  float fill=0.,core=0.,key=0.,pulseInk=0.,queuedInk=0.,laneBoundary=1e4;
- float sweepInk=0.,laneFocus=0.,laneSparks=0.,crest=0.;
+ float sweepInk=0.,laneFocus=0.,laneSparks=0.,laneHeat=0.,crest=0.;
  float grain=0.;
  bool painted=false;
  float leakRim=0.,leakFoam=0.,leakBase=0.,leakFill=0.;
@@ -222,10 +222,11 @@ else{
    float gust=sin(side*7.7+phase*6.)*.033+.018*grain;
    float edge=abs(along-front+shoulderLag+gust);
    float hull=1.-smoothstep(-.015,.035,boundary);
-   float stroke=hull*(1.-smoothstep(.028+.005*pulse,.066+.014*pulse,edge));
+   float stroke=hull*(1.-smoothstep(.032+.005*pulse,.085+.014*pulse,edge));
    // Short hot filings race down the shoulders of a charge. Its leading
    // edge still follows the first enemy in the native union.
-   float rake=q.y*19.+.84*sin(q.x*2.7-phase*7.)+.29*grain;
+   float gusts=sin(q.x*2.7-phase*7.+q.y*2.4);
+   float rake=q.y*19.+1.37*gusts+.29*grain;
    float skip=sin(along*5.5-18.*phase+1.3*sin(q.y*13.));
    float fleck=smoothstep(.39,1.,sin(rake)*.82+.42*skip+.26*grain);
    float shoulder=smoothstep(.23,.83,abs(q.y)/sz.x);
@@ -235,10 +236,15 @@ else{
    float behind=front-along-shoulderLag;
    float roll=smoothstep(-.1,.33,behind)*(1.-smoothstep(.4,2.46,behind));
    float peel=abs(abs(side)-.94+.34/(1.+max(0.,behind)*2.)+.54*gust);
-   float jets=roll*(1.-smoothstep(.01,.073,peel));
-   float blade=(1.-smoothstep(.009,.058,edge))*smoothstep(-.9,.09,side+.52+.37*grain);
-   crest=max(crest,inside*focus*max(.79*blade,.88*jets));
-   laneSparks=max(laneSparks,inside*focus*(.17+.67*fleck+.16*skip));
+   float jets=roll*(1.-smoothstep(.01,.094,peel));
+   float blade=(1.-smoothstep(.009,.073,edge))*smoothstep(-.9,.09,side+.52+.37*grain);
+   // A shadow immediately ahead of the crest separates it from lamps
+   // in Freight Hold. The centre travels on the native warning clock.
+   float ridge=1.-smoothstep(.012,.154,abs(behind+.064-gust));
+   key=max(key,inside*focus*.68*ridge);
+   crest=max(crest,inside*focus*max(.88*blade,.95*jets));
+   laneHeat=max(laneHeat,focus*smoothstep(-.64,.94,.71*gusts+.52*skip+.29*grain));
+   laneSparks=max(laneSparks,inside*focus*(.33+.52*fleck+.15*skip));
    sweepInk=max(sweepInk,inside*focus*max(.72*filings+.22*glow,.61*wake*shoulder)*warningFillScale);
    core=max(core,stroke*(.72+.28*abs(side))*(primary ? .68+.21*urgent : .41));
    pulseInk=max(pulseInk,stroke*pulse);
@@ -302,12 +308,20 @@ else{
   }
  }
  if(!painted&&queuedInk<.003)discard;
- float hullDistance=abs(laneBoundary);
- // A near-black keyline keeps the hot edge legible on amber deck lights.
- float hullInk=(.31+.46*laneFocus+.09*grain)*(1.-smoothstep(.009,.031,hullDistance));
- float emberLip=(1.-smoothstep(.02,.061+.22*laneSparks,hullDistance))*laneSparks;
- hullInk=max(hullInk,emberLip);
- key=max(key,(.24+.52*laneFocus)*(1.-smoothstep(.036,.073+.056*laneSparks,hullDistance)));
+ // Draw the torn wake against the outside of the merged lanes. An
+ // uninterrupted hairline at the true limit stays visible between sparks.
+ float hullInk=0.,emberLip=0.;
+ if(laneFocus>0.){
+  float hullDistance=abs(laneBoundary);
+  float hair=1.-smoothstep(.004,.023+.012*laneHeat,hullDistance);
+  float lick=1.-smoothstep(.018,.083+.29*laneHeat,hullDistance);
+  float peel=abs(laneBoundary+.056+.23*laneHeat+.033*grain);
+  float shard=1.-smoothstep(.008,.028+.054*laneHeat,peel);
+  emberLip=max(lick*(.37+.63*laneHeat),shard*(.31+.77*laneHeat))*laneSparks;
+  hullInk=max(hair*(.17+.13*laneFocus+.39*laneHeat),emberLip);
+  float soot=1.-smoothstep(.024,.068+.048*laneHeat,hullDistance);
+  key=max(key,soot*(.17+.34*laneFocus+.24*laneHeat));
+ }
  vec3 ember=vec3(.94,.066,.023);
  vec3 primaryEmber=vec3(1.,.32,.08);
  float ink=max(fill,key);
