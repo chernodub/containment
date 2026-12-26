@@ -1,4 +1,4 @@
-import {MORTAR_WINDUP_MS, QUILL_ANGLES, QUILL_WINDUP_MS, ranged, shoots} from '../../game/enemies/speciesTactics';
+import {QUILL_ANGLES, ranged, shoots} from '../../game/enemies/speciesTactics';
 import {supportPower} from '../../game/enemies/elitePowers';
 import type {DepthGame} from '../../DepthGame';
 import './tacticalMarkers.css';
@@ -389,9 +389,8 @@ export class ThreatIndicators {
             const flight = !bullets && this.inFlight(enemy, player), attacking = casting || enemy.windupMs > 0 || enemy.chargeMs > 0 || enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike' || !!enemy.pendingAttack || flight;
             const kind: ThreatKind = enemy.champion ? 'champion' : enemy.elite ? 'elite' : ranged(enemy.type) ? 'ranged' : 'standard';
             const winding = shoots(enemy.type) && enemy.pendingAttack === 'spit' && enemy.windupMs > 0;
-            const duration = enemy.type === 'quillback' ? QUILL_WINDUP_MS : enemy.type === 'mortar' ? MORTAR_WINDUP_MS : 500;
             this.consider(enemy.id, kind, enemy.x, enemy.y, Math.hypot(enemy.x - player.x, enemy.y - player.y), attacking, flight, enemy.radius, (player.x - enemy.x) * enemy.velocityX + (player.y - enemy.y) * enemy.velocityY > 0,
-                lance ? clamp(1 - lance.remainingMs / lance.durationMs) : winding ? clamp(1 - enemy.windupMs / duration) : -1,
+                lance ? clamp(1 - lance.remainingMs / lance.durationMs) : winding ? clamp(1 - enemy.windupMs / enemy.windupDurationMs) : -1,
                 lance?.endX ?? enemy.lockX, lance?.endY ?? enemy.lockY, cleanup && !attacking ? 'cleanup' : '', winding && enemy.type === 'spitter' ? clipLane : undefined, winding ? enemy.type : undefined);
         }
         let releaseShown=false;

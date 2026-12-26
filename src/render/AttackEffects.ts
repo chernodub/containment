@@ -10,7 +10,8 @@ import { FULL_COMBAT_VIEWPORT, type CombatViewport } from './camera/HudCombatFra
 import { BOSS_BODIES } from '../game/enemies/bossDefinitions';
 import { SPECIES_RIG, isBroodSpecies } from '../game/enemies/species';
 import { meleeStrikeContains, type MeleeStrikeShape } from '../game/enemies/meleeAttacks';
-import { MORTAR_DELAY_MS, MORTAR_WINDUP_MS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_RADIUS, QUILL_SPEED, QUILL_WINDUP_MS, plated, shoots, swarms } from '../game/enemies/speciesTactics';
+import { BROOD_PROJECTILES } from './vfx/BroodProjectiles';
+import { MORTAR_DELAY_MS, MORTAR_WINDUP_MS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_RADIUS, QUILL_SPEED, plated, shoots, swarms, type Shooter } from '../game/enemies/speciesTactics';
 import { chargeReach, ENEMY_ATTACK_SHAPES } from '../game/enemies/attackShapes';
 import { airspace, clipExpeditionLane } from '../game/world/expeditionGeometry';
 import type { Telegraph } from './vfx/TelegraphBatch';
@@ -68,6 +69,7 @@ void main(){vShape=effectShape;vFrame=effectFrame;vUv=uv;vColor=instanceColor;vA
 
 const fragment = `uniform float flashScale;varying float vFrame;uniform float style;varying vec4 vShape;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;
 ${ELITE_INK}
+${BROOD_PROJECTILES}
 uniform vec4 warningOrigin[${WARNING_LIMIT}];uniform vec4 warningSize[${WARNING_LIMIT}];uniform vec4 warningTime[${WARNING_LIMIT}];
 uniform int primaryWarning;uniform float warningFillScale;varying vec3 warningAt;
 uniform sampler2D warningDeck;
@@ -78,15 +80,12 @@ if(style>6.5){
  if(vFrame<-.5){
   if(d>1.0)discard;
   color=vec3(.008,.012,.007);alpha*=.36*(1.0-smoothstep(.20,1.0,d));
+ }else if(vFrame>1.5){
+  vec4 pod=mortarGlob(p,vShape.x*7.5,1.);
+  color=pod.rgb; alpha*=pod.a;
  }else if(vFrame>.5){
-  // The hard barb and pale central rachis distinguish the fan from acid.
-  float shaft=abs(p.y)-(.11+.19*(1.-abs(p.x)));
-  float hook=max(abs(p.y)-(.92-p.x)*.91,.12-p.x-.49*abs(p.y));
-  float quill=min(max(shaft,abs(p.x)-.94),hook);
-  float aa=clamp(fwidth(quill),.025,.19);
-  alpha*=1.-smoothstep(-.04,aa,quill);
-  color=mix(vec3(.13,.006,.02),vec3(1.,.32,.045),1.-smoothstep(-.19,.015,quill));
-  color=mix(color,vec3(1.,.96,.68),1.-smoothstep(.056,.2,abs(p.y)));
+  vec4 shaft=shedSpine(p);
+  color=shaft.rgb; alpha*=shaft.a;
  }else{
   // A liquid charge shears off two satellite drops. Its bright head sits
   // over the projectile and the whole wake stays inside the same quad.
@@ -138,6 +137,10 @@ else if(style>5.5 && vFrame>2.5){
  }
  color=mix(vec3(.64,.30,.055),vec3(1.,.88,.55),heat);
  alpha*=max(heat,.38*dust)*(1.-smoothstep(.84,1.,d));
+}
+else if(style>5.5 && vFrame>1.5){
+ vec4 volley=vShape.y>.5 ? mortarGlob(p,vShape.x*3.,0.) : quillRack(p,vShape.x);
+ color=volley.rgb; alpha*=volley.a;
 }
 else if(style>5.5 && vFrame>.5){
  // Spitters draw a bead of acid forward between two closing mandibles.
@@ -421,7 +424,7 @@ export class AttackEffects {
     weight: 1, durationMs: 1, remainingMs: 0,
     shape: { shape: 'line', x: 0, z: 0, length: -1, width: 0, angle: 0 } as Telegraph,
   }));
-  private readonly shooters = new Map<number, { x: number; y: number; z: number; angle: number; progress: number; fade: number }>();
+  private readonly shooters = new Map<number, { family: Shooter; x: number; y: number; z: number; angle: number; progress: number; fade: number }>();
   // Bind once at launch. A later stun, turn, death or ID reuse cannot
   // tow a round that's already airborne back to the animal.
   private readonly mortarOrigins = new WeakMap<Pool, T.Vector3>();
@@ -1272,14 +1275,14 @@ export class AttackEffects {
       if (!shoots(enemy.type) || enemy.pod || enemy.health <= 0 || enemy.pendingAttack !== 'spit' || enemy.windupMs <= 0 || game?.getEscortRetreat(enemy.id)) continue;
       const angle = Math.atan2(enemy.lockY - enemy.y, enemy.lockX - enemy.x);
       const distance = enemy.radius / 32 * .55;
-      const cue = this.shooters.get(enemy.id) ?? { x: 0, y: 0, z: 0, angle: 0, progress: 0, fade: -1 };
+      const cue = this.shooters.get(enemy.id) ?? { family: enemy.type, x: 0, y: 0, z: 0, angle: 0, progress: 0, fade: -1 };
       const socket = firingSocket?.(enemy.id);
       cue.x = socket?.x ?? enemy.x / 32 + Math.cos(angle) * distance;
       cue.z = socket?.z ?? enemy.y / 32 + Math.sin(angle) * distance;
       cue.y = socket ? socket.y + .06 : .99;
       cue.angle = angle;
-      const duration = enemy.type === 'quillback' ? QUILL_WINDUP_MS : enemy.type === 'mortar' ? MORTAR_WINDUP_MS : 650;
-      cue.progress = 1 - Math.min(1, enemy.windupMs / duration);
+      cue.family = enemy.type;
+      cue.progress = 1 - Math.min(1, enemy.windupMs / enemy.windupDurationMs);
       cue.fade = -1;
       this.activeShooters.add(enemy.id);
       this.shooters.set(enemy.id, cue);
@@ -1392,17 +1395,34 @@ export class AttackEffects {
           new T.Vector3((pool.fromX??pool.x)/32,1.2,(pool.fromY??pool.y)/32);
         this.mortarOrigins.set(pool,origin);
       }
-      const heading=Math.atan2(pool.y/32-origin.z,pool.x/32-origin.x);
+      const dx=pool.x/32-origin.x,dz=pool.y/32-origin.z;
+      const x=origin.x+dx*t,z=origin.z+dz*t;
       const height=T.MathUtils.lerp(origin.y,.11,t)+8.1*t*(1-t);
-      this.dummy.position.set(T.MathUtils.lerp(origin.x,pool.x/32,t),height,T.MathUtils.lerp(origin.z,pool.y/32,t));
-      this.dummy.quaternion.copy(camera.quaternion);
-      this.forward.set(Math.cos(heading),.77-1.54*t,Math.sin(heading)).applyQuaternion(this.dummy.quaternion.invert());
-      this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
-      this.dummy.scale.set(.55,.36,1);this.dummy.updateMatrix();
-      this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);this.hostileMesh.setColorAt(hostile,WHITE);
       const attrs=this.hostileMesh.geometry.attributes;
-      attrs.effectShape.setXYZW(hostile,this.options.reducedMotion?0:t,heading,0,0);
-      attrs.effectFrame.setX(hostile,0);
+      // The soft patch separates from the rising shell and sharpens as
+      // it approaches the marked deck. Both stay on the native arc.
+      const shade=.28+.065*height;
+      this.dummy.position.set(x,.051,z);
+      this.dummy.rotation.set(-Math.PI/2,0,0);
+      this.dummy.scale.set(shade,shade,1);
+      this.dummy.updateMatrix();
+      this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);
+      this.hostileMesh.setColorAt(hostile,WHITE);
+      attrs.effectFrame.setX(hostile,-1);
+      attrs.effectAlpha.setX(hostile++,1.28-.32*height);
+      this.dummy.position.set(x,height,z);
+      // Tangent of the actual parabolic path, projected into the billboard.
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.forward.set(dx,.11-origin.y+8.1*(1-2*t),dz).applyQuaternion(this.dummy.quaternion.invert());
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
+      const size=.68+.32*T.MathUtils.smoothstep(t,0,.115);
+      this.dummy.scale.set(.55*size,.38*size,1);
+      this.dummy.updateMatrix();
+      this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);
+      this.hostileMesh.setColorAt(hostile,WHITE);
+      attrs.effectShape.setXYZW(hostile,this.options.reducedMotion?0:t,0,0,0);
+      attrs.effectFrame.setX(hostile,2);
       attrs.effectAlpha.setX(hostile++,1);
     }
     const overclock = Math.min(1, overclockMs / 450) * (this.options.flashIntensity ?? 1);
@@ -1416,7 +1436,7 @@ export class AttackEffects {
         this.forward.set(Math.cos(b.request.angle), 0, Math.sin(b.request.angle)).applyQuaternion(this.dummy.quaternion.invert());
         this.dummy.quaternion.copy(camera.quaternion); this.dummy.rotateZ(Math.atan2(this.forward.y, this.forward.x));
         const quill=b.hostileFamily==='quillback';
-        this.dummy.scale.set(quill?.54:.40, quill?.16:.21, 1); this.dummy.updateMatrix();
+        this.dummy.scale.set(quill?.44:.40, quill?.14:.21, 1); this.dummy.updateMatrix();
         this.hostileMesh.setMatrixAt(hostile, this.dummy.matrix); this.hostileMesh.setColorAt(hostile, WHITE);
         (this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile, this.options.reducedMotion ? 0 : b.life, b.request.angle, 0, 0);
         (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, quill?1:0);
@@ -1653,6 +1673,29 @@ export class AttackEffects {
         if (cue.fade === 0) { this.shooters.delete(id); continue; }
       }
       if (count >= NATIVE_WARNING_CAPACITY - 1) continue;
+      // Keep the new loads attached to the animated socket. Edge warnings
+      // already describe an offscreen launcher without a floating copy.
+      if (cue.family !== 'spitter') {
+        const mortar = cue.family === 'mortar';
+        const length = (.22 + .13 * cue.progress) * (mortar ? .36 : 1);
+        this.dummy.position.set(cue.x + Math.cos(cue.angle) * length, cue.y, cue.z + Math.sin(cue.angle) * length);
+        if (mortar) {
+          this.dummy.quaternion.copy(camera.quaternion);
+          const radius = .112 + .155 * cue.progress;
+          this.dummy.scale.set(radius, radius, 1);
+        } else {
+          this.dummy.rotation.set(-Math.PI / 2, 0, -cue.angle);
+          this.dummy.scale.set(length, length * .98, 1);
+        }
+        this.dummy.updateMatrix();
+        mesh.setMatrixAt(count, this.dummy.matrix);
+        mesh.setColorAt(count, WHITE);
+        frame.setX(count, 2);
+        shape.setXYZW(count, cue.progress, mortar ? 1 : 0, 0, 0);
+        alpha.setX(count, cue.fade < 0 ? 1 : Math.max(0, (cue.fade - .075) / .075));
+        count++;
+        continue;
+      }
       const offset = .64;
       this.dummy.position.set(cue.x + Math.cos(cue.angle) * offset, cue.y, cue.z + Math.sin(cue.angle) * offset);
       const projected = this.shooterRayEnd.copy(this.dummy.position).project(camera);

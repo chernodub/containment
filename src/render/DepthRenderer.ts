@@ -1136,7 +1136,7 @@ export class DepthRenderer {
    return;
   }
   if(effect.type==='recovery-stagger'&&effect.id!==undefined)this.actors.get(effect.id)?.recoveryStagger?.();
-  if(effect.type==='enemy-attack'&&(!effect.elitePower||effect.elitePower==='charge'||effect.elitePhase==='active')){if(effect.id===-1)this.queen?.attack?.();else this.actors.get(effect.id!)?.attack?.(effect.elitePower);}
+  if(effect.type==='enemy-attack'&&(!effect.elitePower||effect.elitePower==='charge'||effect.elitePhase==='active')){if(effect.id===-1)this.queen?.attack?.();else this.actors.get(effect.id!)?.attack?.(effect.elitePower,!effect.meleeShape);}
   let motionDeathCue:'none'|'frost'|'burn'|'arc'|'acid'='none';
   let corpseEffectOwned=false;
   if(effect.type==='corpse'){
@@ -1798,7 +1798,8 @@ export class DepthRenderer {
    model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(Math.hypot(e.x-p.x,e.y-p.y),170,260):1);const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(this.options.screenShake,!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);
    const power=e.elitePower?.phase==='warning'?e.elitePower:undefined;
    const lance=power?.id==='lance'?power.remainingMs:0;
-   model.setThreat?.(e.windupMs||lance||(e.broodRemainingMs??0),e.broodRemainingMs||lance?'spit':e.pendingAttack,e.champion,e.alpha);
+   model.setThreat?.(e.windupMs||lance||(e.broodRemainingMs??0),e.broodRemainingMs||lance?'spit':e.pendingAttack,
+    e.champion,e.alpha,lance?power?.durationMs:e.windupDurationMs||undefined);
    /* I13: presentation follows authoritative guardian clocks. */model.setBossState?.(e.champion||e.type==='ram'||(plated(e.type)&&e.maxArmor>0&&e.armor<=0)?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined);if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
    model.damage?.update(e,this.remains.release);
    model.setPlateOpen?.(e.maxArmor>0?Math.floor(3*(1-e.armor/e.maxArmor))/3:0);

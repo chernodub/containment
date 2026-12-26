@@ -89,10 +89,10 @@ export type ActorModel={
  corpseEffectReady?:(seconds:number)=>boolean;
  poseDeath?:(cue:import('./DeathRagdolls').DeathCue,progress:number)=>number;
  setAttackState?:(phase:EnemyAttackPhase,progress:number,lockedAngle:number,shape?:EnemyStrikeShape|null,power?:CastClock)=>void;
- setCrowdRim?:(strength:number)=>void;setRig?:(rig:string|null,suit?:SuitLook|null,charge?:number)=>void;prepareRigVariants?:()=>()=>void;setAimPitch?:(radians:number)=>void;setStageLight?:(strength:number)=>void;setThreat?:(windupMs:number,pendingAttack:'spit'|'charge'|null,champion?:string,alpha?:number)=>void;equip?:(id:WeaponId,form?:Form)=>void;muzzleWorld?:(target:T.Vector3)=>T.Vector3;ejectionWorld?:(target:T.Vector3)=>T.Vector3|null;
+ setCrowdRim?:(strength:number)=>void;setRig?:(rig:string|null,suit?:SuitLook|null,charge?:number)=>void;prepareRigVariants?:()=>()=>void;setAimPitch?:(radians:number)=>void;setStageLight?:(strength:number)=>void;setThreat?:(windupMs:number,pendingAttack:'spit'|'charge'|null,champion?:string,alpha?:number,durationMs?:number)=>void;equip?:(id:WeaponId,form?:Form)=>void;muzzleWorld?:(target:T.Vector3)=>T.Vector3;ejectionWorld?:(target:T.Vector3)=>T.Vector3|null;
  /** Optional heel-strike callback for heavy actors (brute/warden/matron) at walk phases 0.0 and 0.5. */
  onFootstep?:(worldPos:T.Vector3,foot:'L'|'R',boss:boolean)=>void;
- reset?:()=>void;prepare?:()=>void;setAffliction?:(status:AfflictionStatus)=>void;freeze?:()=>void;attack?:(power?:import('../game/enemies/elitePowers').ElitePowerId)=>void;hit?:(strength?:number,direction?:number,heavy?:boolean,weapon?:WeaponId,blow?:Readonly<Blow>)=>void;
+ reset?:()=>void;prepare?:()=>void;setAffliction?:(status:AfflictionStatus)=>void;freeze?:()=>void;attack?:(power?:import('../game/enemies/elitePowers').ElitePowerId,shot?:boolean)=>void;hit?:(strength?:number,direction?:number,heavy?:boolean,weapon?:WeaponId,blow?:Readonly<Blow>)=>void;
  /** Secondary body motion: thrown limbs, landings and blows that connect. */
  readonly springs?:HitSprings;connectBlow?:()=>void;setMotionOptions?:(strength:number,reducedMotion:boolean)=>void;setMotionSeed?:(seed:number)=>void;setAction?:(id:string,progress:number)=>void;setDead?:(dead:boolean)=>void;motionEvent?:(event:GameEffect)=>void;setExposed?:(exposed:boolean)=>void;stop?:()=>void;
  dissolve?:(progress:number)=>void;setFlashIntensity?:(value:number)=>void;setColliderDebug?:(visible:boolean,radius?:number)=>void;};
@@ -422,13 +422,20 @@ export function alien(id:string,elite=false):ActorModel{
    flash=Math.min(flash,.22);
    if(element==='kinetic')motion.beam(direction);
    if(dead){deathCue=authored.terminalCue(deathCue);surface.death(deathCue);surface.hit(0);surface.stage(stageLight*.36);surface.camouflage(.30);if(deathCue==='frost')frost?.use();r.root.userData.motionDeathCue=deathCue;}
-  },poseDeath(cue,progress){if(authored.elementalHold){surface.hit(0);surface.stage(stageLight*.36);surface.camouflage(.30);}if(!clipNumber('m10-death-'+cue,'m10RagdollHandoff'))motion.carryIntoFall(progress);motion.springs.release();const handoff=authored.death(cue,progress);motion.springs.update(1/60);return handoff;},attack(power){
+  },poseDeath(cue,progress){if(authored.elementalHold){surface.hit(0);surface.stage(stageLight*.36);surface.camouflage(.30);}if(!clipNumber('m10-death-'+cue,'m10RagdollHandoff'))motion.carryIntoFall(progress);motion.springs.release();const handoff=authored.death(cue,progress);motion.springs.update(1/60);return handoff;},attack(power,shot){
    if(dead||status.frozen)return;
    hinges?.fire();
    // A singer channels through the pipes, a weaver through the spindles.
    // Preserve the planted feet and never replay a bite during a cast.
    if(power&&(id==='weaver'||id==='choir'||id==='bell'))return;
-   motion.attack();authored.attack();if(!motion.authored)r.attack();
+   motion.attack();
+   // An interrupted volley also clears pendingAttack. Only a genuine
+   // release can kick back the barrel or snap the quills forward.
+   if(shot&&kind==='spitter'){
+    spitFollowThrough=.10;
+    authored.spitRelease();
+   }else authored.attack();
+   if(!motion.authored)r.attack();
   },freeze(){if(dead)return;lastStepHalf=-1;const keepFlash=flashAge<.04&&(flashPeak>0||flash>0);if(!keepFlash)surface.clearImpact();surface.strike(undefined,0);stunIndicator?.reset();emission.reset();identity.mesh.material.uniforms.identityStatus.value=status.frozen?1:status.burning?2:status.poisoned?3:0;deathCue=statusDeathCue(status);deathCue=authored.terminalCue(deathCue);surface.death(deathCue);if(deathCue==='frost')frost?.use();r.root.userData.motionDeathCue=deathCue;dead=true;if(halo)halo.mesh.visible=false;spitFollowThrough=0;surface.load(0);motion.freeze(true);emergence=emergenceDuration;r.root.updateWorldMatrix(true,true);if(champion==='warden'&&(!wardenDeath||deathCue==='frost')){
     settleWarden=groundedCollapse(r.root,r.body);
     settleWarden(0);
@@ -458,7 +465,16 @@ export function alien(id:string,elite=false):ActorModel{
   if(!dead&&!status.frozen)motion.hit(strength,direction,heavy,weapon,blow);
   authored.hit(strength,direction,heavy,weapon);
   if(!motion.authored&&strength>0&&!dead&&!status.frozen&&windup===0)r.react(heavy);
- },setThreat(ms,attack,rank,camouflage=1){applyDeckTint(rank==='matron');if(threatKind&&!attack&&windup>0&&!status.frozen){motion.attack();if(kind==='spitter'){spitFollowThrough=.10;if(threatKind==='spit')authored.spitRelease();}}const remaining=attack?Math.max(0,ms):0;if(attack&&(attack!==threatKind||remaining>windup)){windupDuration=Math.max(1,remaining);if(!motion.authored)r.brace();}threatKind=attack;windup=remaining;if(champion!==rank)motion.springs.setClass(rank??kind);if(champion!==rank)surface.identity(rank||elite?0xc1d8e5:FAMILY_IDENTITY[kind as keyof typeof FAMILY_IDENTITY]??FAMILY_IDENTITY.crawler,!!rank||elite,kind==='queen'?.48:undefined);champion=rank;authored.warden=rank==='warden';surface.warden(rank==='warden');surface.matron(rank==='matron');if(halo)halo.mesh.visible=!rank&&!dead;fitFootprint(rank);alpha=camouflage;surface.camouflage(kind==='stalker'?alpha:1);},setExposed(v){exposed=v;if(kind!=="queen")surface.expose(v?1:0);},setAffliction(v){
+ },setThreat(ms,attack,rank,camouflage=1,durationMs){
+  applyDeckTint(rank==='matron');
+  if(kind!=='spitter'&&threatKind&&!attack&&windup>0&&!status.frozen)motion.attack();
+  const remaining=attack?Math.max(0,ms):0;
+  if(attack&&(attack!==threatKind||remaining>windup)){
+   windupDuration=Math.max(1,durationMs??remaining);
+   if(!motion.authored)r.brace();
+  }
+  threatKind=attack;windup=remaining;
+  if(champion!==rank)motion.springs.setClass(rank??kind);if(champion!==rank)surface.identity(rank||elite?0xc1d8e5:FAMILY_IDENTITY[kind as keyof typeof FAMILY_IDENTITY]??FAMILY_IDENTITY.crawler,!!rank||elite,kind==='queen'?.48:undefined);champion=rank;authored.warden=rank==='warden';surface.warden(rank==='warden');surface.matron(rank==='matron');if(halo)halo.mesh.visible=!rank&&!dead;fitFootprint(rank);alpha=camouflage;surface.camouflage(kind==='stalker'?alpha:1);},setExposed(v){exposed=v;if(kind!=="queen")surface.expose(v?1:0);},setAffliction(v){
   if(dead)return;
   if((v.burning&&!status.burning)||(v.chilled&&!status.chilled)||(v.frozen&&!status.frozen)||(v.shocked&&!status.shocked))statusAge=0;
   status=v;surface.cold(!!v.frozen,v.chilled);identity.mesh.material.uniforms.identityStatus.value=v.frozen||v.chilled?1:v.burning?2:v.poisoned?3:0;

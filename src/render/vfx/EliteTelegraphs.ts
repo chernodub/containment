@@ -142,7 +142,7 @@ export class EliteTelegraphs {
     if(index>=mesh.instanceMatrix.count)return index;
     const ring=s.frame===RING,half=ring?0:s.length*.5;
     // Keep room for bowed threads around the native line.
-    const b=ring?s.innerRadius:s.frame>=MEND?.245:s.frame>=LINK?.38:s.width*.5;
+    const b=ring?s.innerRadius:s.frame>=MEND?.32:s.frame>=LINK?.38:s.width*.5;
     let a=ring?s.radius:half;
     if(s.owner!==undefined && s.strand){
       // Tilt only the visible silk. The priority mask and proximity queries
@@ -268,26 +268,35 @@ vec4 eliteInk(vec2 p,float frame,vec4 shape,float flash){
   float t=shape.z;
   bool released=shape.w>.5;
   if(frame>7.5){
-    // A soft pulse travels from the Choir to the wound. A fixed spine
-    // remains legible from either side when motion is reduced.
-    float u=.5+.5*p.x;
-    float phase=u*shape.x*5.-3.*t*warningMotion;
-    float fork=abs(abs(p.y)-(.31+.14*sin(phase)));
-    float veins=1.-smoothstep(.067,.23,fork);
-    float node=length(vec2((fract(phase*.21)-.5)*3.,p.y));
-    float flow=1.-smoothstep(.20,.52,node);
-    float filled=released?1.-t:1.-smoothstep(t-.07,t+.04,u);
-    if(frame>8.5){
-      // A broken capillary drains from its midpoint to both open ends.
-      float edge=abs(p.x)-(.035+.96*t);
-      float flare=1.-smoothstep(.0,.125,abs(edge-.085));
-      vec3 torn=mix(vec3(.016,.14,.12),vec3(.17,.95,.48),veins);
-      torn=mix(torn,vec3(.85,1.,.58),flare);
-      return vec4(torn,(1.-t)*smoothstep(.0,.065,edge)*(1.-smoothstep(.53,.81,abs(p.y))));
-    }
-    vec3 silk=mix(vec3(.016,.14,.12),vec3(.17,.95,.48),veins);
-    silk=mix(silk,vec3(.81,1.,.51),flow*(.57+.43*filled));
-    return vec4(silk,max(flow,1.-smoothstep(.52,.81,abs(p.y)))*(.32+.68*filled));
+    // The Choir feeds a single dose along a pair of twisting capillaries.
+    // The leading bead reaches the wound on the native heal frame.
+    bool severed=frame>8.5;
+    float u=.5+.5*p.x, x=u*shape.x*2.;
+    float slack=(1.-p.x*p.x)*min(1.,shape.x);
+    float phase=warningMotion*(released?1.+t:t);
+    float twist=4.4*x-phase*6.283;
+    float bow=.21*sin(4.5*u-3.1*phase)+.091*sin(twist);
+    float cut=abs(p.x)-(.014+.99*t);
+    float pull=severed?t*.53*sign(p.x):0.;
+    float y=p.y-slack*(bow+pull);
+    float braid=slack*(.24*cos(twist)+.076*sin(7.*x-4.*phase));
+    float inner=abs(y-braid);
+    float outer=abs(y+braid-.079*slack);
+    float distanceToVein=min(inner,outer);
+    float run=released?1.:t;
+    float pulse=length(vec2((u-mix(.68,run,warningMotion))*shape.x*5.,y));
+    float dose=(1.-smoothstep(.068,.48,pulse))*(released?1.-t:1.);
+    float fed=severed?1.:released?1.-t:1.-smoothstep(t-.08,t+.11,u);
+    float core=1.-smoothstep(.035,.156+.065*dose,distanceToVein);
+    float rim=1.-smoothstep(.091,.236,distanceToVein);
+    float filament=.24*(1.-smoothstep(.11,.49,abs(y)));
+    float tear=severed?1.-smoothstep(.02,.13,abs(cut-.08)):0.;
+    float glint=core*(.56+.34*cos(twist+.5))*fed;
+    vec3 vein=mix(vec3(.006,.069,.056),vec3(.083,.78,.39),core);
+    vein=mix(vein,vec3(.80,1.,.51)+flash*vec3(.25,.36,.19),max(glint,max(dose,tear*rim)));
+    float alpha=max(max(.89*rim,filament),max(dose,core));
+    float fade=severed?(1.-t)*smoothstep(.0,.084,cut):.29+.71*fed;
+    return vec4(vein,alpha*fade*(1.-smoothstep(.81,1.,abs(p.y))));
   }
   if(frame>5.5)return guardThread(p,shape,flash,frame>6.5);
   bool ring=frame>4.5;

@@ -199,7 +199,7 @@ export type EnemySnapshot = Readonly<{elitePower?:ElitePowerSnapshot;fodder?:tru
   firingGoal?: {x:number;y:number;playerX:number;playerY:number};
   firingSearch?: {decision:number;playerX:number;playerY:number};
   baseSpeed:number;champion?:'warden'|'matron';
-  windupMs:number;pendingAttack:'spit'|'charge'|null;lockX:number;lockY:number;specialCooldownMs:number;chargeMs:number;
+  windupMs:number;windupDurationMs:number;pendingAttack:'spit'|'charge'|null;lockX:number;lockY:number;specialCooldownMs:number;chargeMs:number;
   meleePhase:MeleePhase;meleeProgress:number;meleeAngle:number;meleeFacingLocked:boolean;
   exposedMs:number;meleeOrder?:number;meleeShape:MeleeStrikeShape;meleeOriginX:number;meleeOriginY:number;meleeRemainingMs:number;meleeDurationMs:number;
 }>;
@@ -281,7 +281,7 @@ type EnemyState = {elitePower?:ElitePower;withdrawing?:true;withdrawalCancelled?
   firingGoal?: {x:number;y:number;playerX:number;playerY:number};
   firingSearch?: {decision:number;playerX:number;playerY:number};
   baseSpeed:number;champion?:'warden'|'matron';
-  windupMs:number;pendingAttack:'spit'|'charge'|null;lockX:number;lockY:number;specialCooldownMs:number;chargeMs:number;
+  windupMs:number;windupDurationMs:number;pendingAttack:'spit'|'charge'|null;lockX:number;lockY:number;specialCooldownMs:number;chargeMs:number;
   knockbackVx: number;
   knockbackVy: number;
   knockbackCancelAttack: boolean;
@@ -600,7 +600,7 @@ export class EnemySystem {
       maxArmor,
       radius: enemyBodyRadius(type, elite),
       speed: definition.speed*this.#balance.speed*this.#roomSpeedMultiplier,baseSpeed:definition.speed*this.#balance.speed*this.#roomSpeedMultiplier,
-      windupMs:0,pendingAttack:null,lockX:0,lockY:0,specialCooldownMs:type==='brute'&&elite===true?(this.#balance.chargeInitialCooldownMs??1500):1500,chargeMs:0,
+      windupMs:0,windupDurationMs:0,pendingAttack:null,lockX:0,lockY:0,specialCooldownMs:type==='brute'&&elite===true?(this.#balance.chargeInitialCooldownMs??1500):1500,chargeMs:0,
       meleePhase:'approach',meleeProgress:0,meleeAngle:0,meleeFacingLocked:false,meleeShape:shape,meleeOriginX:clampedX,meleeOriginY:clampedY,meleeRemainingMs:0,meleeDurationMs:0,
       contactDamage: definition.contactDamage * (elite?this.#balance.eliteDamage:1)*this.#balance.damage*(fodder?FODDER_DAMAGE_SCALE:1),
       creditReward: fodder ? Math.max(1, Math.round(definition.creditReward * FODDER_CREDIT_SCALE)) : Math.round(definition.creditReward * multiplier),
@@ -1295,6 +1295,7 @@ export class EnemySystem {
       meleePhase:enemy.meleePhase,meleeProgress:enemy.meleeProgress,meleeAngle:enemy.meleeAngle,meleeFacingLocked:enemy.meleeFacingLocked,meleeShape:enemy.meleeShape,meleeOriginX:enemy.meleeOriginX,meleeOriginY:enemy.meleeOriginY,meleeRemainingMs:enemy.meleeRemainingMs,meleeDurationMs:enemy.meleeDurationMs,
       // Pods and brood windups expose podRemainingMs and broodRemainingMs directly without faking spit attacks.
       baseSpeed:enemy.baseSpeed,champion:enemy.champion,windupMs:enemy.windupMs,pendingAttack:enemy.pendingAttack,
+      windupDurationMs:enemy.pendingAttack?enemy.windupDurationMs:0,
       lockX:enemy.lockX,lockY:enemy.lockY,specialCooldownMs:enemy.specialCooldownMs,chargeMs:enemy.chargeMs,
       contactDamage: enemy.contactDamage,
       meleeDamage: calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion),
@@ -2344,7 +2345,7 @@ export class EnemySystem {
     enemy.firstWardenCharge=undefined;enemy.commitmentDeniedAt=undefined;
     enemy.windupOriginX=enemy.x;enemy.windupOriginY=enemy.y;
     this.#meleeStartGapMs=SWARM_MELEE_START_GAP_MS;
-    enemy.chargeHit=false;enemy.windupMs=windup;enemy.pendingAttack='charge';
+    enemy.chargeHit=false;enemy.windupMs=enemy.windupDurationMs=windup;enemy.pendingAttack='charge';
     this.#blackboard.chargeWindupCount++;
     this.#blackboard.soleChargeWindupId=this.#blackboard.chargeWindupCount===1?enemy.id:-1;
     enemy.lockX=aim.x-enemy.x;enemy.lockY=aim.y-enemy.y;
@@ -2492,7 +2493,7 @@ export class EnemySystem {
     this.#blackboard.soleRangedWindupId=this.#blackboard.rangedWindupCount===1?enemy.id:-1;
     const durationMs=enemy.type==='quillback'?QUILL_WINDUP_MS:enemy.type==='mortar'?MORTAR_WINDUP_MS:
       enemy.openingSpitSpread?850:this.#spitWindupMs;
-    enemy.windupMs=durationMs;
+    enemy.windupMs=enemy.windupDurationMs=durationMs;
     enemy.windupOriginX=enemy.x;enemy.windupOriginY=enemy.y;
     enemy.pendingAttack='spit';
     enemy.lockX=target.x;enemy.lockY=target.y;

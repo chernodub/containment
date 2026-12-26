@@ -16,9 +16,9 @@ export function specimenStage(view:SpecimenView, item:Exhibit, index:number) {
   const boss=view.id==='warden'||view.id==='matron';
   return `<section class="study-stage" aria-label="Specimen viewer">
     <div class="study-glass">
-      ${item.image}
+      ${specimenImage(view.id,view.elite)}
       <canvas id="hq-model" tabindex="0" role="img"
-        aria-label="${escapeHtml(item.name)} in 3D. Drag or use arrow keys to turn. Use plus and minus to zoom. Home resets the view."></canvas>
+        aria-label="${view.elite?'Elite ':''}${escapeHtml(item.name)} in 3D. Drag or use arrow keys to turn. Use plus and minus to zoom. Home resets the view."></canvas>
       <span class="study-stamp">Scan ${String(index).padStart(2,'0')}</span>
       ${boss?'<b class="study-rank">Guardian</b>':`<div class="study-rank" role="group" aria-label="Rank">
         <button id="hq-regular" data-rank="regular" aria-pressed="${!view.elite}">Standard</button>

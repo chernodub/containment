@@ -345,7 +345,7 @@ export class BroodStudy {
       const left=Math.max(0,windup-t), strike=t>=windup&&t<windup+active;
       const progress=t<windup?t/windup:strike?(t-windup)/active:
         Math.min(1,(t-windup-active)/recovery);
-      actor.setThreat?.((spit||charge)?left*1000:0,left?(spit?'spit':charge?'charge':null):null,championOf(id),1);
+      actor.setThreat?.((spit||charge)?left*1000:0,left?(spit?'spit':charge?'charge':null):null,championOf(id),1,windup*1000);
       actor.setBossState?.(0,id==='matron'?left*1000:0,charge&&strike?(windup+active-t)*1000:0,id==='matron'&&strike?6000:0);
       const phase=spit||charge||channel?'approach':left?'windup':strike?'strike':progress<1?'recovery':'approach';
       const duration=left?windup:strike?active:recovery;
@@ -353,7 +353,7 @@ export class BroodStudy {
         id:power.id,phase:left?'warning':strike?'active':'recovery',
         durationMs:duration*1000,remainingMs:(1-progress)*duration*1000,
       }:undefined);
-      if(t-dt<windup&&t>=windup)actor.attack?.(power?.id);
+      if(t-dt<windup&&t>=windup)actor.attack?.(power?.id,spit);
     }
     actor.animate(this.time+=dt,view.pose==='walk'?1:0,bearing);
   }
