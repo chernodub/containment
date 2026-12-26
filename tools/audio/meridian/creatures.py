@@ -135,7 +135,14 @@ class _Cue:
         return x * min(spec['targetPeak'] / abs(x).max(), spec['rmsCap'] / x.std())
 
 
-def _enemy(c, caste, phase):
+def stalker_edits(effects):
+    """Keep the original seed, attack level and length across all three calls."""
+    warning = next(spec for spec in effects if spec['id'] == 'enemy-stalker-warning')
+    for breath, rms in (('inhale', .14), ('chuff', .143)):
+        yield dict(warning, edit='enemy-stalker-' + breath, rmsCap=rms)
+
+
+def _enemy(c, caste, phase, edit):
     warning, attack = phase == 'warning', phase == 'attack'
     if caste == 'crawler':
         # Tiny shell and a narrow reed. Two spaced locks, then the ratchet.
@@ -161,10 +168,22 @@ def _enemy(c, caste, phase):
             c.teeth([.025, .078, .109, .132, .15], .67, 917, fade=.78)
     elif caste == 'stalker':
         if warning:
-            c.layer(.88, .84, cut=.067, hi=5400, attack=.023)
-            c.layer(.66, 1.17, cut=.187, length=.128, lo=887, hi=3560,
-                    reverse=True, attack=.009, release=.064)
-            c.air(0, .39, .53, 530, 2200, attack=.14, flutter=42, fall=1)
+            # Keep the two tooth contacts. Vary the air and the release of
+            # the throat so a pack doesn't repeat the same high yowl.
+            if edit == 'enemy-stalker-chuff':
+                c.layer(.49, 1.13, cut=.115, lo=520, hi=4700, attack=.024, length=.304, release=.097)
+                c.layer(.70, .83, cut=.081, length=.265, lo=375, hi=2310, reverse=True,
+                        attack=.056, release=.092, flutter=29)
+                c.air(0, .412, .73, 480, 3100, attack=.11, flutter=45, fall=.86)
+            else:
+                inhale = edit == 'enemy-stalker-inhale'
+                if inhale:
+                    c.layer(.63, .665, cut=.040, hi=3800, attack=.023, length=.389, release=.137)
+                else:
+                    c.layer(.88, .84, cut=.067, hi=5400, attack=.023)
+                c.layer(.66, 1.17, cut=.187, length=.128, lo=887, hi=3560,
+                        reverse=True, attack=.009, release=.064)
+                c.air(0, .39, .81 if inhale else .53, 530, 2200, attack=.14, flutter=33 if inhale else 42, fall=1)
             c.bend(.007, .40, .25, 82, 189, rough=2.6, fall=1.5)
             c.teeth([.007, .063], .70, 1438)
         elif attack:
@@ -486,7 +505,7 @@ def creature(spec, take, rate):
     """Render one mono cue for the offline presentation reels."""
     c = _Cue(spec, take, rate)
     if c.name.startswith('enemy-'):
-        _enemy(c, *c.name.split('-')[1:])
+        _enemy(c, *c.name.split('-')[1:], spec.get('edit'))
     else:
         gesture = c.name.removeprefix('ability-')
         if gesture.endswith('-impact'):

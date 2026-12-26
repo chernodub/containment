@@ -6,7 +6,7 @@ import struct
 import numpy as np
 from mastering import MIX, SESSION, RATE, PRESENTATION, encode, source, write_json, receipt
 from foley import scene, foley
-from creatures import creature
+from creatures import creature, stalker_edits
 from console import console
 from feedback import feedback
 from rooms import room
@@ -43,8 +43,8 @@ def effects():
         position = 0
 
     loops = {item['id'] for item in SESSION['effects'] if item.get('loop')}
-    for spec in [*SESSION['effects'], *SESSION['scenes']]:
-        key = spec['id']
+    for spec in [*SESSION['effects'], *SESSION['scenes'], *stalker_edits(SESSION['effects'])]:
+        key = spec.get('edit', spec['id'])
         used = []
         stereo = key.startswith('ambience-')
 

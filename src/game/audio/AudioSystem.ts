@@ -63,6 +63,10 @@ const MASS_PITCH: Readonly<Record<string, number>> = {
   champion: .74, warden: .70, matron: .70, queen: .70,
 };
 const KILL_STREAK_RATES: readonly number[] = [1.0, 1.059, 1.122, 1.189, 1.26, 1.335];
+const STALKER_CALLS = [
+  'enemy-stalker-warning', 'enemy-stalker-inhale', 'enemy-stalker-chuff',
+  'enemy-stalker-inhale', 'enemy-stalker-warning', 'enemy-stalker-chuff',
+];
 const SUPPLIES = {
   health: 'alert-medical', armor: 'alert-plate', credits: 'alert-credit', ammo: 'alert-pickup',
   grenade: 'reload-shell-feed', xp: 'alert-shard',
@@ -92,6 +96,7 @@ export class AudioSystem implements GameAudioDirector {
   private retryTimer?: ReturnType<typeof setTimeout>;
   private readonly variants = new Map<string, number>();
   private readonly warnings = new Map<number, MixVoice>();
+  private stalkerCall = 0;
   private readonly lastPlayed = new Map<string, number>();
   private readonly contactCooldown = new Map<string, { at: number; rank: number }>();
   private hitStreak = 0;
@@ -950,7 +955,13 @@ export class AudioSystem implements GameAudioDirector {
     const warning = phase === 'warning';
     const variation = seed ? .93 + (seed % 111) / 1000 : 1;
     const route = resolveEnemySfx(family, phase, elite);
-    const sfx = this.options.loadSamples !== false ? this.sfxBuffers.get(route.clipId) : undefined;
+    const now = this.context?.currentTime ?? 0;
+    // Alternate only the breath after the two warning clicks. The ordinary
+    // and elite calls still have independent admission, pitch and priority.
+    const stalker = warning && family === 'stalker';
+    const call = stalker && now - (this.lastPlayed.get('stalker:breath') ?? -Infinity) < 1.75 ? this.stalkerCall : 0;
+    const clipId = call && this.sfxBuffers.has(STALKER_CALLS[call]) ? STALKER_CALLS[call] : route.clipId;
+    const sfx = this.options.loadSamples !== false ? this.sfxBuffers.get(clipId) : undefined;
     const recipe = enemyRecipe(family, phase, elite);
     const windup = warning && durationMs && durationMs > 0 ? durationMs / 1000 : 0;
     const length = sfx?.duration ?? recipe.duration;
@@ -962,18 +973,22 @@ export class AudioSystem implements GameAudioDirector {
     const key = family + ':' + phase + (elite ? ':elite' : '');
     const pack = !elite && phase !== 'death' && (swarm || family === 'stalker');
     const flank = pack ? key + (pan < 0 ? ':left' : ':right') : '';
-    const repeat = pack && (this.context?.currentTime ?? 0) - (this.lastPlayed.get(flank) ?? -Infinity)
+    const repeat = pack && now - (this.lastPlayed.get(flank) ?? -Infinity)
       < (swarm ? .58 : 1.18);
     const level = repeat ? route.level * (warning ? (swarm ? .55 : .66) : .74) : route.level;
     // The source is measured in buffer seconds. Hostile time then stretches
     // both this envelope and the enemy's warning, including mid-windup changes.
-    const voice = this.playSfx(route.clipId, {
+    const voice = this.playSfx(clipId, {
       bus: route.bus, level, priority: route.priority, pan, distance, duckOnDanger: !repeat,
       group: swarm && !elite ? 'swarm' : key, stealOldest: warning,
       rate: pitch * (warning ? this.hostileTimeScale : Math.sqrt(this.hostileTimeScale)),
       duration: windup ? windup * pitch : undefined,
       minDistanceGain: warning ? .58 : undefined,
     }, key, route.interval, false, recipe);
+    if (voice && stalker) {
+      this.lastPlayed.set('stalker:breath', voice.start);
+      this.stalkerCall = (call + 1) % STALKER_CALLS.length;
+    }
     if (voice && pack) this.lastPlayed.set(flank, voice.start);
     return voice;
   }
