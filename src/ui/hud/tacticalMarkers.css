@@ -10,12 +10,22 @@
     height: 30px;
     left: 7px;
     top: 7px;
-    fill: none;
-    stroke: #ff4d5d;
-    stroke-width: 1.6;
     overflow: visible;
     transform:rotate(var(--bearing));
-    filter:drop-shadow(0 0 2px #21070c);
+    filter: none;
+}
+.threat-marker[data-ranged-shot=true] .threat-type path {
+    fill: #ff4d43;
+    stroke: #470d16;
+    stroke-width: .8;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+.threat-type .shot-glint { display: none; }
+.threat-marker[data-ranged-shot=true] .threat-type .shot-glint {
+    display: block;
+    fill: #ffeda5;
+    stroke: none;
 }
 .threat-marker[data-ranged-shot=true]::after { display:none; }
 .threat-marker[data-tactical=arrival],
@@ -41,5 +51,6 @@
     to { outline-color: var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) {
+    .threat-marker[data-ranged-shot=true] .threat-type .shot-glint { display: none; }
     #room-objective.plate-key-pulse { animation: none; outline-color: var(--accent); }
 }
