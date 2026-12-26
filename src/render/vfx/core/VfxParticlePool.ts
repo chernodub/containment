@@ -76,79 +76,100 @@ void main(){
   float hdr = vMeta.z;
   vec2 p = vUv * 2.0 - 1.0;
 
-  float sd = 1.0;
-  float coreMask = 0.0;
-  float inkW = 0.14;
+  float turn = vMeta.w;
+  float px = clamp(.57*length(fwidth(p)),.012,.42);
+  float sd, core = 0., ink = .055, brightness = 1.;
+  float halo = 0.;
+  float h = p.y * .5 + .5;
+  float s = .5+.5*sin(turn);
 
-  if(kind < 0.5){
-    // 0: Spark — razor velocity-aligned incandescent diamond needle (hairline ink)
-    sd = abs(p.x) * 1.65 + abs(p.y) * 0.68 - 0.78;
-    coreMask = step(sd, -0.20);
-    inkW = 0.045;
-  } else if(kind < 1.5){
-    // 1: Ember — buoyant hot slanted lozenge
-    float l = length(vec2(p.x * 1.35, p.y));
-    sd = l - 0.68;
-    coreMask = step(l, 0.34);
-    inkW = 0.08;
-  } else if(kind < 2.5){
-    // 2: Shard — angular faceted crystal / steel splinter
-    vec2 q = vec2(p.x * 1.15, p.y * 0.85);
-    sd = max(abs(q.x) + abs(q.y) * 0.62 - 0.78, abs(q.y) - 0.82);
-    coreMask = step(q.x + q.y * 0.5, -0.05) * step(sd, -0.08);
-    inkW = 0.14;
-  } else if(kind < 3.5){
-    // 3: SpeedLine — crisp un-inked kinetic lance
-    float taper = max(0.0, 1.0 - abs(p.y) * 1.02);
-    sd = abs(p.x) - 0.50 * taper;
-    sd = max(sd, abs(p.y) - 0.96);
-    coreMask = step(abs(p.x), 0.24 * taper);
-    inkW = 0.05;
-  } else if(kind < 4.5){
-    // 4: StarGlint — razor 4-point kinetic glint flash (hairline ink)
-    float ax = abs(p.x), ay = abs(p.y);
-    float crossD = min(ax * 3.1 + ay * 0.68, ay * 3.1 + ax * 0.68) - 0.78;
-    sd = crossD;
-    coreMask = step(length(p), 0.28);
-    inkW = 0.035;
-  } else if(kind < 5.5){
-    // 5: SootFleck — jagged ink chip eroding cleanly
+  if(kind < .5){
+    // Fast metal spatter. +Y follows projected velocity. Keep heat in the
+    // head and pull a fine filament out behind the cooling spark.
+    float w = (.033+.43*h*h) * (1.-smoothstep(.76,1.,h));
+    sd = max(abs(p.x)-w,abs(p.y)-.966);
+    core = smoothstep(.18,.84,h)*(1.-smoothstep(.10,.30,abs(p.x)));
+    brightness = .51+.62*h;
+    ink = .02;
+  }else if(kind < 1.5){
+    // A hot coal curls in the updraft. Its orange rind outlasts its core.
+    float shear = .22*h*sin(6.*h+turn-3.*t);
+    vec2 q = vec2(p.x-shear,p.y);
+    float taper = .81 - .59*h;
+    sd = length(vec2(q.x/taper,q.y-.014))-.80;
+    core = (1.-smoothstep(.06,.46,length(q+vec2(.045,.15))))*(1.-t);
+    brightness = 1.21-.53*t;
+    halo = .26*(1.-smoothstep(.36,1.,length(p)))*(1.-t);
+  }else if(kind < 2.5){
+    // Canted cleavage faces and a bevel crossing the tumbling shard.
+    vec2 q = vec2(p.x-p.y*(.18*s-.08),p.y);
+    float facet = q.x+q.y*.37;
+    sd = max(abs(q.x)+abs(q.y-.16)*.51-.53,max(-.78-q.y,.26*q.x+q.y-.83));
+    sd = max(sd, -.76*q.x-.47*q.y-.56);
+    float blade = 1.-smoothstep(.015,.095+px,abs(facet+.11));
+    core = max(blade,.53*smoothstep(-.012,.012,-facet))*(.45+.55*s);
+    brightness = .63+.38*smoothstep(-.15,.09,q.y);
+    ink = .072;
+  }else if(kind < 3.5){
+    float point = clamp(1.-abs(p.y),0.,1.);
+    float w = (.18+.46*h)*sqrt(point);
+    sd = max(abs(p.x)-w,abs(p.y)-.965);
+    core = (1.-smoothstep(.01,.17+px,abs(p.x-.11*w)))*(.4+.60*h);
+    brightness = .57+.5*h;
+    ink = .012;
+  }else if(kind < 4.5){
+    // Diffraction glint with two unequal, curved pairs of points.
     vec2 q = abs(p);
-    sd = max(q.x, q.y) - (0.62 - t * 0.34);
-    coreMask = 0.0;
-    inkW = 0.18;
-  } else if(kind < 6.5){
-    // 6: ShellCasing — crisp brass cartridge rectangle with specular band
-    sd = max(abs(p.x) - 0.44, abs(p.y) - 0.82);
-    coreMask = step(p.x, 0.05) * step(-0.26, p.x);
-    inkW = 0.16;
-  } else {
-    // 7: AcidDrop — hostile chartreuse teardrop
-    float pinch = mix(0.68, 0.24, clamp((p.y + 0.8) / 1.6, 0.0, 1.0));
-    sd = length(vec2(p.x / max(0.18, pinch), p.y + 0.1)) - 0.86;
-    coreMask = step(length(p - vec2(-0.14, -0.22)), 0.26);
-    inkW = 0.16;
+    float len = .75+.13*s;
+    float along = max(q.x/len,q.y);
+    float tip = max(0.,1.-along);
+    sd = max(min(q.x,q.y)-.20*tip*tip*tip,along-.97);
+    float d = length(p);
+    core = 1.-smoothstep(.055,.43,d);
+    halo = .36*exp(-8.*d*d);
+    ink = 0.;
+  }else if(kind < 5.5){
+    // A charred, torn flake seen edge-on as it turns.
+    vec2 q = vec2(p.x/(.45+.49*abs(cos(turn))),p.y);
+    sd = max(abs(q.x+.34*q.y)-.43,max(abs(q.y)-.69,q.x*.58-q.y-.54));
+    brightness = .41+.28*s;
+    ink = .08;
+  }else if(kind < 6.5){
+    // Crimp, extractor groove and travelling highlight on the brass.
+    float rim = 1.-smoothstep(.028,.071,abs(p.y+.69));
+    float groove = 1.-smoothstep(.021,.065,abs(p.y+.57));
+    sd = max(abs(p.x)-.37-.049*rim+.027*groove,abs(p.y)-.81);
+    sd = max(sd,abs(p.y)+abs(p.x)*.36-.93);
+    float beam = abs(p.x-.172*sin(turn));
+    core = max((1.-smoothstep(.0,.121+px,beam))*.65,.75*rim);
+    brightness = (.93-.51*abs(p.x))*(1.-.75*groove);
+    ink = .086;
+  }else{
+    // Round leading bead, short translucent tail and a wet membrane.
+    float bulb = length(vec2(p.x*1.14,p.y-.32))-.54;
+    float drop = max(abs(p.x)-.65*h,abs(p.y+.33)-.58);
+    sd = min(bulb,drop);
+    float wet = 1.-smoothstep(.026,.16+px,length(p-vec2(-.18,.5)));
+    core = max(wet,.38*(1.-smoothstep(.01,.066,abs(sd+.073))));
+    brightness = .46+.59*h;
+    ink = .075;
   }
 
-  float erode = kind > 5.5 && kind < 6.5
-    ? smoothstep(0.84, 1.0, t) * 0.55
-    : smoothstep(0.62, 1.0, t) * 0.55;
-  sd += erode;
+  bool casing = kind > 5.5 && kind < 6.5;
+  float erode = smoothstep(casing ? .87 : .66,1.,t);
+  sd += .34*erode;
+  float aa = clamp(fwidth(sd)*.65,.018,.42);
+  float outerAlpha = max(halo,1.-smoothstep(-aa,aa,sd-ink));
+  if(outerAlpha < .02) discard;
 
-  float aa = max(0.025, fwidth(sd) * 1.15);
-  float outerAlpha = 1.0 - smoothstep(-aa, aa, sd - inkW);
-  if(outerAlpha < 0.03) discard;
-
-  float fillMask = 1.0 - smoothstep(-aa, aa, sd);
-  float fadeIn = smoothstep(0.0, 0.12, t + 0.04);
-  float fadeOut = 1.0 - smoothstep(0.52, 1.0, t);
-  float hdrEnv = fadeIn * (1.0 - smoothstep(0.30, 0.82, t));
-  vec3 rawFill = mix(vMid, vCore, coreMask) * hdr;
-  // B3 Zero-Flash Accessibility: base chroma stays <= 1.0 even at uFlashScale == 0.
-  vec3 baseCol = min(rawFill, vec3(1.0));
-  vec3 overCol = max(rawFill - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
-  vec3 fillCol = min(baseCol + overCol, vec3(uHdrCap));
-  vec3 col = mix(vInk, fillCol, fillMask);
+  float fillMask = 1.-smoothstep(-aa,aa,sd);
+  float fadeIn = smoothstep(.0,.12,t+.045);
+  float fadeOut = 1.-smoothstep(casing ? .81 : .54,1.,t);
+  float hdrEnv = fadeIn*(1.-smoothstep(.28,.80,t));
+  vec3 rawFill = mix(vMid*brightness,vCore,core)*hdr;
+  vec3 lit = mix(mix(vInk,vMid,min(1.,halo*4.)),rawFill,fillMask);
+  vec3 col = min(lit,vec3(1.)) + max(lit-1.,vec3(0.))*hdrEnv*uFlashScale;
+  col = min(col,vec3(uHdrCap));
 
   float alpha = outerAlpha * fadeIn * fadeOut;
   if(alpha < 0.025) discard;
@@ -225,7 +246,7 @@ export class VfxParticlePool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-particle-v4';
+    this.material.customProgramCacheKey = () => 'vfx-particle-facets-v5';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -316,11 +337,11 @@ export class VfxParticlePool {
       const t = Math.max(0, Math.min(1, prevAge / this.life[i]));
       const k = this.kind[i];
       const isShell = k === ParticleKind.ShellCasing;
-      let isSettled = isShell && this.settled[i] === 1;
+      const isSettled = isShell && this.settled[i] === 1;
       const alignVel = k === ParticleKind.Spark || k === ParticleKind.SpeedLine || k === ParticleKind.AcidDrop;
       const dummy = this.dummy;
       dummy.position.set(this.x[i], this.y[i], this.z[i]);
-      let sx = this.size[i];
+      const sx = this.size[i];
       let sy = sx;
 
       if (isSettled) {
@@ -356,7 +377,7 @@ export class VfxParticlePool {
         this.mesh.setMatrixAt(out, dummy.matrix);
 
         const metaHdr = isSettled ? this.hdr[i] * 0.72 : this.hdr[i];
-        this.attrMeta.setXYZW(out, k, t, metaHdr, 0);
+        this.attrMeta.setXYZW(out, k, t, metaHdr, this.rot[i]);
         const i3 = i * 3;
         this.attrInk.setXYZ(out, this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2]);
         this.attrMid.setXYZ(out, this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2]);

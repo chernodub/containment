@@ -78,5 +78,6 @@ export function inspectV7Placement() {
   const clamped=!!first&&(Math.hypot(first.x-expected.x,first.y-expected.y)>4||(fullLen>0&&(first.length??fullLen)<fullLen-4)||(proof.ability==='tesla-pylon'&&(first.radius??18)<17.5));
   const label=document.querySelector('#ability-denial'),slot=document.querySelector('[data-ability="power"] .ability-value');
   return {...proof,clamped,meshCount:mesh.count,valid,label:label?.hidden?null:label?.textContent,slot:slot?.textContent,
-    charges:g.abilities.snapshot.slots.power.charges,usesAfter:g.stats.abilityUses.power,bridge:typeof r.scene.userData.setPlacementPreview==='function'};
+    charges:g.abilities.snapshot.slots.power.charges,usesAfter:g.stats.abilityUses.power,
+    bridge:typeof r.setPlacementPreview==='function'||typeof r.scene.userData.setPlacementPreview==='function'};
 }

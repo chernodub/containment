@@ -21,6 +21,7 @@ export interface StatusActor {
 }
 
 export interface AbilityServices {
+  marineMuzzle?: (target: T.Vector3) => T.Vector3 | undefined;
   statusActor?: (id: number) => StatusActor | undefined;
   lights: LightPool;
   distortion: DistortionField;

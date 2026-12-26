@@ -40,6 +40,8 @@ export interface SolidMeshSpawn {
 }
 
 export interface PersistentMeshSpec {
+  /** Track an attached origin exactly, including the frame of a dash. */
+  follow?: boolean;
   kind: VfxSolidKind;
   palette: VfxPaletteId;
   x: number; y: number; z: number;
@@ -67,13 +69,19 @@ const DEFAULT_SOLID_EMISSIVE: Readonly<Partial<Record<VfxSolidKind, number>>> = 
 
 const HIGH_PER_KIND = 48;
 const LOW_PER_KIND = 16;
+const isBarrier = (kind: VfxSolidKind): boolean =>
+  kind === 'ice_wall' || kind === 'bulwark_plate' || kind === 'bulwark_post';
 
 const VERTEX_SHADER = /* glsl */ `
 attribute vec4 aState;
+attribute vec4 aSurface;
+attribute vec2 aShape;
 attribute vec3 aInk;
 attribute vec3 aMid;
 attribute vec3 aCore;
 
+varying vec4 vSurface;
+varying vec3 vFacet;
 varying vec3 vNormalView;
 varying vec3 vViewPos;
 varying vec3 vLocalPos;
@@ -88,7 +96,13 @@ void main(){
   vInk = aInk;
   vMid = aMid;
   vCore = aCore;
-  vec3 worldN = mat3(instanceMatrix) * normal;
+  vSurface = aSurface;
+  vFacet = vec3(aShape, dot(instanceMatrix[3].xz, vec2(.93,.66)));
+  // Inverse transpose for TRS instances: a long, canted shard should keep
+  // its broad dark face and fine bright facets as it grows.
+  mat3 basis = mat3(instanceMatrix);
+  vec3 squareScale = vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
+  vec3 worldN = basis * (normal / max(squareScale,vec3(1e-8)));
   vNormalView = normalize(normalMatrix * worldN);
   vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   vViewPos = -mv.xyz;
@@ -100,7 +114,10 @@ const FRAGMENT_SHADER = /* glsl */ `
 uniform float uFlashScale;
 uniform float uHdrCap;
 uniform float uInkScale;
+uniform float uMotionTime;
 
+varying vec4 vSurface;
+varying vec3 vFacet;
 varying vec3 vNormalView;
 varying vec3 vViewPos;
 varying vec3 vLocalPos;
@@ -109,61 +126,82 @@ varying vec3 vInk;
 varying vec3 vMid;
 varying vec3 vCore;
 
-float cHash(vec2 p){
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
+// Chipped silhouettes break up along intersecting planes attached to each
+// object. The advancing edge glows for just the width of one bevel.
+float cleave(vec3 p){
+  vec3 f = abs(fract(vec3(p.x + p.z*.61, p.z - p.y*.77, p.y + p.x*.41)
+                         * vec3(3.2,4.7,3.8) + .13) - .5);
+  return min(f.x + .55*f.y, f.z + .72*f.x);
+}
+
+vec3 crystal(vec3 n, float key, float rim, float spec, float bevel, float facet){
+  float thin = vSurface.a;
+  float seam = vSurface.r;
+  float sky = .5 + .5*n.y;
+  // Dark refracted base, cobalt caustics, turquoise shoulder, clear tips.
+  float turn = smoothstep(-.32,.42,key);
+  vec3 cobalt = vMid * vec3(.045,.081,.54);
+  vec3 water = mix(vec3(.002,.008,.072),cobalt,.12 + .76*turn);
+  vec3 glass = mix(water,vMid,.04 + .28 * sky + .13 * seam);
+  float blade = smoothstep(.16,.18,facet) - smoothstep(.22,.235,facet);
+  float stratum = dot(vLocalPos, vec3(.7,1.,-.33)) - .23 * facet;
+  float gleam = .5 + .5 * sin(7.5*stratum - uMotionTime*2.35 + vFacet.z);
+  float lens = smoothstep(.75,.985,gleam);
+  glass *= (.45 + .62 * vSurface.b) * (.8 + .26 * turn);
+  glass += cobalt * (.18 * blade + .36 * lens + .29 * rim);
+  float reflection = 1.-smoothstep(.018,.056,abs(fract(stratum*2.4+.12)-.5));
+  glass *= .52 + .42*turn + .12*thin;
+  glass += vec3(.006,.19,.28) * reflection * (.12+.53*thin);
+  float white = .021 * seam + .18 * thin * thin * sky + .13 * spec;
+  white += bevel * (.25 + .47 * lens) + .17 * lens * blade;
+  white += .31 * smoothstep(.88,.96,sky) * (.31 + .69 * lens);
+  return mix(glass,vCore,clamp(white,0.,1.));
 }
 
 void main(){
-  float dissolve = clamp(vState.x, 0.0, 1.0);
-  float hdr = vState.y;
-  float emissive = clamp(vState.z, 0.0, 1.0);
-  float hdrEnv = clamp(vState.w, 0.0, 1.0);
-
-  // Crisp height/facet cutout shatter dissolve on decay — ZERO soft FBM alpha ghosts
-  float shatterPat = 0.0;
-  if(dissolve > 0.001){
-    float hNorm = clamp(vLocalPos.y, 0.0, 1.3) / 1.3;
-    shatterPat = clamp((1.0 - hNorm) * 0.56 + cHash(floor(vLocalPos.xz * 7.5 + vLocalPos.y * 5.0)) * 0.44, 0.0, 1.0);
-    if(shatterPat < dissolve) discard;
-  }
+  float dissolve = clamp(vState.x,0.,1.);
+  float finish = vFacet.x;
+  float height = vFacet.y;
+  float emissive = clamp(vState.z,0.,1.);
+  float facet = cleave(vLocalPos);
+  float shard = (1.-height) * .59 + .41 * clamp(facet*1.52,0.,1.);
+  if(dissolve > .001 && shard < dissolve) discard;
+  float edge = (1.-smoothstep(.0,.072,shard-dissolve)) * smoothstep(.0,.052,dissolve);
 
   vec3 n = normalize(vNormalView);
   vec3 v = normalize(vViewPos);
-  vec3 l = normalize(vec3(-0.42, 0.78, 0.46));
+  vec3 l = normalize(vec3(-.42,.78,.46));
+  float key = dot(n,l);
+  float spec = smoothstep(.83,.984,dot(n,normalize(l+v)));
+  float rim = 1.-max(0.,dot(n,v));
+  float outline = smoothstep(1.-.26*uInkScale,1.-.05*uInkScale,rim);
+  float bevel = smoothstep(.38,.93,vSurface.g);
+  float pulse = .5+.5*sin(height*7.7 - 3.6*uMotionTime + vFacet.z);
+  float seam = smoothstep(.09,.85,vSurface.r);
+  float shade = .36 + .31*smoothstep(-.27,-.11,key) + .33*smoothstep(.35,.52,key);
+  vec3 fill;
+  if(finish < .5){
+    fill = mix(vMid*mix(shade,1.,emissive),vCore, .35*spec + emissive*(.31*height+.15*rim));
+  }else if(finish < 1.5){
+    fill = crystal(n,key,rim,spec,bevel,facet) * (.79 + .34*emissive);
+    outline *= .62*(1.-.58*bevel);
+  }else{
+    // Baked crevices belong to the armour. Only the cut faces, running
+    // lights and small exposed parts of the orb receive the core colour.
+    float shell = finish > 3.5 ? .68 : finish > 2.5 ? .90 : .47;
+    vec3 plate = mix(vInk,vMid,shade * shell * (.36 + .64*vSurface.b));
+    float light = bevel * (.056 + .14*spec) + .065*spec;
+    float heat = seam * (.5+.5*emissive) * (.58+.42*pulse);
+    fill = mix(plate,vMid,heat);
+    fill = mix(fill,vCore,min(1.,light+.51*heat*heat + .12*seam*bevel));
+    outline *= 1.-.60*seam;
+  }
 
-  // 2-step directional cel lighting flattened cleanly by per-instance emissive
-  float ndl = dot(n, l);
-  float shade = mix(ndl > 0.12 ? 1.0 : 0.54, 1.0, emissive);
-
-  // Smooth soft gleam specular (zero binary step strobe)
-  vec3 h = normalize(l + v);
-  float spec = smoothstep(0.76, 0.94, max(0.0, dot(n, h))) * 0.45;
-
-  // Bold Fresnel division-ink rim scaled gently lighter on Low tier without bloom
-  float fresnel = 1.0 - max(0.0, dot(n, v));
-  float rimStart = 1.0 - 0.42 * uInkScale;
-  float inkRim = smoothstep(rimStart, rimStart + 0.08 * uInkScale, fresnel);
-
-  vec3 fillCol = vMid * shade;
-  // Emissive energy solids boost upward/rim gradients gently toward vCore
-  float hGrad = clamp(vLocalPos.y / 1.15, 0.0, 1.0);
-  float emBoost = smoothstep(0.5, 0.9, emissive) * (hGrad * 0.32 + fresnel * 0.16);
-  fillCol = mix(fillCol, vCore, clamp(max(spec, emBoost), 0.0, 1.0)) * hdr;
-
-  // B3 Zero-Flash Accessibility: base chroma stays <= 1.0 even at uFlashScale == 0.
-  vec3 baseCol = min(fillCol, vec3(1.0));
-  vec3 overCol = max(fillCol - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
-  fillCol = min(baseCol + overCol, vec3(uHdrCap));
-
-  // Subtle dissolve rim (strictly <= 1.0 linear when uFlashScale == 0)
-  float dissolveEdge = smoothstep(dissolve + 0.12, dissolve, shatterPat) * smoothstep(0.0, 0.06, dissolve) * 0.55;
-  vec3 edgeCol = min(vCore * 0.9, vec3(mix(1.0, 1.4, uFlashScale)));
-  fillCol = mix(fillCol, edgeCol, dissolveEdge * mix(0.45, 1.0, uFlashScale));
-
-  vec3 col = mix(fillCol, vInk, inkRim);
-  gl_FragColor = vec4(col, 1.0);
+  fill = mix(fill,vCore,edge*(.23+.40*uFlashScale)) * vState.y;
+  vec3 col = mix(fill,vInk,outline);
+  // Preserve the chroma of the base even with flash intensity disabled.
+  col = min(col,vec3(1.)) + max(col-1.,vec3(0.)) * vState.w * uFlashScale;
+  gl_FragColor = vec4(min(col,vec3(uHdrCap)),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -221,10 +259,7 @@ interface SolidBucket {
   readonly coreRgb: Float32Array;
 }
 
-/**
- * Unified 3D solid mesh pool using ONE `GraphicCel3DMaterial` for all 11 solid kinds.
- * Zero blurry volumetric FBM noise shells.
- */
+/** One prepared material for every finish, from ice to gunmetal. */
 export class VfxMeshPool {
   readonly root = new T.Group();
   readonly material: T.ShaderMaterial;
@@ -248,6 +283,7 @@ export class VfxMeshPool {
         uFlashScale: { value: 1 },
         uHdrCap: { value: 2.0 },
         uInkScale: { value: 1 },
+        uMotionTime: { value: 0 },
       },
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
@@ -256,7 +292,7 @@ export class VfxMeshPool {
       depthWrite: true,
       side: T.FrontSide,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-cel3d-v5';
+    this.material.customProgramCacheKey = () => 'vfx-faceted-solids-v6';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.25);
 
     const templates = getLoadedSolidTemplates() ?? createFallbackSolidGeometries();
@@ -358,6 +394,10 @@ export class VfxMeshPool {
     if (existing) {
       existing.kind = spec.kind;
       existing.tx = spec.x; existing.ty = spec.y; existing.tz = spec.z;
+      if (spec.follow) {
+        existing.x = spec.x; existing.y = spec.y; existing.z = spec.z;
+        existing.rx = spec.rotX ?? 0; existing.ry = spec.rotY ?? 0; existing.rz = spec.rotZ ?? 0;
+      }
       existing.tsx = tsx; existing.tsy = tsy; existing.tsz = tsz;
       existing.trx = spec.rotX ?? existing.trx;
       existing.try = spec.rotY ?? existing.try;
@@ -375,11 +415,15 @@ export class VfxMeshPool {
     }
 
     if (this.persistent.size >= 64) return;
+    // Walls occupy their fitted span from the first deploy frame. Extrude
+    // vertically rather than shrinking each segment away from its neighbours.
+    const seated = isBarrier(spec.kind);
+    const footprint = seated ? 1 : .15;
     this.persistent.set(key, {
       kind: spec.kind,
       x: spec.x, y: spec.y, z: spec.z,
       tx: spec.x, ty: spec.y, tz: spec.z,
-      sx: tsx * 0.15, sy: tsy * 0.15, sz: tsz * 0.15,
+      sx: tsx * footprint, sy: tsy * .15, sz: tsz * footprint,
       tsx, tsy, tsz,
       rx: spec.rotX ?? 0, ry: spec.rotY ?? 0, rz: spec.rotZ ?? 0,
       trx: spec.rotX ?? 0, try: spec.rotY ?? 0, trz: spec.rotZ ?? 0,
@@ -449,6 +493,16 @@ export class VfxMeshPool {
     else { b.s1x[i] = s1[0]; b.s1y[i] = s1[1]; b.s1z[i] = s1[2]; }
 
     b.rx[i] = spec.rotX ?? 0; b.ry[i] = spec.rotY ?? 0; b.rz[i] = spec.rotZ ?? 0;
+    if (spec.kind === 'rock_chunk' && typeof s0 === 'number' && typeof s1 === 'number') {
+      // Fan debris away from the contact at different attitudes. Keep
+      // authored anisotropic scales (mechanical plates) unchanged.
+      const direction = Math.atan2(b.vz[i], b.vx[i]);
+      const skew = Math.sin(direction * 5 + s0 * 13);
+      b.ry[i] = spec.rotY ?? -direction + skew;
+      b.rx[i] = spec.rotX ?? .85 * skew;
+      b.s0x[i] *= 1.15 + .30 * skew; b.s1x[i] *= 1.15 + .30 * skew;
+      b.s0z[i] *= .83 - .16 * skew; b.s1z[i] *= .83 - .16 * skew;
+    }
     b.sx[i] = (spec.spinX ?? 0) * motion; b.sy[i] = (spec.spinY ?? 0) * motion; b.sz[i] = (spec.spinZ ?? 0) * motion;
     b.age[i] = -(spec.delay ?? 0); b.life[i] = Math.max(0.05, spec.life);
     b.hdr[i] = spec.hdr ?? 1;
@@ -487,7 +541,8 @@ export class VfxMeshPool {
     b.coreRgb[i3] = b.coreRgb[l3]; b.coreRgb[i3 + 1] = b.coreRgb[l3 + 1]; b.coreRgb[i3 + 2] = b.coreRgb[l3 + 2];
   }
 
-  update(dt: number): void {
+  update(dt: number, motionTime: number): void {
+    this.material.uniforms.uMotionTime.value = motionTime;
     const dummy = this.dummy;
     const outCounts = this.outCounts;
     for (const b of this.buckets.values()) outCounts.set(b.kind, 0);
@@ -500,12 +555,13 @@ export class VfxMeshPool {
       if (out >= this.capPerKind || e.progress <= 0.002) continue;
       const sm = e.progress * e.progress * (3 - 2 * e.progress);
       const scalePop = e.fading ? 1.0 : (0.4 + 0.6 * sm);
+      const width = isBarrier(e.kind) ? 1 : scalePop;
       dummy.position.set(e.x, e.y, e.z);
       dummy.rotation.set(e.rx, e.ry, e.rz);
       dummy.scale.set(
-        Math.max(0.01, e.sx * scalePop),
+        Math.max(0.01, e.sx * width),
         Math.max(0.01, e.sy * scalePop),
-        Math.max(0.01, e.sz * scalePop),
+        Math.max(0.01, e.sz * width),
       );
       dummy.updateMatrix();
       b.mesh.setMatrixAt(out, dummy.matrix);
@@ -575,9 +631,11 @@ export class VfxMeshPool {
           b.vx[i] *= damp;
           b.vz[i] *= damp;
         }
-        b.vy[i] -= b.gravity[i] * dt;
         b.x[i] += b.vx[i] * dt;
-        b.y[i] += b.vy[i] * dt;
+        // Integrate constant acceleration over the interval. This keeps
+        // the airborne Napalm Charge on the same parabola as its ribbon.
+        b.y[i] += (b.vy[i] - .5 * b.gravity[i] * dt) * dt;
+        b.vy[i] -= b.gravity[i] * dt;
         b.z[i] += b.vz[i] * dt;
         if (b.gravity[i] > 0 && b.y[i] < 0.04) {
           b.y[i] = 0.04;

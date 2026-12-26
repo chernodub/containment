@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { buildBulwarkPanel } from '../../abilities/breacher/BulwarkPlate';
 
 export const VFX_SOLID_KINDS = [
   'crystal_spire',
@@ -45,21 +46,38 @@ const GROUND_SEATED_KINDS = new Set<VfxSolidKind>([
 let cachedGeometries: Readonly<Record<VfxSolidKind, T.BufferGeometry>> | null = null;
 let pendingLoad: Promise<Readonly<Record<VfxSolidKind, T.BufferGeometry>>> | null = null;
 
+// All buckets share one program. Shells have a different COLOR_0 contract
+// from the sculpted solids in tools/assets/vfx/build_vfx_meshes.py.
+const FINISH: Record<VfxSolidKind, number> = {
+  flame_spike: 0, shock_cone: 0,
+  crystal_spire: 1, ice_wall: 1, ice_shard: 1,
+  bulwark_plate: 2, bulwark_post: 2, tesla_coil: 2, tactical_beacon: 2,
+  rock_chunk: 3, ion_orb: 4,
+};
+
 function normalizeSolidGeometry(source: T.BufferGeometry, kind: VfxSolidKind): T.BufferGeometry {
   const g = source.clone();
   if (!g.getAttribute('normal')) g.computeVertexNormals();
-  if (!g.getAttribute('uv')) {
-    const pos = g.getAttribute('position');
-    const uvs = new Float32Array(pos.count * 2);
-    for (let i = 0; i < pos.count; i++) {
-      uvs[i * 2] = pos.getX(i) * 0.5 + 0.5;
-      uvs[i * 2 + 1] = pos.getY(i);
-    }
-    g.setAttribute('uv', new T.BufferAttribute(uvs, 2));
-  }
-  if (g.getAttribute('color')) g.deleteAttribute('color');
   g.computeBoundingBox();
   if (g.boundingBox) {
+    const pos = g.getAttribute('position');
+    const color = FINISH[kind] ? g.getAttribute('color') : undefined;
+    const mask = new T.BufferAttribute(new Float32Array(pos.count * 4), 4);
+    const shape = new T.BufferAttribute(new Float32Array(pos.count * 2), 2);
+    const minY = g.boundingBox.min.y;
+    const height = Math.max(1e-5, g.boundingBox.max.y - minY);
+    for (let i = 0; i < pos.count; i++) {
+      const t = (pos.getY(i) - minY) / height;
+      shape.setXY(i, FINISH[kind], t);
+      // Fracture / emitter, bevel, baked AO and transmission. Give fallback
+      // primitives the same attributes so recovery never needs a new program.
+      if (color) mask.setXYZW(i, color.getX(i), color.getY(i), color.getZ(i), color.itemSize > 3 ? color.getW(i) : 0);
+      else mask.setXYZW(i, .48 * t, .12, .38 + .62 * t, .7 * t);
+    }
+    g.deleteAttribute('color');
+    g.deleteAttribute('uv');
+    g.setAttribute('aSurface', mask);
+    g.setAttribute('aShape', shape);
     // Center XZ so Y-rotations pivot cleanly (fixes offset vfx_shield_baffle z=0.58..1.01!)
     const cx = (g.boundingBox.min.x + g.boundingBox.max.x) * 0.5;
     const cz = (g.boundingBox.min.z + g.boundingBox.max.z) * 0.5;
@@ -69,6 +87,15 @@ function normalizeSolidGeometry(source: T.BufferGeometry, kind: VfxSolidKind): T
     if (Math.abs(cx) > 1e-4 || Math.abs(cy) > 1e-4 || Math.abs(cz) > 1e-4) {
       g.translate(-cx, -cy, -cz);
     }
+    if (kind === 'rock_chunk') {
+      // Break the regular octagonal rim into a wedge. Apply to the owned
+      // template once, so the bevel and molten underside travel with it.
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        pos.setXYZ(i, x + .32*z + .44*y, y*(.80 + .73*x) - .11*z, z*(.78 - .87*x) + .21*y);
+      }
+      g.computeVertexNormals();
+    }
   }
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -76,35 +103,11 @@ function normalizeSolidGeometry(source: T.BufferGeometry, kind: VfxSolidKind): T
   return g;
 }
 
-/** Procedural solid beveled armored barricade panel (w=1.0, h=1.25, t=0.24, flush at y=0, along local X). */
 function createBulwarkPlateGeometry(): T.BufferGeometry {
-  const bevel = 0.04;
-  const hw = 0.5 - bevel;       // 0.46 -> total width 1.0
-  const baseH = 0.0;
-  const shoulderY = 0.94;
-  const topY = 1.25 - bevel;    // 1.21 -> total height 1.25
-  const topHw = 0.36;
-  const shape = new T.Shape();
-  shape.moveTo(-hw, baseH + bevel);
-  shape.lineTo(hw, baseH + bevel);
-  shape.lineTo(hw, shoulderY);
-  shape.lineTo(topHw, topY);
-  shape.lineTo(-topHw, topY);
-  shape.lineTo(-hw, shoulderY);
-  shape.closePath();
-
-  const extrude = new T.ExtrudeGeometry(shape, {
-    depth: 0.16, // 0.16 + 2 * 0.04 = 0.24 total thickness
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 1,
-    curveSegments: 1,
-  });
-  const faceted = extrude.toNonIndexed();
-  extrude.dispose();
-  faceted.computeVertexNormals();
-  return normalizeSolidGeometry(faceted, 'bulwark_plate');
+  const panel = buildBulwarkPanel();
+  const result = normalizeSolidGeometry(panel, 'bulwark_plate');
+  panel.dispose();
+  return result;
 }
 
 function createFallbackGeometry(kind: VfxSolidKind): T.BufferGeometry {

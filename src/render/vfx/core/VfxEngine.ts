@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { CasterVisibility } from '../../abilities/CasterVisibility';
 import { emitCastPulse } from '../../lighting/CastPulse';
 import { VFX_PALETTE, type VfxPaletteId } from './VfxPalette';
 import { DECK_Y_BURST, DECK_Y_DECAL, hash1 } from './VfxMotion';
@@ -51,13 +52,9 @@ export interface VfxFeedback {
 }
 
 /**
- * Clean-Slate Graphic-Kinetic Inked Pipeline (GKIP) VFX Engine.
- * ONE owner for all world/combat/ability VFX:
- *   - 1 instanced draw call for 14 analytical SDF stamps
- *   - 1 instanced draw call for animated UV-travel ribbons
- *   - 1 instanced draw call for 8 ballistic SDF particles
- *   - 1 unified cel-shaded 3D solid shader across 11 solid kinds
- * ZERO legacy flipbooks, ZERO soft Gaussian glow, ZERO FBM noise shells.
+ * Combat, ability and reward effects share instanced stamps, ribbons,
+ * particles and a solid mesh program. The renderer owns their clocks,
+ * graphics settings, priority texture and preparation lifetime.
  */
 export class VfxEngine {
   readonly root = new T.Group();
@@ -65,6 +62,7 @@ export class VfxEngine {
   readonly ribbons: VfxRibbonPool;
   readonly particles: VfxParticlePool;
   readonly meshes: VfxMeshPool;
+  readonly casterVisibility = new CasterVisibility();
 
   private low = false;
   private reducedMotion = false;
@@ -81,6 +79,7 @@ export class VfxEngine {
   }));
   private pendingCasingCursor = 0;
   private vfxTime = 0;
+  private animationTime = 0;
   private readonly lightHistory: Array<{ x: number; z: number; t: number }> = [];
 
   private canEmitLight(x: number, z: number, cooldown = 0.12, radiusSq = 6.25): boolean {
@@ -107,7 +106,7 @@ export class VfxEngine {
   constructor(parent: T.Object3D, emptyPriorityTexture: T.Texture) {
     this.root.name = 'vfx-gkip-engine';
     parent.add(this.root);
-    this.stamps = new VfxStampPool(this.root, emptyPriorityTexture);
+    this.stamps = new VfxStampPool(this.root, emptyPriorityTexture, this.casterVisibility);
     this.ribbons = new VfxRibbonPool(this.root, emptyPriorityTexture);
     this.particles = new VfxParticlePool(this.root, emptyPriorityTexture);
     this.meshes = new VfxMeshPool(this.root, emptyPriorityTexture);
@@ -133,6 +132,9 @@ export class VfxEngine {
 
   get isLow(): boolean { return this.low; }
   get isReducedMotion(): boolean { return this.reducedMotion; }
+  get elapsedTime(): number { return this.vfxTime; }
+  /** Shared time for continuous motion. Lifetimes and gameplay cues keep real time. */
+  get motionTime(): number { return this.animationTime; }
   get currentFlashScale(): number { return this.flashScale; }
 
   prepare(): Promise<void> {
@@ -223,13 +225,14 @@ export class VfxEngine {
       }
     }
     this.vfxTime += step;
+    this.animationTime += step * (this.reducedMotion ? 0.25 : 1);
     this.stamps.endPersistentFrame(step);
     this.ribbons.endPersistentFrame(step);
     this.meshes.endPersistentFrame(step);
-    this.stamps.update(step, this.camera);
-    this.ribbons.update(step, this.camera);
+    this.stamps.update(step, this.animationTime, this.camera);
+    this.ribbons.update(step, this.animationTime, this.camera);
     this.particles.update(step, this.camera);
-    this.meshes.update(step);
+    this.meshes.update(step, this.animationTime);
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -282,17 +285,18 @@ export class VfxEngine {
         ]
       : isPrecision ? [1.0, 0.99, 0.93] : undefined;
 
-    const flareScale0 = (isPistol ? 0.34 : isShotgun ? 0.58 : isRocket ? 0.80 : isPlasma ? 0.48 : 0.48 * power) * scaleBoost;
-    const flareScale1 = (isPistol ? 0.50 : isShotgun ? 0.84 : isRocket ? 1.12 : isPlasma ? 0.70 : 0.68 * power) * scaleBoost;
-    const flareAspect = isPistol ? 1.48 : isShotgun ? 1.24 : isRocket ? 1.32 : isPlasma ? 1.42 : 1.45;
-    const flareLife = isPistol ? 0.095 : isShotgun ? 0.095 : isRocket ? 0.145 : isPlasma ? 0.105 : 0.095;
+    const flareScale0 = (isPistol ? 0.41 : isShotgun ? 0.66 : isRocket ? 0.86 : isPlasma ? 0.57 : 0.53 * power) * scaleBoost;
+    const flareScale1 = (isPistol ? 0.59 : isShotgun ? 1.04 : isRocket ? 1.23 : isPlasma ? 0.89 : 0.76 * power) * scaleBoost;
+    const flareAspect = isPistol ? 1.29 : isShotgun ? 1.26 : isRocket ? 1.32 : isPlasma ? 1.42 : 1.56;
+    const flareLife = isPistol ? 0.096 : isShotgun ? 0.126 : isRocket ? 0.145 : isPlasma ? 0.105 : 0.095;
+    const flareKind = isPistol ? StampKind.PistolFlash : isShotgun ? StampKind.ScatterFlash : StampKind.MuzzleFlare;
     const forwardOffset = flareScale1 * flareAspect * 0.36;
     const mx = x + fx * forwardOffset;
     const mz = z + fz * forwardOffset;
 
     // Horizontal flare aligned along barrel vector
     this.stamps.spawn({
-      kind: isPlasma ? StampKind.ElectricBurst : StampKind.MuzzleFlare,
+      kind: isPlasma ? StampKind.ElectricBurst : flareKind,
       palette,
       x: mx,
       y,
@@ -315,7 +319,7 @@ export class VfxEngine {
     // Crossed upright aim-aligned flare so muzzle reads volumetrically from every camera angle
     if (!isPlasma) {
       this.stamps.spawn({
-        kind: StampKind.MuzzleFlare,
+        kind: flareKind,
         palette,
         x: mx,
         y,
@@ -571,21 +575,23 @@ export class VfxEngine {
     const isPlasma = palette === 'plasma' || opts?.weapon === 'plasma';
     const isShotgun = opts?.weapon === 'shotgun';
 
-    // Tight, un-inked razor kinetic entry flash oriented perpendicular to incoming bullet!
-    const s0 = isLight ? 0.16 : isBlast ? 0.42 : isHeavy ? 0.30 : 0.22;
-    const s1 = isLight ? 0.30 : isBlast ? 0.78 : isHeavy ? 0.56 : 0.38;
-    const flashLife = isLight ? 0.095 : isBlast ? 0.155 : isHeavy ? 0.125 : 0.105;
+    // Keep bullets tight to the surface. The ion spray opens towards the
+    // shooter so a side-on view can still see the charge break apart.
+    const ion = isPlasma && !isBlast;
+    const s0 = ion ? .48 : isLight ? .21 : isBlast ? .42 : isHeavy ? .38 : .27;
+    const s1 = ion ? (isHeavy ? 1.57 : 1.23) : isLight ? .40 : isBlast ? .78 : isHeavy ? .71 : .51;
+    const flashLife = ion ? .187 : isLight ? .095 : isBlast ? .155 : isHeavy ? .125 : .105;
 
     this.stamps.spawn({
-      kind: isPlasma && !isBlast ? StampKind.ElectricBurst : StampKind.ImpactStar,
+      kind: ion ? StampKind.IonSplash : StampKind.ImpactStar,
       palette,
       x, y, z,
       scale0: s0,
       scale1: s1,
       overshoot: 1.06,
-      rotation: seed * Math.PI,
+      rotation: ion ? -back : seed * Math.PI,
       life: flashLife,
-      orient: StampOrient.NormalAligned,
+      orient: ion ? StampOrient.Deck : StampOrient.NormalAligned,
       normalX: nx,
       normalY: 0.18,
       normalZ: nz,
@@ -628,17 +634,17 @@ export class VfxEngine {
         palette,
         x, y, z,
         vx: 0, vy: 0.25, vz: 0,
-        size: isHeavy ? 0.24 : 0.17,
-        life: 0.125,
+        size: isHeavy ? .36 : .28,
+        life: .17,
         hdr: 1.14,
       });
       if (!this.low) {
         const rx = -fz, rz = fx;
         const side = seed > 0.5 ? 1 : -1;
         this.ribbons.lightningBolt(
-          x - rx * side * 0.18, y - 0.08, z - rz * side * 0.18,
-          x + rx * side * 0.28, y + 0.12, z + rz * side * 0.28,
-          palette, 0.036, 0.14, seed * 19, 0, 0, 1.16,
+          x - rx * side * .34, y - .12, z - rz * side * .34,
+          x + rx * side * .43, y + .24, z + rz * side * .43,
+          palette, .062, .16, seed * 19, 0, 0, 1.16,
         );
       }
     }
@@ -861,11 +867,23 @@ export class VfxEngine {
     const pal = VFX_PALETTE[palette];
     const isAcid = palette === 'hostileAcid';
     const isCryo = palette === 'cryo';
+    const coverRow = this.casterVisibility.burst(x, z, r, this.vfxTime);
+
+    // The rolling body sits behind the flash and jets. Cryo, acid and
+    // magnetic implosions have their own distinct silhouettes.
+    if (palette === 'pyro' || palette === 'breacher') {
+      this.stamps.spawn({
+        kind: StampKind.Fireball, palette, coverRow, x, y: Math.min(1.13,.53+.14*r), z,
+        scale0: r * 1.14, scale1: r * 1.79, vy: 1.39,
+        rotation: (seed-.5)*.37, spin: .43*(seed-.5), seed,
+        life: .39, erodeStart: .39, hdr: this.low ? .95 : 1.04,
+      });
+    }
 
     // Beat 1: smooth hit-flash star + floor bounce + shockwave (SceneLighting owns explosion light!)
     this.stamps.spawn({
       kind: isAcid ? StampKind.AcidSplash : StampKind.ImpactStar,
-      palette,
+      palette, coverRow,
       x, y: Math.max(0.48, y), z,
       scale0: r * 0.62,
       scale1: r * 1.42,
@@ -891,7 +909,7 @@ export class VfxEngine {
 
     // Beat 2: hollow expanding ShockRing + angled FlameLick crown + tumbling 3D rock_chunks + radial spray
     this.stamps.spawn({
-      kind: StampKind.ShockRing,
+      kind: StampKind.ShockRing, coverRow,
       palette,
       x, y: DECK_Y_BURST, z,
       scale0: r * 0.32,
@@ -907,10 +925,11 @@ export class VfxEngine {
     const licks = this.low ? 2 : (options?.flameLicks ?? 4);
     if (!isAcid) {
       for (let i = 0; i < licks; i++) {
-        const a = angle + (i / licks) * Math.PI * 2 + (hash1(this.emitSeed++) - 0.5) * 0.45;
-        const dist = r * (0.28 + hash1(this.emitSeed++) * 0.22);
+        const a = angle + (i / licks) * Math.PI * 2 + (hash1(this.emitSeed++) - .5) * .79;
+        const size = hash1(this.emitSeed++);
+        const dist = r * (.19 + size * .23);
         this.stamps.spawn({
-          kind: isCryo ? StampKind.FrostHex : StampKind.FlameLick,
+          kind: isCryo ? StampKind.FrostHex : StampKind.FlameLick, coverRow,
           palette,
           x: x + Math.cos(a) * dist,
           y: isCryo ? DECK_Y_BURST + 0.01 : 0.48 + hash1(this.emitSeed++) * 0.28,
@@ -918,10 +937,10 @@ export class VfxEngine {
           vx: Math.cos(a) * 1.8,
           vy: isCryo ? 0 : 1.1 + hash1(this.emitSeed++) * 0.9,
           vz: Math.sin(a) * 1.8,
-          scale0: r * 0.48,
-          scale1: r * 0.95,
-          rotation: isCryo ? a : (Math.cos(a) * -0.45),
-          life: 0.24 + i * 0.025,
+          scale0: r * .42,
+          scale1: r * (.73+.53*size),
+          rotation: isCryo ? a : (Math.cos(a) * -.84),
+          life: .26 + size*.12,
           orient: isCryo ? StampOrient.Deck : StampOrient.Billboard,
           overshoot: 1.06,
           erodeStart: 0.32,
@@ -937,7 +956,7 @@ export class VfxEngine {
       for (let i = 0; i < chunks; i++) {
         const a = angle + (i / chunks) * Math.PI * 2 + (hash1(this.emitSeed++) - 0.5) * 0.5;
         const spd = 2.8 + hash1(this.emitSeed++) * 3.4;
-        const sz = 0.55 + hash1(this.emitSeed++) * 0.55;
+        const sz = .27 + hash1(this.emitSeed++) * .53;
         this.meshes.spawn({
           kind: isCryo ? 'ice_shard' : 'rock_chunk',
           palette: isCryo ? 'cryo' : 'breacher',
@@ -958,8 +977,8 @@ export class VfxEngine {
           dissolveStart: 0.58,
           hdr: isCryo ? 1.15 : 0.9,
           delay: 0.02,
-          midRgb: isCryo ? undefined : [0.18, 0.21, 0.26],
-          coreRgb: isCryo ? undefined : [0.46, 0.52, 0.60],
+          midRgb: isCryo ? undefined : [.066,.048,.062],
+          coreRgb: isCryo ? undefined : [1.32,.38,.064],
         });
       }
     }
@@ -1005,13 +1024,14 @@ export class VfxEngine {
       });
     }
 
-    // Beat 3: outer comic SmokePuff ring eroding cleanly center-out + cooling ScorchCrack decal
+    // The pressure wave outruns these uneven puffs of backlit dust.
     const puffCount = this.low ? 2 : 5;
     for (let i = 0; i < puffCount; i++) {
-      const a = (i / puffCount) * Math.PI * 2 + seed * 1.3;
-      const dist = r * 0.56;
+      const size = hash1(this.emitSeed++);
+      const a = (i / puffCount) * Math.PI * 2 + seed * 1.3 + .52*size;
+      const dist = r * (.39+.19*size);
       this.stamps.spawn({
-        kind: StampKind.SmokePuff,
+        kind: StampKind.SmokePuff, coverRow,
         palette: 'smoke',
         x: x + Math.cos(a) * dist,
         y: 0.34 + (i % 2) * 0.18,
@@ -1020,19 +1040,19 @@ export class VfxEngine {
         vy: 0.75 + hash1(this.emitSeed++) * 0.55,
         vz: Math.sin(a) * 1.35,
         scale0: r * 0.34,
-        scale1: r * 0.62,
-        life: 0.26,
-        erodeStart: 0.28,
+        scale1: r * (.53+.31*size),
+        life: .32+.17*size,
+        erodeStart: .34,
         inkWidth: 0.024,
         seed: hash1(this.emitSeed++),
         hdr: 0.94,
-        delay: 0.05 + i * 0.014,
+        delay: .086 + i * .017,
       });
     }
 
     if (options?.decal !== false) {
       this.stamps.spawn({
-        kind: isCryo ? StampKind.FrostHex : isAcid ? StampKind.AcidSplash : StampKind.ScorchCrack,
+        kind: isCryo ? StampKind.FrostHex : isAcid ? StampKind.AcidSplash : StampKind.ScorchCrack, coverRow,
         palette: isCryo ? 'cryo' : isAcid ? 'hostileAcid' : 'smoke',
         x, y: DECK_Y_DECAL, z,
         scale0: r * 0.92,
@@ -1550,9 +1570,12 @@ export class VfxEngine {
   }
 
   clear(): void {
+    this.animationTime = 0;
+    this.vfxTime = 0;
     for (let i = 0; i < MAX_PENDING_CASINGS; i++) this.pendingCasings[i].active = false;
     this.pendingCasingCursor = 0;
     this.lightHistory.length = 0;
+    this.casterVisibility.clear();
     this.stamps.clear();
     this.ribbons.clear();
     this.particles.clear();
@@ -1566,6 +1589,7 @@ export class VfxEngine {
     this.ribbons.dispose();
     this.particles.dispose();
     this.meshes.dispose();
+    this.casterVisibility.dispose();
     this.root.removeFromParent();
   }
 }

@@ -1,35 +1,40 @@
-import type { AbilityEvent } from '../../../game/abilities/contract';
+import type { AbilityEvent, AbilityZoneSnapshot, DeployableSnapshot } from '../../../game/abilities/contract';
 import type { ElementKit } from '../ElementKit';
 import type { AbilityFrame, AbilityPresentation } from '../types';
 import { UNIT } from '../types';
 import { StampKind, StampOrient } from '../../vfx/core/VfxStampPool';
-import { RibbonOrient } from '../../vfx/core/VfxRibbonPool';
 import { ParticleKind } from '../../vfx/core/VfxParticlePool';
-import { DECK_Y_BURST, DECK_Y_ZONE } from '../../vfx/core/VfxMotion';
+import { DECK_Y_BURST } from '../../vfx/core/VfxMotion';
 import {
-  drawCryoBurst,
-  drawCryoGlacierShatter,
-  drawCryoGlacierWall,
-  drawCryoNovaSpireRing,
-  drawCryoStripTiles,
-  upsertCryoBlizzardZone,
-  upsertCryoGlacierWall,
-  upsertCryoStripTiles,
+  drawCryoBurst, drawCryoGlacierShatter, drawCryoGlacierWall, drawCryoIcicle,
+  drawCryoNovaSpireRing, drawCryoStripTiles, drawWhiteoutOpening,
+  upsertCryoGlacierWall, upsertCryoStripTiles,
 } from '../../vfx/cryoFx';
+import { Whiteout } from './Whiteout';
 
 class CryoPresentation implements AbilityPresentation {
-  private phase = 0;
-  constructor(private readonly kit: ElementKit) {}
+  private readonly storm: Whiteout;
+  private walls?: readonly DeployableSnapshot[];
+  private novaRadius = 0;
+
+  constructor(private readonly kit: ElementKit) {
+    this.storm = new Whiteout(kit.root);
+  }
 
   event(e: AbilityEvent, x: number, y: number): void {
     const vfx = this.kit.vfx;
-    if (!vfx) return;
+    if (!vfx || e.augment === 'impact-thruster' || e.augment === 'gravity-anchor') return;
     const wx = x / UNIT, wz = y / UNIT;
     const r = Math.max(1.2, (e.radius ?? 96) / UNIT);
     const angle = e.angle ?? 0;
 
-    if (e.transformation === 'shard-harvest' && e.targetX !== undefined && e.targetY !== undefined) {
-      vfx.ribbons.bezierWhip(wx, 0.65, wz, (wx + e.targetX / UNIT) * 0.5, 1.35, (wz + e.targetY / UNIT) * 0.5, e.targetX / UNIT, 0.65, e.targetY / UNIT, 'cryo', 0.16, 0.04, 0.26, 7, 1.12, RibbonOrient.CameraFacing);
+    if (e.transformation === 'shard-harvest') {
+      // The hit receipt includes the last positions even when a shard killed its target.
+      if (e.targets?.length) {
+        for (const t of e.targets) drawCryoIcicle(vfx, wx, wz, t.x / UNIT, t.y / UNIT);
+      } else if (e.targetX !== undefined && e.targetY !== undefined) {
+        drawCryoIcicle(vfx, wx, wz, e.targetX / UNIT, e.targetY / UNIT);
+      }
       return;
     }
 
@@ -38,107 +43,106 @@ class CryoPresentation implements AbilityPresentation {
         const tx = (e.targetX ?? x + Math.cos(angle) * 140) / UNIT;
         const tz = (e.targetY ?? y + Math.sin(angle) * 140) / UNIT;
         vfx.emitDash(wx, wz, tx, tz, 'cryo');
-        drawCryoStripTiles(vfx, wx, wz, tx, tz, 1.05, e.augment === 'ice-road');
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        drawCryoBurst(vfx, wx, wz, r * 0.9, angle);
+      } else if (e.phase === 'tick' && e.durationMs && e.targetX !== undefined && e.targetY !== undefined) {
+        // Only the creation tick knows the clipped lane. Hitting a wall may have
+        // shortened the dash, or an Ice Road may have replaced Glacier.
+        const width = (e.width ?? 54) / UNIT;
+        drawCryoStripTiles(vfx, wx, wz, e.targetX / UNIT, e.targetY / UNIT, width, width > 2);
+      } else if (e.phase === 'burst') {
+        drawCryoBurst(vfx, wx, wz, r * .9, angle);
       }
       return;
     }
 
     if (e.ability === 'cryo-nova') {
       if (e.phase === 'cast') {
-        // 100ms anticipation: contracting sapphire ShockRing + implode pinch!
+        this.novaRadius = r;
         vfx.stamps.spawn({
-          kind: StampKind.ShockRing, palette: 'cryo',
-          x: wx, y: DECK_Y_BURST, z: wz,
-          scale0: r * 1.45, scale1: r * 0.35,
-          life: Math.max(0.08, (e.durationMs ?? 100) / 1000),
-          orient: StampOrient.Deck, erodeStart: 0.72, inkWidth: 0.0, hdr: 0.84,
+          kind: StampKind.ShockRing, palette: 'cryo', x: wx, y: DECK_Y_BURST, z: wz,
+          coverRow: vfx.casterVisibility.burst(wx, wz, r, vfx.elapsedTime),
+          scale0: r * 1.45, scale1: r * .28,
+          life: Math.max(.08, (e.durationMs ?? 100) / 1000),
+          orient: StampOrient.Deck, erodeStart: .72, inkWidth: 0, hdr: .84,
         });
         if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.implode?.(wx, wz, r * 1.25, 0.006 * this.kit.flashIntensity, 0.18);
+          this.kit.services?.distortion.implode(wx, wz, r * 1.25, .006 * this.kit.flashIntensity, .18);
         }
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        drawCryoNovaSpireRing(vfx, wx, wz, Math.max(2.6, r), this.phase);
-        for (const t of e.targets ?? []) {
-          vfx.particles.spawn({
-            kind: ParticleKind.StarGlint, palette: 'cryo',
-            x: t.x / UNIT, y: 0.78, z: t.y / UNIT, vx: 0, vy: 0.45, vz: 0,
-            size: 0.28, life: 0.24, hdr: 1.12,
-          });
-        }
+      } else if (e.phase === 'impact') {
+        // The cast carries Spreading Nova's enlarged radius. The generic impact
+        // receipt only supplies the base catalog radius.
+        drawCryoNovaSpireRing(vfx, wx, wz, this.novaRadius || r, vfx.motionTime);
+        this.novaRadius = 0;
+        this.contact(e);
+      } else if (e.phase === 'burst') {
+        drawCryoBurst(vfx, wx, wz, r * 1.45, angle);
+        this.contact(e);
       }
       return;
     }
 
     if (e.ability === 'glacier') {
-      const length = Math.max(2.4, (e.length ?? 108) / UNIT);
-      if (e.phase === 'cast' || e.phase === 'impact') {
-        drawCryoGlacierWall(vfx, wx, wz, angle, length, 0.34);
-        vfx.stamps.spawn({
-          kind: StampKind.FrostHex, palette: 'cryo',
-          x: wx, y: DECK_Y_BURST, z: wz,
-          scale0: length * 0.55, scale1: length * 1.02,
-          rotation: angle, life: 0.30, orient: StampOrient.Deck, overshoot: 1.06, hdr: 1.06,
-        });
-      } else if (e.phase === 'burst' || e.phase === 'end') {
-        drawCryoGlacierShatter(vfx, wx, wz, Math.max(2.0, length * 0.75), angle);
+      // Cast/impact originate at the marine. Tick is the single deployment
+      // receipt at the fitted wall, burst is followed by a bookkeeping end.
+      if (e.phase === 'tick' && e.durationMs) {
+        drawCryoGlacierWall(vfx, wx, wz, angle, (e.length ?? 200) / UNIT);
+      } else if (e.phase === 'burst') {
+        const wall = this.walls?.find(d => d.id === e.entityId);
+        drawCryoGlacierShatter(vfx, wx, wz, r, wall?.angle ?? angle, (wall?.length ?? 0) / UNIT, e.deliberate);
+        this.contact(e);
       }
       return;
     }
 
     if (e.ability === 'whiteout') {
-      if (e.phase === 'cast') {
-        vfx.stamps.spawn({
-          kind: StampKind.ShockRing, palette: 'cryo',
-          x: wx, y: DECK_Y_BURST, z: wz,
-          scale0: r * 0.3, scale1: r * 1.9, life: 0.32, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.0, hdr: 0.86,
-        });
-      } else if (e.phase === 'burst' || e.phase === 'impact') {
-        drawCryoNovaSpireRing(vfx, wx, wz, Math.max(2.2, r * 0.85), this.phase);
-      }
-      // Persistent Blizzard zone is owned by update() — do NOT stack a redundant zone on damage 'tick'!
-      return;
-    }
-
-    if (e.phase === 'cast' || e.phase === 'impact' || e.phase === 'burst') {
-      drawCryoBurst(vfx, wx, wz, r, angle);
+      if (e.phase === 'impact') drawWhiteoutOpening(vfx, wx, wz, r);
+      if (e.phase === 'burst') drawCryoGlacierShatter(vfx, wx, wz, r, angle, 0, false);
+      if (e.phase === 'tick' && e.targetIds?.length) this.contact(e);
     }
   }
+
+  private contact(e: AbilityEvent): void {
+    const vfx = this.kit.vfx;
+    if (!vfx || !e.targetIds) return;
+    const count = Math.min(e.targetIds.length, vfx.isLow ? 5 : 12);
+    for (let i = 0; i < count; i++) {
+      const actor = this.kit.services?.statusActor?.(e.targetIds[i]);
+      if (!actor) continue;
+      const p = actor.root.position;
+      const a = i * 2.4 + vfx.motionTime * 2;
+      const large = e.phase !== 'tick';
+      vfx.particles.spawn({
+        kind: ParticleKind.StarGlint, palette: 'cryo',
+        x: p.x + Math.cos(a) * .46, y: p.y + actor.height * .76, z: p.z + Math.sin(a) * .46,
+        vx: .26 * Math.cos(a), vy: .82, vz: .26 * Math.sin(a),
+        size: large ? .47 : .21, life: .32, delay: (i % 5) * .017, hdr: 1.06,
+      });
+    }
+  }
+
+  hasLiveEffects(): boolean { return this.storm.live; }
 
   update(frame: AbilityFrame): void {
-    if (!frame.visible || !frame.snapshot || !this.kit.vfx) return;
     const vfx = this.kit.vfx;
-    this.phase += frame.dt * (this.kit.reducedMotion ? 0.35 : 1);
-
-    // Persistent Glacier walls, Blizzard zones, cryo strips & nova rings refreshed every frame (zero blink!).
-    for (const d of frame.snapshot.deployables) {
+    if (!frame.visible || !frame.snapshot || !vfx) { this.clear(); return; }
+    this.walls = frame.snapshot.deployables;
+    for (const d of this.walls) {
       if (d.remainingMs <= 0 || d.kind !== 'ice-wall') continue;
-      upsertCryoGlacierWall(vfx, `cryo-wall:${d.id}`, d.x / UNIT, d.y / UNIT, d.angle, Math.max(2.4, d.length / UNIT));
+      upsertCryoGlacierWall(vfx, `cryo-wall:${d.id}`, d.x / UNIT, d.y / UNIT, d.angle, d.length / UNIT, d.health / d.maxHealth);
     }
 
+    let storm: AbilityZoneSnapshot | undefined;
     for (const zone of frame.snapshot.zones) {
       if (zone.remainingMs <= 0) continue;
-      if (zone.ability === 'whiteout') {
-        upsertCryoBlizzardZone(vfx, `cryo-whiteout:${zone.id}`, zone.x / UNIT, zone.y / UNIT, Math.max(2.0, zone.radius / UNIT), this.phase);
-      } else if (zone.ability === 'frost-trail') {
-        const x0 = zone.x / UNIT, z0 = zone.y / UNIT;
-        const x1 = zone.shape === 'strip' ? zone.x2 / UNIT : x0;
-        const z1 = zone.shape === 'strip' ? zone.y2 / UNIT : z0;
-        upsertCryoStripTiles(vfx, `cryo-strip:${zone.id}`, x0, z0, x1, z1, Math.max(0.9, (zone.width || zone.radius) / UNIT), zone.purpose === 'ice-road');
-      } else if (zone.ability === 'cryo-nova') {
-        vfx.upsertPersistentStamp(`cryo-nova-zone:${zone.id}`, {
-          kind: StampKind.FrostHex, palette: 'cryo',
-          x: zone.x / UNIT, y: DECK_Y_ZONE, z: zone.y / UNIT,
-          scale: (zone.radius / UNIT) * 1.84, orient: StampOrient.Deck,
-          inkWidth: 0.015, hdr: 0.72, fadeInSec: 0.14, fadeOutSec: 0.24,
-        });
+      if (zone.ability === 'whiteout') storm = zone;
+      else if (zone.ability === 'frost-trail') {
+        upsertCryoStripTiles(vfx, `cryo-strip:${zone.id}`, zone.x / UNIT, zone.y / UNIT, zone.x2 / UNIT, zone.y2 / UNIT, zone.width / UNIT, zone.purpose === 'ice-road');
       }
     }
+    this.storm.update(storm, vfx, frame.dt);
   }
 
-  clear(): void { this.phase = 0; }
-  dispose(): void {}
+  clear(): void { this.storm.clear(); this.walls = undefined; this.novaRadius = 0; }
+  dispose(): void { this.storm.dispose(); }
 }
 
 export function createCryoPresentation(kit: ElementKit): AbilityPresentation {

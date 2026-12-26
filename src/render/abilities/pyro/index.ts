@@ -4,12 +4,13 @@ import type { AbilityFrame, AbilityPresentation } from '../types';
 import { UNIT } from '../types';
 import { StampKind, StampOrient } from '../../vfx/core/VfxStampPool';
 import { RibbonOrient } from '../../vfx/core/VfxRibbonPool';
-import { ParticleKind } from '../../vfx/core/VfxParticlePool';
-import { DECK_Y_DECAL } from '../../vfx/core/VfxMotion';
-import { drawPyroBurst, drawPyroCone, drawPyroCrown, drawPyroRelay, drawPyroZoneRim, upsertPyroZoneRim } from '../../vfx/pyroFx';
+import { DECK_Y_BURST } from '../../vfx/core/VfxMotion';
+import {
+  drawPyroBurst, drawPyroCone, drawPyroCrown, drawPyroRelay, drawPyroZoneRim,
+} from '../../vfx/pyroFx';
+import { upsertAfterburn, upsertMeltdown, upsertPyroZoneRim } from '../../vfx/pyroFields';
 
 class PyroPresentation implements AbilityPresentation {
-  private emberClock = 0;
   private phase = 0;
   constructor(private readonly kit: ElementKit) {}
 
@@ -17,58 +18,55 @@ class PyroPresentation implements AbilityPresentation {
     const vfx = this.kit.vfx;
     if (!vfx) return;
     const wx = x / UNIT, wz = y / UNIT;
-    const r = Math.max(1.2, (e.radius ?? 96) / UNIT);
+    const r = Math.max(0.55, (e.radius ?? 96) / UNIT);
     const angle = e.angle ?? 0;
 
     if (e.transformation === 'ember-relay' && e.targetX !== undefined && e.targetY !== undefined) {
       drawPyroRelay(vfx, wx, wz, e.targetX / UNIT, e.targetY / UNIT);
       return;
     }
-    if (e.transformation === 'meltdown-core' && (e.phase === 'impact' || e.phase === 'burst')) {
-      drawPyroCrown(vfx, wx, wz, Math.max(2.6, r), 3.1);
-      this.kit.services?.distortion?.shockwave?.(wx, wz, Math.max(3.2, r * 1.4), 0.008 * this.kit.flashIntensity, 0.34);
-      return;
-    }
 
     if (e.ability === 'afterburn') {
       if (e.phase === 'dash-start') {
-        const tx = (e.targetX ?? x + Math.cos(angle) * 140) / UNIT;
-        const tz = (e.targetY ?? y + Math.sin(angle) * 140) / UNIT;
+        const tx = (e.targetX ?? x + Math.cos(angle) * 195) / UNIT;
+        const tz = (e.targetY ?? y + Math.sin(angle) * 195) / UNIT;
         vfx.emitDash(wx, wz, tx, tz, 'pyro');
-        vfx.stamps.spawn({
-          kind: StampKind.FlameLick, palette: 'pyro',
-          x: wx, y: 0.46, z: wz, scale0: 0.78, scale1: 1.25, life: 0.26, overshoot: 1.06, hdr: 1.10,
-        });
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        drawPyroBurst(vfx, wx, wz, r * 0.9, angle, false);
+        for (const side of [-1, 1]) {
+          vfx.stamps.spawn({
+            kind: StampKind.FlameLick, palette: 'pyro', orient: StampOrient.Deck,
+            x: wx - Math.sin(angle) * side * 0.31, y: DECK_Y_BURST, z: wz + Math.cos(angle) * side * 0.31,
+            scale0: 0.84, scale1: 2.45, aspect: 0.47, rotation: Math.PI / 2 - angle + side * 0.16,
+            vx: -Math.cos(angle) * 2.1, vz: -Math.sin(angle) * 2.1, life: 0.32, hdr: 1.08,
+          });
+        }
+      } else if (e.phase === 'dash-end' && e.targetX !== undefined && e.targetY !== undefined) {
+        // The dash may end early at a wall. Only ignite the actual landing.
+        drawPyroBurst(vfx, e.targetX / UNIT, e.targetY / UNIT, 1.28, angle);
       }
       return;
     }
 
     if (e.ability === 'flashfire') {
-      if (e.phase === 'cast') {
-        vfx.stamps.spawn({
-          kind: StampKind.ImpactStar, palette: 'pyro',
-          x: wx + Math.cos(angle) * 0.35, y: 0.72, z: wz + Math.sin(angle) * 0.35,
-          scale0: 0.46, scale1: 0.82, life: 0.14, overshoot: 1.06, hdr: 1.10,
-        });
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        const range = Math.max(3.4, (e.length ?? e.radius ?? 165) / UNIT);
-        const arc = e.arcRadians ?? (e.transformation === 'scorched-fan' ? 1.52 : 1.22);
-        drawPyroCone(vfx, wx, wz, angle, range, arc);
-        // Calm per-enemy hit accents (capped at 4, subtle scale & HDR — zero multi-mob strobe!).
+      // A burst is a consumed burn at one victim. The auxiliary fan receipt
+      // points to the new pool. Only the primary impact owns the cone.
+      if (e.phase === 'burst') {
+        drawPyroBurst(vfx, wx, wz, r, angle, true);
+      } else if (e.phase === 'impact' && e.transformation === 'scorched-fan') {
+        drawPyroZoneRim(vfx, (e.targetX ?? x) / UNIT, (e.targetY ?? y) / UNIT, r, 0.34, false, this.phase);
+      } else if (e.phase === 'impact') {
+        const range = Math.max(1.0, (e.length ?? 300) / UNIT);
+        drawPyroCone(vfx, wx, wz, angle, range, e.arcRadians ?? 1.22);
         const targets = e.targets ?? [];
-        const maxHits = Math.min(this.kit.low ? 2 : 4, targets.length);
-        for (let i = 0; i < maxHits; i++) {
+        for (let i = 0; i < Math.min(this.kit.low ? 2 : 4, targets.length); i++) {
           const t = targets[i];
           vfx.stamps.spawn({
             kind: StampKind.ImpactStar, palette: 'pyro',
             x: t.x / UNIT, y: 0.68, z: t.y / UNIT,
-            scale0: 0.42, scale1: 0.82, overshoot: 1.06, life: 0.18, hdr: 1.08,
+            scale0: 0.42, scale1: 0.92, overshoot: 1.06, life: 0.18, hdr: 1.08,
           });
         }
         if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.heat?.(wx + Math.cos(angle) * 2.2, wz + Math.sin(angle) * 2.2, range * 0.85, 0.004 * this.kit.flashIntensity, 0.55);
+          this.kit.services?.distortion?.heat?.(wx + Math.cos(angle) * range * 0.55, wz + Math.sin(angle) * range * 0.55, range * 0.65, 0.004 * this.kit.flashIntensity, 0.46);
         }
       }
       return;
@@ -78,90 +76,74 @@ class PyroPresentation implements AbilityPresentation {
       if (e.phase === 'cast') {
         const tx = (e.targetX ?? x + Math.cos(angle) * 160) / UNIT;
         const tz = (e.targetY ?? y + Math.sin(angle) * 160) / UNIT;
-        const mx = (wx + tx) * 0.5, mz = (wz + tz) * 0.5;
-        vfx.ribbons.bezierWhip(wx, 0.85, wz, mx, 2.25, mz, tx, 0.42, tz, 'pyro', 0.20, 0.08, 0.30, 8, 1.12, RibbonOrient.CameraFacing, 0, 0.28, 0.20);
-        vfx.meshes.spawn({
-          kind: 'ion_orb', palette: 'pyro',
-          x: wx, y: 0.85, z: wz,
-          vx: (tx - wx) * 3.1, vy: 4.4, vz: (tz - wz) * 3.1,
-          gravity: 16.5, scale0: 0.45, scale1: 0.52,
-          spinX: 6, spinZ: 5, life: 0.34, dissolveStart: 0.85, hdr: 1.10, emissive: 0.82,
+        const flight = Math.max(0.09, (e.durationMs ?? 150) / 1000);
+        const peak = this.kit.reducedMotion ? 1.05 : 2.36;
+        vfx.ribbons.bezierWhip(wx, 0.85, wz, (wx + tx) * 0.5, peak, (wz + tz) * 0.5, tx, 0.27, tz,
+          'pyro', 0.08, 0.24, flight * 1.52, this.kit.low ? 6 : 12, 1.08, RibbonOrient.CameraFacing, 0, 0.66, 0.21);
+        if (!this.kit.reducedMotion) {
+          // A quadratic arc with the same control point and arrival time as the trail.
+          vfx.meshes.spawn({
+            kind: 'ion_orb', palette: 'pyro', x: wx, y: 0.85, z: wz,
+            vx: (tx - wx) / flight, vy: 2 * (peak - 0.85) / flight, vz: (tz - wz) / flight,
+            gravity: 2 * (2 * peak - 0.85 - 0.27) / (flight * flight),
+            scale0: 0.36, scale1: 0.45, spinX: 6, spinZ: 5, life: flight, dissolveStart: 0.90,
+            hdr: 1.10, emissive: 0.82,
+          });
+        }
+      } else if (e.phase === 'burst') {
+        // The simulation emits one burst per landing, then an impact at the
+        // caster. Replaying the impact would light the marine's feet as well.
+        const triplet = e.transformation === 'napalm-triplet';
+        vfx.emitExplosion(wx, 0.46, wz, r * 0.88, angle, 'pyro', {
+          decal: false, chunks: false, distortion: !triplet && !this.kit.reducedMotion, flameLicks: triplet ? 2 : 4,
         });
-      } else if (e.phase === 'impact' || e.phase === 'burst') {
-        vfx.emitExplosion(wx, 0.52, wz, Math.max(1.8, r), angle, 'pyro', {
-          decal: true, chunks: false, distortion: !this.kit.reducedMotion, flameLicks: 5,
-        });
-        drawPyroZoneRim(vfx, wx, wz, r, 0.34, false, this.phase);
+        drawPyroZoneRim(vfx, wx, wz, r, 0.36, false, this.phase);
       }
       return;
     }
 
     if (e.ability === 'meltdown') {
-      if (e.phase === 'cast' || e.phase === 'burst') {
-        drawPyroCrown(vfx, wx, wz, Math.max(2.6, r), this.phase);
+      // Cast and impact resolve together. Kills ignite a smaller secondary
+      // burst, while only Meltdown Core detonates at the full fuse radius.
+      const core = e.transformation === 'meltdown-core';
+      if (e.phase === 'impact' || (core && e.phase === 'burst')) {
+        drawPyroCrown(vfx, wx, wz, r, this.phase, core);
         if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.shockwave?.(wx, wz, Math.max(3.6, r * 1.45), 0.008 * this.kit.flashIntensity, 0.36);
+          this.kit.services?.distortion?.shockwave?.(wx, wz, r * 1.2, 0.007 * this.kit.flashIntensity, 0.36);
         }
-      } else if (e.phase === 'impact') {
+      } else if (e.phase === 'burst') {
         drawPyroBurst(vfx, wx, wz, r, angle, true);
       }
-      return;
-    }
-
-    if (e.phase === 'cast' || e.phase === 'impact' || e.phase === 'burst') {
-      drawPyroBurst(vfx, wx, wz, r, angle, e.phase === 'burst');
     }
   }
 
   update(frame: AbilityFrame): void {
-    if (!frame.visible || !frame.snapshot || !this.kit.vfx) return;
     const vfx = this.kit.vfx;
+    if (!frame.visible || !frame.snapshot || !vfx) return;
+    const previous = this.phase;
     this.phase += frame.dt * (this.kit.reducedMotion ? 0.35 : 1);
-    this.emberClock += frame.dt;
-    const emitEmbers = this.emberClock >= 0.28;
-    if (emitEmbers) this.emberClock = 0;
-
-    // Persistent Pyro burn zones & rims refreshed every frame via keyed persistent handles (zero blink!).
+    // Stagger the embers by zone. Missed frames never queue a catch-up burst.
+    const rate = this.kit.low ? 5 : 10;
     for (const zone of frame.snapshot.zones) {
-      if (zone.remainingMs <= 0) continue;
+      if (zone.element !== 'pyro' || zone.remainingMs <= 0) continue;
+      const x = zone.x / UNIT, z = zone.y / UNIT, r = zone.radius / UNIT;
+      const offset = zone.id * 0.618;
+      const spark = Math.floor(previous * rate + offset) !== Math.floor(this.phase * rate + offset);
+      const cooling = Math.min(1, zone.remainingMs / 390);
       if (zone.ability === 'meltdown') {
-        upsertPyroZoneRim(vfx, `pyro-meltdown:${zone.id}`, zone.x / UNIT, zone.y / UNIT, Math.max(1.8, zone.radius / UNIT), true, this.phase);
-      } else if (zone.ability === 'napalm-charge') {
-        upsertPyroZoneRim(vfx, `pyro-napalm:${zone.id}`, zone.x / UNIT, zone.y / UNIT, Math.max(1.4, zone.radius / UNIT), false, this.phase);
+        const fuse = zone.purpose === 'core' ? 1 - zone.remainingMs / Math.max(1, zone.durationMs) : undefined;
+        upsertMeltdown(vfx, `pyro-meltdown:${zone.id}`, x, z, r, this.phase, spark, cooling, fuse);
+      } else if (zone.ability === 'napalm-charge' || zone.ability === 'flashfire') {
+        const site = zone.ability === 'napalm-charge' ? 'napalm' : 'fan';
+        upsertPyroZoneRim(vfx, `pyro-${site}:${zone.id}`, x, z, r, site, this.phase, spark, cooling);
       } else if (zone.ability === 'afterburn') {
-        const x0 = zone.x / UNIT, z0 = zone.y / UNIT;
-        const x1 = zone.shape === 'strip' ? zone.x2 / UNIT : x0;
-        const z1 = zone.shape === 'strip' ? zone.y2 / UNIT : z0;
-        const steps = zone.shape === 'strip' ? 3 : 1;
-        const tileScale = Math.max(1.02, (zone.width || zone.radius) / UNIT * 1.42);
-        for (let i = 0; i < steps; i++) {
-          const t = steps === 1 ? 0.5 : i / (steps - 1);
-          const px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t;
-          vfx.upsertPersistentStamp(`pyro-afterburn:${zone.id}:${i}`, {
-            kind: StampKind.ScorchCrack, palette: 'pyro',
-            x: px, y: DECK_Y_DECAL, z: pz,
-            scale: tileScale, orient: StampOrient.Deck,
-            inkWidth: 0.036, hdr: 0.62, fadeInSec: 0.14, fadeOutSec: 0.24,
-          });
-          if (emitEmbers) {
-            vfx.particles.spawn({
-              kind: ParticleKind.Ember, palette: 'pyro',
-              x: px, y: 0.26, z: pz, vx: 0, vy: 1.4, vz: 0, size: 0.068, life: 0.32, drag: 1.4, hdr: 1.06,
-            });
-          }
-        }
-      } else if (zone.ability === 'flashfire') {
-        vfx.upsertPersistentStamp(`pyro-flashfire-zone:${zone.id}`, {
-          kind: StampKind.ScorchCrack, palette: 'pyro',
-          x: zone.x / UNIT, y: DECK_Y_DECAL, z: zone.y / UNIT,
-          scale: (zone.radius / UNIT) * 1.78, orient: StampOrient.Deck,
-          inkWidth: 0.032, hdr: 0.58, fadeInSec: 0.14, fadeOutSec: 0.24,
-        });
+        upsertAfterburn(vfx, `pyro-afterburn:${zone.id}`, x, z, zone.x2 / UNIT, zone.y2 / UNIT,
+          Math.max(0.7, zone.width / UNIT), this.phase, spark, cooling);
       }
     }
   }
 
-  clear(): void { this.emberClock = 0; this.phase = 0; }
+  clear(): void { this.phase = 0; }
   dispose(): void {}
 }
 

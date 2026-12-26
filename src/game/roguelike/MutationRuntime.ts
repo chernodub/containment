@@ -597,7 +597,10 @@ export class MutationRuntime {
       if(this.#phaseDrained<this.v('phase-drain','cap')){
         const gain=this.#combat.restoreArmor(Math.min(this.v('phase-drain','armor'),this.v('phase-drain','cap')-this.#phaseDrained));
         this.#phaseDrained+=gain;this.#host.restored?.('phase-drain',gain);
-        if(gain)this.#host.boonEffect?.('shield',live.x,live.y);
+        if(gain){
+          const player=this.#host.player?.();
+          this.#host.boonEffect?.('shield',live.x,live.y,player?.x,player?.y,undefined,undefined,undefined,'phase-drain',2);
+        }
       }
       this.#phaseSlowUntil.set(live.id,this.#time+this.v('phase-drain','duration'));
       this.#refreshSlow(live);

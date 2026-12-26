@@ -28,6 +28,10 @@ async function stageCapstone([id,source,slots,boons]){
  await d.gotoRoom('awakening-bay',{seed:1729,carryBuild:true});
  d.invulnerable(true);g.enemies.reset();
  const wall=['brittle-impact','meteor-slam','ground-fault','demolition-protocol'].includes(id);
+ // A brute absorbs the opening slam and hardly moves. Place a lighter
+ // elite against the actual collision edge, keeping both brutes in splash
+ // range. Its extra health lets it survive the elemental primer and slam.
+ const contactRadius=wall?d.enemyBodyRadius('spitter',true):0;
  let x=1060,y=800,angle=-Math.PI/2,positions=[[1060,705],[1129,687],[991,687]];
  if(id==='avalanche'||id==='short-circuit')positions=[[1060,705],[1060,635],[1015,650]];
  if(wall){
@@ -35,14 +39,23 @@ async function stageCapstone([id,source,slots,boons]){
   for(let py=200;py<=1000&&!lane;py+=20)for(let px=180;px<=1200&&!lane;px+=20)for(const a of [-Math.PI/2,0,Math.PI,Math.PI/2]){
    const point=(r,s=0)=>[px+Math.cos(a)*r-Math.sin(a)*s,py+Math.sin(a)*r+Math.cos(a)*s];
    const pack=[point(100),point(95,75),point(95,-75)];
-   if(d.canStand(px,py,28)&&pack.every(([tx,ty])=>d.canStand(tx,ty,33)&&d.clearShot(tx,ty,{x:px,y:py}))&&!d.canStand(...point(135),33)){lane={px,py,a,pack};break;}
+   if(!d.canStand(px,py,28)||!pack.every(([tx,ty])=>d.canStand(tx,ty,33)&&d.clearShot(tx,ty,{x:px,y:py}))||d.canStand(...point(135),33))continue;
+   let reach=100;
+   while(reach<155&&d.canStand(...point(reach+1),contactRadius))reach++;
+   if(reach===155||!d.clearShot(...point(reach),{x:px,y:py}))continue;
+   pack[0]=point(reach);
+   lane={px,py,a,pack};break;
   }
   if(!lane)throw Error('No wall-slam lane');
   ({px:x,py:y,a:angle,pack:positions}=lane);
  }
  Object.assign(g.player,{x,y,angle,vx:0,vy:0});d.setInput({x:0,y:0,fire:false,angle,autoAim:false});
  d.step(3800);g.enemies.reset();d.refresh();
- for(const [index,[tx,ty]] of positions.entries())if(!d.canStand(tx,ty,33)||!d.clearShot(tx,ty)||!d.spawn((resonant&&index===0||id==='zero-kelvin'&&index===0)?'crawler':'brute',tx,ty))throw Error('Invalid pack position '+[tx,ty]);
+ for(const [index,[tx,ty]] of positions.entries()){
+  const contact=wall&&index===0;
+  const family=contact?'spitter':index===0&&(resonant||id==='zero-kelvin')?'crawler':'brute';
+  if(!d.canStand(tx,ty,contact?contactRadius:33)||!d.clearShot(tx,ty)||!d.spawn(family,tx,ty,contact))throw Error('Invalid pack position '+[tx,ty]);
+ }
  d.refresh();
  
  const before=g.combat.protocolTriggers[id],tick=1000/60,triggered=()=>g.combat.protocolTriggers[id]>before;

@@ -319,6 +319,7 @@ export class DepthRenderer {
   this.interimAbilities.setHostilePrioritySource(this.effects);
   this.interimAbilities.setVfxEngine(this.effects.vfx);
   this.interimAbilities.bind({
+   marineMuzzle:target=>this.player?.muzzleWorld?.(target),
    statusActor:id=>id===-1?this.queen??undefined:this.actors.get(id)??this.corpses.find(c=>c.id===id)?.model,
    lights:this.lighting.pool,
    distortion:this.post.distortion,
@@ -667,7 +668,7 @@ export class DepthRenderer {
    try{
     this.renderer.shadowMap.needsUpdate=true;
     const pickups=this.pickupInstances.root;
-    this.warmInstanceBuffers(this.scene,[ichorMesh,...this.effects.vfx.warmupMeshes,...this.projectileMeshes,...sceneHostile,pickups,...pickups.children]);
+    this.warmInstanceBuffers(this.scene,[ichorMesh,...this.effects.vfx.warmupMeshes,...this.interimAbilities.warmupMeshes,...this.projectileMeshes,...sceneHostile,pickups,...pickups.children]);
    }
    finally{if(seedIchor)ichorMesh.count=prevIchorCount;restoreVfx();restoreRigVariants?.();}
    if(this.preparationTiming)this.preparationTiming.phases.warmRenderWithShadows=performance.now()-uploadStarted;
@@ -1017,7 +1018,10 @@ export class DepthRenderer {
    return;
   }if(effect.type==='sync-corpse')return;
   const reducedMotion=!!this.motionQuery?.matches;
-  if(effect.type==='explosion'||(effect.type==='boon'&&(effect.boon==='blast'||(effect.boon==='overload'&&effect.radius!==undefined)))){
+  // The directed boon draws the pull or breach. Only the paired explosion
+  // carries the actual blast radius for lighting, camera and ragdoll impulses.
+  const pairedBlast=effect.meta?.id==='implosion-grenade'||effect.meta?.id==='demolition-protocol';
+  if(effect.type==='explosion'||(effect.type==='boon'&&((effect.boon==='blast'&&!pairedBlast)||(effect.boon==='overload'&&effect.radius!==undefined)))){
    const tint=effect.boon==='overload'?0xb69aff:effect.elements?.includes('fire')?0xff963a:
     effect.elements?.includes('ice')?0x87dfff:effect.elements?.includes('poison')?0xa2d675:0xffbc76;
    this.lighting.explosion(x,z,(effect.radius??48)/UNIT,tint);
@@ -1216,7 +1220,9 @@ export class DepthRenderer {
   if(!skipDuplicateFlinch&&(effect.contact==='damage'||effect.contact==='armor'))actorImpact(targetModel??undefined,effect,x,z);
   if(corpseEffectOwned)return;
   if(effect.quietTracer&&effect.targetX!==undefined&&effect.targetY!==undefined){
+   // Recipient impacts arrive separately, even for a terminal rebound.
    this.supportSetup.returnTracer(effect.x,effect.y,effect.targetX,effect.targetY,UNIT,effect.returnAccent);
+   return;
   }
   const targetFamily=effect.pod?'crawler':effect.guardian??effect.family??targetModel?.root.name.replace('alien-','');
   this.effects.event(effect,motionDeathCue,targetFamily,undefined,targetModel??undefined,
@@ -1827,7 +1833,7 @@ export class DepthRenderer {
    }
    for(const b of game.bullets)if(b.kind==='grenade'){
     const position=this.motion.projectile(b);
-    this.contacts.add(position.x/UNIT,position.y/UNIT,.14+.045*grenadeHeight(b.life));
+    this.contacts.add(position.x/UNIT,position.y/UNIT,.21+.045*grenadeHeight(b.life));
    }
    for(const c of this.corpses)this.contacts.add(c.x,c.y,.45);
    // Append small palm shadows after all body and threat indicators.
@@ -1919,7 +1925,7 @@ export class DepthRenderer {
   this.muzzleAge+=dt;
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
-   this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction,ejectPos,shot.precision);
+   this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction,ejectPos,shot.precision,shot.shotId);
    if(shot.bullRush){
     const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa);
     this.effects.vfx.emitImpact(socket.x+sdx*.38,Math.max(.55,socket.y),socket.z+sdz*.38,sa,'breacher',shot.bullRushForm==='b',false);
@@ -1944,7 +1950,9 @@ export class DepthRenderer {
   for(const b of game.bullets)if(b.kind==='player'&&!b.visualMuzzle){const distance=Math.max(0,(socket.x-p.x/UNIT)*Math.cos(b.request.angle)+(socket.z-p.y/UNIT)*Math.sin(b.request.angle))*UNIT;b.visualMuzzle={x:socket.x,y:socket.y,z:socket.z,distance};}
   if(this.muzzleAge<this.muzzleDuration&&this.muzzlePeak>0){
    const u=Math.max(0,Math.min(1,this.muzzleAge/this.muzzleDuration));
-   const env=u<.22?(u/.22)*(u/.22)*(3-2*(u/.22)):Math.pow(1-(u-.22)/.78,1.8);
+   // Match the muzzle stamp's first exposure. A round can travel all the
+   // way to a nearby target before the next presentation frame.
+   const env=u<.22 ? .28+.72*T.MathUtils.smoothstep(u,0,.22) : Math.pow(1-(u-.22)/.78,1.8);
    this.muzzle.intensity=this.muzzlePeak*env*this.options.flashIntensity*(this.motionQuery?.matches?.5:1);
   }else{
    this.muzzle.intensity=0;
@@ -1988,9 +1996,9 @@ export class DepthRenderer {
    const heat=T.MathUtils.clamp(b.request.heatFraction??0,0,1);
    const spec=b.kind==='player'?b.request.spec:undefined;
    const precisionPistol=id==='pistol'&&!!b.request.precision;
-   if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.062,.062,.098);}
-   else if(id==='rocket'){this.dummy.scale.set(.052,.052,.25);}
-   else if(id==='plasma'){const plasmaScale=T.MathUtils.lerp(1,1.32,heat);this.dummy.scale.set(.044*plasmaScale,.044*plasmaScale,.19*plasmaScale);}
+   if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.116,.116,.164);}
+   else if(id==='rocket'){this.dummy.scale.set(.071,.071,.29);}
+   else if(id==='plasma'){const plasmaScale=T.MathUtils.lerp(1,1.32,heat);this.dummy.scale.set(.071*plasmaScale,.071*plasmaScale,.23*plasmaScale);}
    else if(id==='shotgun'){this.dummy.scale.set(.026,.026,.095);}
    else if(id==='rifle'){this.dummy.scale.set(.028,.028,.15);}
    else{this.dummy.scale.set(.030,.030,.115);}

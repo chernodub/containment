@@ -23,7 +23,7 @@ import type { GraphicsTier } from './FrameBudget';
 import type { DeathCue } from './DeathRagdolls';
 import { VfxEngine, type VfxFeedback, type WeaponImpactTier } from './vfx/core/VfxEngine';
 import { StampKind, StampOrient } from './vfx/core/VfxStampPool';
-import { RibbonOrient } from './vfx/core/VfxRibbonPool';
+import { RibbonOrient, RibbonProfile } from './vfx/core/VfxRibbonPool';
 import { ParticleKind } from './vfx/core/VfxParticlePool';
 import { DECK_Y_BURST, hash1 } from './vfx/core/VfxMotion';
 import type { VfxPaletteId } from './vfx/core/VfxPalette';
@@ -69,19 +69,31 @@ if(style>6.5){
   if(d>1.0)discard;
   color=vec3(.008,.012,.007);alpha*=.36*(1.0-smoothstep(.20,1.0,d));
  }else{
-  float tailT=clamp((p.x+.95)/1.17,0.0,1.0);
-  float ripple=1.0+.06*sin(vShape.x*18.0-p.x*5.0)*(1.0-tailT);
-  float tailW=.68*smoothstep(0.0,1.0,tailT)*ripple;
-  float dist=p.x>=.22?length(vec2((p.x-.22)/.62,p.y/.68)):(p.x<-.95?2.0:abs(p.y)/max(.02,tailW));
-  if(dist>1.0)discard;
-  float body=1.0-smoothstep(.68,.92,dist);
-  float nucleus=1.0-smoothstep(.08,.58,length(vec2((p.x-.30)/.34,(p.y-.10)/.28)));
-  color=mix(vec3(.022,.032,.015),mix(vec3(.24,.38,.09),vec3(.62,.84,.22),(.35+.65*tailT)*body),body);
-  float film=smoothstep(.42,.63,dist)*(1.-smoothstep(.65,.79,dist));
-  float glint=1.-smoothstep(.045,.17,length(vec2((p.x-.48)*1.5,p.y-.29)));
-  color=mix(color,vec3(1.12,1.28,.52),nucleus*.78);
-  color+=vec3(.39,.61,.12)*film*max(0.,-p.y)+vec3(.69,.78,.44)*glint;
-  alpha*=smoothstep(0.0,.18,tailT)*(1.0-smoothstep(.86,1.0,dist));
+  // A liquid charge shears off two satellite drops. Its bright head sits
+  // over the projectile and the whole wake stays inside the same quad.
+  float beat=vShape.x*9.+vShape.y*2.;
+  float tail=clamp((p.x+.92)/1.13,.0,1.);
+  float bend=.15*sin(beat-p.x*6.)*(1.-tail);
+  float ripple=.06*cos(2.*beat-p.x*9.);
+  vec2 q=vec2(p.x-.18,p.y-bend);
+  float bulb=length(vec2(q.x*1.09,q.y))-.685;
+  float stream=max(abs(q.y)-(.066+.54*tail*tail+.036*ripple),abs(p.x+.42)-.54);
+  float bead=length(vec2((p.x+.54-.036*sin(beat))*1.68,p.y-.51-bend))-.10;
+  float fleck=length(vec2((p.x+.76)*1.51,p.y+.35-.054*cos(beat)))-.067;
+  float sdf=min(min(bulb,stream),min(bead,fleck));
+  float aa=clamp(fwidth(sdf)*.68,.016,.115);
+  float skin=1.-smoothstep(-aa,aa,sdf);
+  float coat=1.-smoothstep(-.16-aa,-.085+aa,sdf);
+  float fluid=smoothstep(-.57,.14,q.y+.12*sin(beat+q.x*5.));
+  float seed=length(vec2(q.x-.061,q.y-.022))-.256-ripple;
+  float nucleus=1.-smoothstep(-.086,.072,seed);
+  float meniscus=1.-smoothstep(.014,.081+aa,abs(bulb+.206));
+  float glint=1.-smoothstep(.041,.15+aa,length((q-vec2(.195,.31))*vec2(.9,1.38)));
+  color=mix(vec3(.012,.036,.006),mix(vec3(.125,.33,.017),vec3(.65,.92,.16),fluid),coat);
+  color=mix(color,vec3(.91,1.,.52),max(nucleus,.76*meniscus*tail));
+  color=mix(color,vec3(1.,1.,.78),max(glint,1.-smoothstep(-.036,aa,min(bead,fleck))));
+  color+=vec3(.16,.29,.12)*flashScale*(glint+.66*nucleus);
+  alpha*=skin*smoothstep(-1.,-.84,p.x);
  }
 }
 else if(style>5.5 && vFrame>3.5){
@@ -95,13 +107,24 @@ else if(style>5.5 && vFrame>2.5){
  alpha*=ring*corners;
 }
 else if(style>5.5 && vFrame>.5){
- float shaft=(1.-smoothstep(.06,.24,abs(p.y)))*(1.-smoothstep(.65,1.,vUv.x))*smoothstep(0.,.12,vUv.x);
- float organ=1.-smoothstep(.42,.95,length(vec2((vUv.x-.08)*8.,p.y*1.25)));
- color=mix(vec3(.42,.50,.18),vec3(.76,.54,.22),vShape.x);
- alpha*=max(shaft*.26,organ*(.22+.20*vShape.x));
+ // Spitters draw a bead of acid forward between two closing mandibles.
+ // This remains a short sign at the mouth, never a fake projectile path.
+ float t=smoothstep(.04,1.,vShape.x);
+ float x=vUv.x;
+ float y=abs(p.y);
+ float jaw=(.24+.44*(1.-t))*(1.-smoothstep(.19,.85,x));
+ float pinch=smoothstep(.05,.24,x)*(1.-smoothstep(.68,.93,x));
+ float barb=(1.-smoothstep(.07,.34,abs(y-jaw)))*pinch;
+ float bead=length(vec2((x-.15-.24*t)*6.6,y));
+ float pool=1.-smoothstep(.34+.23*t,.78+.14*t,bead);
+ float pearl=1.-smoothstep(.04,.44,bead);
+ color=mix(vec3(.31,.43,.09),vec3(.93,.65,.16),t);
+ color=mix(color,vec3(.87,1.,.51)+.22*flashScale,pearl);
+ alpha*=max(barb*(.33+.36*t),pool*(.53+.42*t));
 }
 else{
  float fill=0.,core=0.,key=0.,pulseInk=0.,queuedInk=0.,laneBoundary=1e4;
+ float sweepInk=0.,laneFocus=0.;
  float leakRim=0.,leakTeeth=0.,leakBase=0.,leakFill=0.;
  for(int i=0;i<57;i++){
   if(i>=warningCount)break;
@@ -134,36 +157,58 @@ else{
   float pulse=primary ? sin(3.14159*clamp(warningTime[max(0,primaryWarning)].y/.2,0.,1.))*flashScale : 0.;
   float urgent=primary?1.-smoothstep(.05,.42,tm.y):0.;
   float advance=lane?smoothstep(0.,max(.08,sz.y+sz.x),q.x):smoothstep(0.,sz.x,radial);
-  if(boundary<=0.)fill=max(fill,.042*advance*warningFillScale);
+  float progress=clamp(tm.x,0.,1.);
+  float inside=1.-smoothstep(-.02,.0,boundary);
+  float charge=smoothstep(.17,.95,progress);
+  float focus=primary ? 1. : (tm.z>.5 ? .79 : .51);
+  fill=max(fill,inside*(.026+.036*advance+.044*charge*focus)*warningFillScale);
   if(lane){
    laneBoundary=min(laneBoundary,boundary);
+   laneFocus=max(laneFocus,focus);
    vec4 lead=warningOrigin[leader],extent=warningSize[leader];
    float along=dot(warningWorld-lead.xy,lead.zw);
    float front=mix(0.,extent.y+extent.x,clamp(warningTime[leader].x,.12,1.));
    float edge=abs(along-front);
    float hull=1.-smoothstep(-.015,.035,boundary);
-   float stroke=hull*(1.-smoothstep(.014+.005*pulse,.036+.005*pulse,edge));
-   core=max(core,stroke*(primary?.51+.24*urgent:.25));
+   float stroke=hull*(1.-smoothstep(.021+.005*pulse,.045+.005*pulse,edge));
+   // Short chevrons point down the lane. The front follows the leader
+   // of the union, even if several enemies are charging together.
+   float barb=abs(fract((along+.52*abs(q.y)-.45*progress)/.88)-.5);
+   float shoulder=smoothstep(.34,.85,abs(q.y)/sz.x);
+   float vanes=(1.-smoothstep(.104*shoulder,.028+.104*shoulder,barb))*shoulder;
+   float glow=1.-smoothstep(.03,.46,edge);
+   sweepInk=max(sweepInk,inside*focus*(.49*vanes+.21*glow)*warningFillScale);
+   core=max(core,stroke*(primary ? .68+.21*urgent : .41));
    pulseInk=max(pulseInk,stroke*pulse);
   }else{
    float edge=abs(boundary);
    float limit=1.-smoothstep(.003,.032,boundary);
    key=max(key,(primary?.52:.29)*(1.-smoothstep(.026,.066,abs(boundary))));
    float stroke=limit*(1.-smoothstep(.008+.005*pulse,.028+.006*pulse,edge));
+   // A dim inner front moves to the fixed, authoritative impact edge.
+   // No animation extends the damage silhouette into a safe lane.
+   float front=sz.x*(.10+.90*progress);
+   float sweep=1.-smoothstep(.015,.083,abs(radial-front));
+   float tooth=abs(fract(atan(q.y,q.x)*2.546479+.5)-.5);
+   float ribs=(1.-smoothstep(.14,.20,edge+.44*tooth))*smoothstep(.05,.07,edge);
+   float skirt=1.-smoothstep(.02,.23,edge);
+   sweepInk=max(sweepInk,inside*focus*(.31*ribs+.18*sweep+.12*skirt)*warningFillScale);
    core=max(core,stroke*(primary?.58+.19*urgent+.08*pulse:.36));
    pulseInk=max(pulseInk,stroke*pulse);
   }
  }
  float hullDistance=abs(laneBoundary);
- float hullInk=.39*(1.-smoothstep(.012,.034,hullDistance));
- key=max(key,.34*(1.-smoothstep(.026,.067,hullDistance)));
- vec3 ember=vec3(.89,.137,.055);
+ // A near-black keyline keeps the hot edge legible on amber deck lights.
+ float hullInk=(.38+.48*laneFocus)*(1.-smoothstep(.017,.036,hullDistance));
+ key=max(key,(.20+.47*laneFocus)*(1.-smoothstep(.041,.077,hullDistance)));
+ vec3 ember=vec3(.94,.066,.023);
  vec3 primaryEmber=vec3(1.,.32,.08);
  float ink=max(fill,key);
  color=mix(vec3(.012,.008,.009),vec3(.36,.09,.06),fill/max(.001,fill+key));
  color=mix(color,ember,clamp(hullInk*2.2,0.,1.));
  color=mix(color,mix(ember,primaryEmber,clamp(pulseInk+.35,0.,1.)),clamp(core*1.8,0.,1.));
  alpha=max(max(ink,hullInk),core);
+ if(sweepInk>alpha){color=mix(ember,primaryEmber,.32);alpha=sweepInk;}
  if(queuedInk>alpha){color=vec3(.38,.13,.10);alpha=queuedInk;}
  if(leakFill>alpha){color=vec3(.63,.10,.018);alpha=leakFill;}
  if(leakBase>alpha){color=vec3(.018,.008,.004);alpha=.92*leakBase;}
@@ -185,7 +230,7 @@ function createWarningPool(scene: T.Scene, geometry: T.BufferGeometry, count: nu
   const material = new T.ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: fragment,
-    uniforms: { style: { value: style }, flashScale: { value: 1 } },
+    uniforms: { style: { value: style }, flashScale: { value: 1 }, warningMotion: { value: 1 } },
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
@@ -291,8 +336,15 @@ export class AttackEffects {
   private readonly wallQueue: (() => void)[] = [];
   private disposed = false;
   private seed = 1;
-  private readonly lastMuzzle = new T.Vector3();
-  private hasLastMuzzle = false;
+  // The native hit can precede this frame's muzzle pose or follow another
+  // discharge. Start each shot at the socket, then keep the last rendered
+  // tip to span the gap between the last in-flight sample and the contact.
+  private readonly shotTips = Array.from({ length: 16 }, () => ({ id: '', point: new T.Vector3() }));
+  private readonly bridges = Array.from({ length: 32 }, () => ({
+    id: '', end: new T.Vector3(), fx: 0, fz: 0, palette: 'ballistic' as VfxPaletteId, weapon: 'pistol' as WeaponId,
+  }));
+  private muzzleCursor = 0;
+  private bridgeCount = 0;
   private readonly rocketTrails = new Map<Bullet, number>();
   private readonly liveRockets = new Set<Bullet>();
   private readonly bulletIds = new WeakMap<Bullet, number>();
@@ -424,7 +476,9 @@ export class AttackEffects {
     this.vfx.setOptions(low, calm, flash);
     this.boons.setOptions(low, calm, flash);
     (this.hostileMesh.material as T.ShaderMaterial).uniforms.flashScale.value = flash;
-    (this.hostileWarningMesh.material as T.ShaderMaterial).uniforms.flashScale.value = flash;
+    const warning = (this.hostileWarningMesh.material as T.ShaderMaterial).uniforms;
+    warning.flashScale.value = flash;
+    warning.warningMotion.value = calm ? 0 : 1;
   }
 
   setFeedback(feedback: AttackFeedback): void {
@@ -462,10 +516,13 @@ export class AttackEffects {
     });
   }
 
-  shot(p: T.Vector3, angle: number, id: WeaponId, form?: GameEffect['form'], spec?: GameEffect['spec'], heatFraction?: number, ejectPos?: T.Vector3, precision?: boolean): void {
+  shot(p: T.Vector3, angle: number, id: WeaponId, form?: GameEffect['form'], spec?: GameEffect['spec'], heatFraction?: number, ejectPos?: T.Vector3, precision?: boolean, shotId?: string): void {
     if (this.disposed) return;
-    this.lastMuzzle.copy(p);
-    this.hasLastMuzzle = true;
+    if (shotId) {
+      const tip = this.shotTips[this.muzzleCursor++ % this.shotTips.length];
+      tip.id = shotId;
+      tip.point.copy(p);
+    }
     // Unified SINGLE muzzle flash tinted by weapon form / specialization (zero stacked 6-stamp muzzles!).
     const pal = formPalette(form) ?? specMuzzlePalette(spec) ?? weaponPalette(id, this.look);
     const formBoost = form === 'Daybreak' || form === 'Quake' ? 1.14 : form ? 1.06 : 1;
@@ -576,29 +633,26 @@ export class AttackEffects {
       }
 
       const pal: VfxPaletteId = e.plateBroken ? 'ballistic' : weaponPalette(e.weapon, this.look);
+      if (blocked && e.weapon === 'plasma') {
+        // The returning ion splash identifies the round. The metal sparks
+        // below still distinguish armour and hard cover from flesh.
+        this.vfx.stamps.spawn({
+          kind: StampKind.IonSplash, palette: pal, x: p.x, y: p.y, z: p.z,
+          orient: StampOrient.Deck, rotation: -Math.atan2(nz,nx),
+          scale0: .46, scale1: 1.33, life: .19, erodeStart: .27, hdr: 1.09,
+        });
+      }
+      if (e.weapon && e.weapon !== 'rocket' && e.shotId && this.bridgeCount < this.bridges.length) {
+        const bridge = this.bridges[this.bridgeCount++];
+        bridge.id = e.shotId;
+        bridge.end.copy(p);
+        bridge.fx = fx; bridge.fz = fz;
+        bridge.palette = pal;
+        bridge.weapon = e.weapon;
+      }
       if (isWallRicochet) {
         this.vfx.emitWallRicochet(p.x, p.y, p.z, nx, nz, pal);
         return;
-      }
-
-      // Bridge close-range (< 2.5m) tracer blind spot so point-blank shots ALWAYS connect barrel to wound!
-      if (e.weapon && e.weapon !== 'rocket') {
-        const hasSrc = e.sourceX !== undefined && e.sourceY !== undefined;
-        const srcX = hasSrc ? e.sourceX! / 32 : 0;
-        const srcZ = hasSrc ? e.sourceY! / 32 : 0;
-        const useLastMuzzle = this.hasLastMuzzle && (!hasSrc || Math.hypot(this.lastMuzzle.x - srcX, this.lastMuzzle.z - srcZ) < 1.35);
-        if (useLastMuzzle || hasSrc) {
-          const mx = useLastMuzzle ? this.lastMuzzle.x : srcX;
-          const my = useLastMuzzle ? this.lastMuzzle.y : p.y;
-          const mz = useLastMuzzle ? this.lastMuzzle.z : srcZ;
-          const dx = p.x - mx, dz = p.z - mz;
-          const dist = Math.hypot(dx, dz);
-          const forwardDot = dx * fx + dz * fz;
-          if (dist > 0.08 && dist < 2.5 && forwardDot > 0) {
-            const bridgeLife = e.weapon === 'plasma' ? 0.085 : 0.075;
-            this.vfx.emitTracer(mx, my, mz, p.x, p.y, p.z, pal, DISCHARGE[e.weapon].width, bridgeLife, 1.10);
-          }
-        }
       }
 
       const isCrit = !!(e.exposedHit || e.precision || e.plateBroken);
@@ -714,6 +768,23 @@ export class AttackEffects {
     } else if (!acid) {
       this.vfx.emitImpact(p.x, p.y, p.z, angle, weaponPalette(e.weapon, this.look), 'medium', false);
     }
+  }
+
+  private flushCloseTracers(): void {
+    for (let i = 0; i < this.bridgeCount; i++) {
+      const { id, end, fx, fz, palette, weapon } = this.bridges[i];
+      for (const tip of this.shotTips) {
+        if (tip.id !== id) continue;
+        const p = tip.point, dx = end.x - p.x, dz = end.z - p.z;
+        const d2 = dx * dx + dz * dz;
+        // Avoid drawing back into the gun or across a missed ricochet.
+        if (d2 > .08 ** 2 && d2 < 2.5 ** 2 && dx * fx + dz * fz > 0) {
+          this.vfx.emitTracer(p.x, p.y, p.z, end.x, end.y, end.z, palette, weapon === 'plasma' ? .136 : DISCHARGE[weapon].width, weapon === 'plasma' ? .085 : .075, 1.10);
+        }
+        break;
+      }
+    }
+    this.bridgeCount = 0;
   }
 
   private acidSplash(x: number, y: number, z: number, angle: number, r: number): void {
@@ -999,6 +1070,7 @@ export class AttackEffects {
 
   update(dt: number, camera: T.Camera, bullets: readonly Bullet[], marineX = Infinity, marineZ = Infinity, marineRadius = 0, targets?: readonly EnemySnapshot[], actorPosition?: (id: number) => T.Vector3 | undefined, strikePosition?: (id: number) => T.Vector3 | undefined, viewport: CombatViewport = FULL_COMBAT_VIEWPORT, game?: DepthGame, motion?: CombatMotion, overclockMs = 0): void {
     if (this.disposed) return;
+    if (this.bridgeCount) this.flushCloseTracers();
     if (dt <= 0) {
       if (this.elite.visible || this.hostileWarningMesh.count > this.nativeCount)
         this.finish(this.hostileWarningMesh, this.elite.draw(this.hostileWarningMesh, this.nativeCount, 0));
@@ -1019,54 +1091,78 @@ export class AttackEffects {
         this.dummy.position.copy(p); this.dummy.quaternion.copy(camera.quaternion);
         this.forward.set(Math.cos(b.request.angle), 0, Math.sin(b.request.angle)).applyQuaternion(this.dummy.quaternion.invert());
         this.dummy.quaternion.copy(camera.quaternion); this.dummy.rotateZ(Math.atan2(this.forward.y, this.forward.x));
-        this.dummy.scale.set(.264, .133, 1); this.dummy.updateMatrix();
+        this.dummy.scale.set(.40, .21, 1); this.dummy.updateMatrix();
         this.hostileMesh.setMatrixAt(hostile, this.dummy.matrix); this.hostileMesh.setColorAt(hostile, WHITE);
         (this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile, this.options.reducedMotion ? 0 : b.life, b.request.angle, 0, 0);
         (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, 0);
         (this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++, 1);
         this.dummy.position.set(p.x, .051, p.z); this.dummy.rotation.set(-Math.PI / 2, 0, -b.request.angle);
-        this.dummy.scale.set(.16, .08, 1); this.dummy.updateMatrix();
+        this.dummy.scale.set(.23, .12, 1); this.dummy.updateMatrix();
         this.hostileMesh.setMatrixAt(hostile, this.dummy.matrix); this.hostileMesh.setColorAt(hostile, WHITE);
         (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, -1);
         (this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++, 1);
       } else if (b.kind === 'player' || grenade) {
+        // Pellets share a shot ID. Keep their common muzzle until they
+        // spread, so no trail ever connects two different pellets.
+        if (!grenade && id !== 'rocket' && id !== 'shotgun' && b.request.mutationShotId) {
+          for (const tip of this.shotTips) {
+            if (tip.id !== b.request.mutationShotId) continue;
+            tip.point.copy(p);
+            break;
+          }
+        }
         // Razor-tapered VfxRibbonPool needle clamped strictly to muzzle distance (never pokes through marine!)
         const profile = DISCHARGE[id];
         const vel = b.request.speed / 32;
-        const rawReach = Math.min(2.1, Math.max(0.42, vel * profile.exposure * (1 + overclock * 0.35)));
+        const exhaust = !grenade && id === 'rocket';
+        const plasma = !grenade && id === 'plasma';
+        const exposure = exhaust ? .092 : plasma ? .081 : profile.exposure;
+        const fuseTrail = grenade ? Math.min(.18, Math.max(0, 1.1 - b.life), 1.5 / Math.max(vel, .01)) : 0;
+        const rawReach = grenade ? vel * fuseTrail :
+          Math.min(plasma || exhaust ? 2.85 : 2.1, Math.max(.42, vel * exposure * (1 + overclock * .35)));
         const ax = Math.cos(b.request.angle), az = Math.sin(b.request.angle);
         const pal = grenade ? 'pyro' : weaponPalette(id, this.look);
-        const tracerW = grenade ? 0.064 : profile.width;
+        const tracerW = grenade ? .108 : exhaust ? .43 : plasma ? .46 : profile.width;
         const distFromMuzzle = b.visualMuzzle
           ? Math.hypot(p.x - b.visualMuzzle.x, p.z - b.visualMuzzle.z)
           : rawReach;
-        const reach = (b.kind === 'player' && b.life === 2 && b.visualMuzzle)
-          ? distFromMuzzle
-          : Math.min(rawReach, distFromMuzzle);
+        const reach = Math.min(rawReach, distFromMuzzle);
+        let bid = this.bulletIds.get(b);
+        if (bid === undefined) {
+          bid = this.nextBulletId++;
+          this.bulletIds.set(b, bid);
+        }
+        if (grenade) {
+          this.vfx.upsertPersistentStamp(`fuse:${bid}`, {
+            kind: StampKind.Fuse, palette: 'pyro', follow: true, x: p.x, y: p.y, z: p.z,
+            scale: .86, hdr: 1.07, progress: 1 - b.life / 1.1,
+            fadeInSec: .04, fadeOutSec: .04,
+          });
+        }
         if (reach > 0.08) {
           const forwardDot = b.visualMuzzle
             ? (p.x - b.visualMuzzle.x) * ax + (p.z - b.visualMuzzle.z) * az
             : 1;
           if (forwardDot > 0) {
-            const tailX = (b.kind === 'player' && b.life === 2 && b.visualMuzzle) ? b.visualMuzzle.x : p.x - ax * reach;
-            const tailZ = (b.kind === 'player' && b.life === 2 && b.visualMuzzle) ? b.visualMuzzle.z : p.z - az * reach;
-            // Grenade tracer follows parabolic vertical velocity slope
-            const tailY = grenade ? grenadeHeight(b.life + 0.045) : (b.kind === 'player' && b.life === 2 && b.visualMuzzle ? b.visualMuzzle.y : p.y);
-            let bid = this.bulletIds.get(b);
-            if (bid === undefined) {
-              bid = this.nextBulletId++;
-              this.bulletIds.set(b, bid);
-            }
-            // Keyed persistent bullet tracer: silky-smooth continuity across frames (zero 0.024s blink!).
+            // Correct for the distance between the animated barrel and the
+            // logical lane. The wake leaves the bore, then straightens out.
+            const m = b.visualMuzzle;
+            const attach = m ? 1 - T.MathUtils.smoothstep(distFromMuzzle, rawReach, rawReach + .64) : 0;
+            const tailX = p.x - ax * reach + (m ? (m.x - p.x + ax * distFromMuzzle) * attach : 0);
+            const tailZ = p.z - az * reach + (m ? (m.z - p.z + az * distFromMuzzle) * attach : 0);
+            const tailY = grenade ? grenadeHeight(b.life + fuseTrail) : p.y;
+            // Flight is already interpolated by the projectile renderer.
+            // A second interpolation leaves the wake behind fast rounds.
             this.vfx.upsertPersistentRibbon(`bullet:${bid}`, {
-              palette: pal,
+              palette: pal, follow: true,
+              profile: exhaust ? RibbonProfile.Exhaust : plasma ? RibbonProfile.Plasma : RibbonProfile.Stroke,
               x0: tailX, y0: tailY, z0: tailZ,
               x1: p.x, y1: p.y, z1: p.z,
-              w0: tracerW * 0.30, w1: tracerW,
+              w0: tracerW * (exhaust || plasma ? 1 : .30), w1: tracerW,
               orient: RibbonOrient.CameraFacing,
               inkWidth: 0.06,
               hdr: 1.08,
-              fadeInSec: 0.035,
+              fadeInSec: .016,
               fadeOutSec: 0.085,
             });
           }
@@ -1246,7 +1342,9 @@ export class AttackEffects {
 
   clear(): void {
     this.nativeCount = 0; this.elite.clear(); this.lastStrikeOwner = -1; this.wallQueue.length = 0;
-    this.hasLastMuzzle = false; this.rocketTrails.clear(); this.liveRockets.clear();
+    for (const tip of this.shotTips) tip.id = '';
+    this.muzzleCursor = this.bridgeCount = 0;
+    this.rocketTrails.clear(); this.liveRockets.clear();
     this.shooters.clear(); this.activeShooters.clear(); this.stableWarnings.length = 0;
     for (const warning of this.nativeWarnings) warning.active = false;
     this.unionCount.value = 0; this.bossWarning = null;
