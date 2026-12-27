@@ -164,7 +164,8 @@ export function infiniteResults(run: InfiniteSnapshot, time: string, best: strin
   const advice = fatal?.power === 'ring' ? 'Cross either edge of the ring before the pulse.'
     : fatal?.power === 'lance' ? 'Step out of the beam lane before it fires.'
     : fatal?.source === 'acid-pool' ? 'Move off the warning ring before the acid lands.'
-    : fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'spitter' ? 'Sidestep the shot or take cover.' : '';
+    : fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'quillback' ? 'Take cover before the quill volley.'
+     : fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'spitter' ? 'Move across the shot or take cover.' : '';
   return `<section class="panel infinite-panel infinite-results screen-enter" aria-labelledby="infinite-title">
     <header class="infinite-header">
       <div><span class="eyebrow">${infiniteMark} Infinite</span>
