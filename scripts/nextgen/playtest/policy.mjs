@@ -177,7 +177,7 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
   };
   return {
     recipe(build) {
-      if(policy==='random')return undefined;
+      if(policy==='random'||policy==='weapons')return undefined;
       if(policy==='playstyle'){
         const unowned=LIVE_STATION_LINKS.filter(id=>!build.stationCards?.includes(id));
         if(!unowned.length)return undefined;
@@ -196,6 +196,11 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
       // A promised part that swaps an ability out is weighed against a fresh Core, not taken blindly.
       const followed = offer => step && offer.key === step.card && pursues(policy, step.link);
       const score = offer => {
+        // A separate coverage run gives weapon forms and Legends first refusal
+        // without changing the existing focused cohort or its combat controller.
+        if (policy === 'weapons' && (isWeaponCardOffer(offer) || isLegendOffer(offer))) {
+          return offer.division === preferredDivision ? 16 : 15;
+        }
         if(policy==='flight-deck'&&['return-pad','cold-crossing'].includes(offer.key))return 20;
         if(followed(offer))return step.stage === 'part' && offer.replaces ? 7.5 : step.stage === 'link' ? 13 : 11;
         if((policy==='ice-stitch'||policy==='flight-deck')&&!build?.cryoChill&&

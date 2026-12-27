@@ -58,7 +58,7 @@ assert(!(options.realtime&&options.assisted),'Passive live observation cannot re
 assert([...RIGS,'mixed'].includes(rig), 'Preferred Division must be breacher/cryo/pyro/arc/mixed');
 const parentPolicy = resumed?.parent.policy ?? 'focused';
 const policy = options.policy ?? parentPolicy, preferredDivision = rig === 'mixed' ? null : rig;
-assert(['focused','random','flight-deck','ice-stitch','playstyle'].includes(policy), 'Invalid draft policy');
+assert(['focused','random','flight-deck','ice-stitch','playstyle','weapons'].includes(policy), 'Invalid draft policy');
 if (resumed) assert.equal(policy, parentPolicy, 'Cannot change draft policy while resuming');
 const draft = createDraftPolicy(policy, seed, preferredDivision);
 draft.restore(resumed?.state.draftPolicyState);

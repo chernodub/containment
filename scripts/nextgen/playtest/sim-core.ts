@@ -167,7 +167,7 @@ export type SimOptions = {
     hazard?: 'never' | 'healthy' | 'always';
     rig: RigId | 'mixed';
     liaison?:'none'|'match';
-    policy?: 'focused' | 'random' | 'ice-stitch' | 'flight-deck' | 'playstyle';
+    policy?: 'focused' | 'random' | 'ice-stitch' | 'flight-deck' | 'playstyle' | 'weapons';
     fixedBuild?: {
         id: string;
         kit: AbilityKit;

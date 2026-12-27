@@ -1,4 +1,4 @@
-export const draftPolicyName = run => ['focused','random','playstyle'].includes(run.policy) ? run.policy : 'historical';
+export const draftPolicyName = run => ['focused','random','playstyle','weapons','ice-stitch','flight-deck'].includes(run.policy) ? run.policy : 'historical';
 export const preferredDivisionOf = run => Object.hasOwn(run,'preferredDivision') ? run.preferredDivision : run.rig === 'mixed' ? null : run.rig ?? null;
 export const startingModeOf = run => run.startingMode ?? (run.legacy ? 'preset' : 'draft');
 export const draftGroup = run => `${draftPolicyName(run)}:${preferredDivisionOf(run) ?? 'mixed'}:${startingModeOf(run)}`;
@@ -39,19 +39,31 @@ export function lateDraftPicks(runs) {
 export function summarizeDrafts(runs) {
   const cards = new Map(), pickedTiers=[], overclocks=[];
   for(const run of runs){
+    const picked = new Set();
     let overclockCount=0;
     for(const draft of run.drafts??[]){
       for(const offer of draft.offers){
-        const row=cards.get(offer.key)??{key:offer.key,offered:0,picked:0,winsWhenPicked:0};
+        const row=cards.get(offer.key)??{key:offer.key,offered:0,picked:0,winsWhenPicked:0,trackedRuns:0,triggeredRuns:0,triggerEvents:0};
         row.offered++;
         if(offer.key===draft.chosenKey){
           row.picked++;
+          picked.add(offer.key);
           row.winsWhenPicked+=Number(run.outcome==='complete');
           pickedTiers.push(offer.tier);
           overclockCount+=Number(offer.class==='overclock');
         }
         cards.set(offer.key,row);
       }
+    }
+    // A card can be leveled several times. Count its room receipts once per run.
+    // Older reports and native captures can omit the diagnostic counters entirely.
+    const tracked = (run.rooms ?? []).filter(room => room.boonProcCounts);
+    if (tracked.length) for (const key of picked) {
+      const row = cards.get(key);
+      const events = tracked.reduce((sum, room) => sum + (room.boonProcCounts['boon:' + key] ?? 0), 0);
+      row.trackedRuns++;
+      row.triggeredRuns += Number(events > 0);
+      row.triggerEvents += events;
     }
     if(Array.isArray(run.drafts))overclocks.push(overclockCount);
   }
