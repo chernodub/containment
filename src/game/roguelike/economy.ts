@@ -24,7 +24,7 @@ const DETOURS = {
  2: {name:'Early salvage',risk:'Salvage approach',reward:'Collect 45 credits now'},
  6: {name:'Field requisition',risk:'Costs 70 credits',reward:'Restore 25 armor and take two grenades now'},
  10: {name:'Exposed workshop',risk:'Alternate combat approach · costs 180 credits',reward:'Upgrade an installed augment now'},
- 14: {name:'Warden cache',risk:'Fight a Warden and its escort in the next room',reward:'Earn 160 credits on clear'},
+ 14: {name:'Carrier cache',risk:'Fight an extra Carrier escort',reward:'Earn 160 credits on clear'},
  17: {name:'Secure the capacitor',risk:'Charge an extra relay under fire',reward:'Leave with a full Overdrive charge'},
 } as const;
 export const fieldWorkshopDepth = 10;
