@@ -321,32 +321,45 @@ const railDirections = [-1.25, .02, .62, 1.35, 3.8].flatMap(rise =>
   Array.from({length:12}, (_,i) => {
     const phi=i*Math.PI/6;
     return new T.Vector3(Math.cos(phi),rise,Math.sin(phi));
-  }));
+  })).concat(new T.Vector3(0,1,0), new T.Vector3(0,-1,0));
 type StandingBounds = { floor: number; top: number };
 type Extremity = {joint: number; local: T.Vector3; weight: number};
 const healthContours = new WeakMap<T.BufferGeometry,Extremity[][]>();
 const contourPoint=new T.Vector3(), contourJoint=new T.Vector3();
 
 export function prepareHealthContour(object:T.SkinnedMesh){
-  const contour=new Int32Array(railDirections.length);
-  const extents=new Float32Array(contour.length).fill(-Infinity);
+  // The Brute's knuckles can swing from below the chest to well above
+  // the head. Sample each rigid claw independently of the idle hull.
+  const geometry=object.geometry;
+  const joints=geometry.getAttribute('skinIndex'), weights=geometry.getAttribute('skinWeight');
+  const stride=railDirections.length;
+  let size=stride;
+  const offsets=object.skeleton.bones.map(bone=>{
+    if(!/^claw[lr]$/i.test(bone.name))return 0;
+    size+=stride;
+    return size-stride;
+  });
+  const contour=new Int32Array(size).fill(-1);
+  const extents=new Float32Array(size).fill(-Infinity);
+  function sample(point:T.Vector3,index:number,offset:number){
+    for(let j=0;j<stride;j++){
+      const extent=point.dot(railDirections[j]);
+      if(extent>extents[offset+j]){
+        extents[offset+j]=extent;
+        contour[offset+j]=index;
+      }
+    }
+  }
   return {
     add(point:T.Vector3,index:number){
-      for (let j=0;j<contour.length;j++){
-        const extent=point.dot(railDirections[j]);
-        if(extent>extents[j]){
-          extents[j]=extent;
-          contour[j]=index;
-        }
-      }
+      sample(point,index,0);
+      if(size===stride)return;
+      const offset=offsets[joints.getX(index)];
+      if(offset)sample(point,index,offset);
     },
-    save(palms?: Iterable<number>){
-      const geometry=object.geometry;
-      const joints=geometry.getAttribute('skinIndex'), weights=geometry.getAttribute('skinWeight');
+    save(){
       const indices=new Set(contour);
-      // A raised fist can overtake the crest even if it wasn't on the
-      // outline at rest. Include its existing grip samples in both ranks.
-      if(palms)for(const index of palms)indices.add(index);
+      indices.delete(-1);
       const samples=[...indices].map(index=>{
         const bind=new T.Vector3().fromBufferAttribute(geometry.getAttribute('position'),index)
           .applyMatrix4(object.bindMatrix);
@@ -493,7 +506,6 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
     let radial = 0, top = -Infinity, floor = Infinity;
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
     const contour=material.userData.authoredActorFinish?prepareHealthContour(object):undefined;
-    let raisedHands: number[] | undefined;
     if (family === 'brute' && rank !== 'boss' && !material.userData.authoredActorFinish) {
       radial = BRUTE_IDLE_FIT.radius * asset.scale.x;
       top = (rank === 'elite' ? BRUTE_IDLE_FIT.eliteTop : BRUTE_IDLE_FIT.top) * asset.scale.y;
@@ -536,14 +548,6 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
           }
         }
       }
-      if (soles && rig === 'brute') {
-        raisedHands = [];
-        for (const [joint,samples] of soles) {
-          if (/^(hand|wrist)/i.test(object.skeleton.bones[joint].name)) {
-            for (const sample of samples) raisedHands.push(sample.index);
-          }
-        }
-      }
       if (talons) {
         const pads = [];
         for (const [joint, vertices] of talons) {
@@ -579,7 +583,7 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
     const scale = Number(object.userData.k11RankScale) || 1;
     if (material.userData.authoredActorFinish && Number.isFinite(floor)) {
       const bounds = authoredStandingBounds.get(family) ?? {};
-      contour?.save(raisedHands);
+      contour?.save();
       bounds[rank] = {floor, top};
       authoredStandingBounds.set(family, bounds);
     }
