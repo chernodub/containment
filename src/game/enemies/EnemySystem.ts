@@ -702,6 +702,7 @@ export class EnemySystem {
       }
       enemy.repositionRemainingMs=Math.max(0,enemy.repositionRemainingMs-timerDelta);
       enemy.stunRemainingMs=Math.max(0,enemy.stunRemainingMs-timerDelta);
+      if(!enemy.stunRemainingMs)enemy.wallStunAngle=undefined;
       if(enemy.hitSlowRemainingMs>0){
         enemy.hitSlowRemainingMs=Math.max(0,enemy.hitSlowRemainingMs-timerDelta);
         if(enemy.hitSlowRemainingMs===0)enemy.hitSlowMultiplier=1;
@@ -738,7 +739,7 @@ export class EnemySystem {
         0,
         enemy.decisionCooldownRemainingMs - timerDelta,
       );
-      if(enemy.champion!=='matron')enemy.specialCooldownMs=Math.max(0,enemy.specialCooldownMs-timerDelta/this.#rest);enemy.chargeMs=Math.max(0,enemy.chargeMs-timerDelta);
+      if(enemy.champion!=='matron')enemy.specialCooldownMs=Math.max(0,enemy.specialCooldownMs-timerDelta/this.#rest);if(enemy.champion!=='warden')enemy.chargeMs=Math.max(0,enemy.chargeMs-timerDelta);
       if(enemy.windupMs>0){enemy.windupMs=Math.max(0,enemy.windupMs-timerDelta);if(enemy.windupMs===0){
        if(enemy.pendingAttack==='spit' && shoots(enemy.type)){
          events.push(freezeEvent({type:'hazard-attack',elite:enemy.elite,enemyId:enemy.id,enemyType:enemy.type,
@@ -844,6 +845,10 @@ export class EnemySystem {
       enemy.stepStartX=enemy.x;enemy.stepStartY=enemy.y;
       enemy.yieldMs=Math.max(0,(enemy.yieldMs??0)-movementDelta);
       if(!this.#launched?.(enemy.id)){this.#holdReadyContact(enemy,player);this.#integrate(enemy,movementDelta,player,events);}
+      if(enemy.champion==='warden'&&enemy.chargeMs>0){
+        enemy.chargeMs=Math.max(0,enemy.chargeMs-movementDelta);
+        if(enemy.chargeMs<1e-8)enemy.chargeMs=enemy.moveVx=enemy.moveVy=0;
+      }
     }
     if(movementDelta>0){
       // I13: discover oversized boss neighbors once; ordinary-only queries retain their28-unit bound.
@@ -1902,13 +1907,15 @@ export class EnemySystem {
       desiredVy*=0.5;
     }
     const profile=enemyMassProfile(enemy.type,{elite:enemy.elite,champion:enemy.champion,fodder:enemy.fodder});
-    // A planted Ram releases from its locked heading. Residual pursuit
-    // velocity would carry the horns sideways out of the painted lane.
-    const blend=enemy.chargeMs>0&&enemy.type==='ram'?1:1-Math.exp(-profile.accel*(deltaMs/1_000));
-    enemy.moveVx+=(desiredVx-enemy.moveVx)*blend;
+    // Both Ram and Warden release on the painted heading. Only the
+     // Warden counts down its remaining charge after the movement sweep.
+     const wardenCharge=enemy.champion==='warden'&&enemy.chargeMs>0;
+     const lockedCharge=wardenCharge||enemy.type==='ram'&&enemy.chargeMs>0;
+     const blend=lockedCharge?1:1-Math.exp(-profile.accel*(deltaMs/1_000));
+     enemy.moveVx+=(desiredVx-enemy.moveVx)*blend;
     enemy.moveVy+=(desiredVy-enemy.moveVy)*blend;
     const moveSpeed=Math.hypot(enemy.moveVx,enemy.moveVy);
-    const scale = Math.min(deltaMs / 1_000,enemy.chargeMs>0?Infinity:distance/(moveSpeed||1));
+    const scale = Math.min((wardenCharge?Math.min(deltaMs,enemy.chargeMs):deltaMs) / 1_000,enemy.chargeMs>0?Infinity:distance/(moveSpeed||1));
     let movementX = enemy.moveVx * scale;
     let movementY = enemy.moveVy * scale;
     if(this.#slick?.(enemy)&&!enemy.chargeMs){
