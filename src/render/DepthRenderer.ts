@@ -125,6 +125,7 @@ const UNIT=32;
 const PREPARATION_CANCELLED=Symbol('graphics-generation-replaced');
 export type RoomPreparationTiming={room:string;started:number;total:number;phases:Record<string,number>;compilePasses:number;textureUploads:number;programsBefore:number;programsAfter:number;materialProfiles:number};
 type Corpse={
+ admission?:{bone:T.Object3D;last:T.Vector3;offset:T.Vector3};
  model:ActorModel;id:number;x:number;y:number;age:number;pendingEffect?:GameEffect;startDeath?:GameEffect;
  fallbackDuration?:number;fallbackHeld?:boolean;fallbackCollapse?:(age:number)=>void;evictAge?:number;
 };
@@ -1170,6 +1171,9 @@ export class DepthRenderer {
     this.pincerPresentation.releaseActor(existing);
     motionDeathCue=actorDeathCue(existing);
     existing.root.userData.motionDeathCue=motionDeathCue;
+    // Retain the last displayed chest before the lethal snapshot moves the root.
+    const bone=this.actors.has(effect.id)&&motionDeathCue!=='frost'?existing.root.getObjectByName('chest'):undefined;
+    const admission=bone?{bone,last:new T.Vector3().setFromMatrixPosition(bone.matrixWorld),offset:new T.Vector3()}:undefined;
     existing.root.position.set(x,0,z);
     freezeCorpse(existing);
     // A lethal contact can start a launch after this receipt in the same tick.
@@ -1177,7 +1181,7 @@ export class DepthRenderer {
     const startDeath=!existing.groundedDeath&&!existing.root.userData.broodPod?effect:undefined;
     this.actors.delete(effect.id);this.releaseChargeTrack(effect.id);
     corpseEffectOwned=true;
-    this.corpses.push({startDeath,pendingEffect:effect,model:existing,id:effect.id,x,y:z,age:0});
+    this.corpses.push({startDeath,admission:startDeath?admission:undefined,pendingEffect:effect,model:existing,id:effect.id,x,y:z,age:0});
     this.bodyImpacts.expect(effect.id,effect.pod?'crawler':effect.guardian??effect.family??existing.root.name.replace('alien-',''),existing.root,x,z,effect.vx??0,effect.vy??0,existing.bodyClass?.kg);
     this.trimCorpses(true);
    }
@@ -1535,6 +1539,8 @@ export class DepthRenderer {
  private startDeaths(game:DepthGame,dt:number){
   this.ragdolls.reduced=!!this.motionQuery?.matches;
   for(const c of this.corpses){
+   // Undo the presentation correction before fitting or advancing physics.
+   if(c.admission)c.model.root.position.sub(c.admission.offset);
    if(c.pendingEffect || c.age===0){
     c.model.damage?.finish(this.remains.release,c.model.root.userData.motionDeathCue==='frost',game.flight(c.id)?.speed??0);
    }
@@ -1564,6 +1570,23 @@ export class DepthRenderer {
   for(const c of this.corpses){
    c.age+=dt;
    const position=this.ragdolls.position(c.id);
+   const blend=c.admission;
+   if(blend&&position){
+    const {bone,last,offset}=blend;
+    bone.updateWorldMatrix(true,false);
+    const e=bone.matrixWorld.elements;
+    // A held launch can deliver several native steps at admission. Ease only
+    // that discontinuity, leaving ongoing flight and solver contacts intact.
+    const dx=e[12]-last.x,dz=e[14]-last.z,gap=Math.hypot(dx,dz);
+    if(c.age<.14&&gap>.075&&gap<.6&&offset.lengthSq()===0){
+     offset.set(-dx,0,-dz);
+    }
+    offset.multiplyScalar(Math.exp(-12*dt));
+    if(offset.lengthSq()<1e-6)offset.set(0,0,0);
+    c.model.root.position.add(offset);
+    last.set(e[12]+offset.x,e[13],e[14]+offset.z);
+    if(c.age>=.14&&offset.lengthSq()===0)c.admission=undefined;
+   }else if(blend)c.admission=undefined;
    setActorLOD(c.model.root,true);
    c.model.setDeathAge?.(c.age);
    if(c.model.root.userData.broodPod&&!position){
