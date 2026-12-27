@@ -4,11 +4,8 @@ import type { DepthRenderer } from '../../render/DepthRenderer';
 import { AI, DISH, PILOT } from '../../game/campaign/screenplay';
 import { getCampaign, projectWorld } from '../gameAdapter';
 import { CryoCanopy } from './CryoCanopy';
-import { tapes } from '../../game/campaign/recordings';
+import { isPassengerMessage, passengerMessages } from '../../game/campaign/recordings';
 import './campaign.css';
-
-const passengers = [tapes[1], tapes[2], tapes[4]];
-const attachmentKey = 'meridian.attachment';
 
 const markup = `
   <div class="scene-vignette"></div>
@@ -84,7 +81,6 @@ export class CampaignHud {
   private head = {x: 0, y: 0, visible: false};
   private next: HTMLElement;
   private skip: HTMLElement;
-  private attachment = -1;
   private lastBeat = '';
 
   constructor(private game: DepthGame, private renderer: DepthRenderer, parent: HTMLElement, review: () => void,
@@ -108,6 +104,15 @@ export class CampaignHud {
     this.speaker = find('.scene-speaker');
     this.speech = find('.scene-subtitles p');
     this.instrument = find('.scene-instrument');
+    // Keep arrow navigation within the selector. X still uses the console after
+    // choosing a tape or comparing readings, including when outside its radius.
+    this.instrument.addEventListener('keydown', event => {
+      if (event.code !== 'KeyX' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || !this.ready()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.game.interact();
+      this.renderer.canvas.focus({preventScroll: true});
+    });
     this.saveNote = find('.scene-save');
     this.warning = find('[role=alert]');
     this.consent = ['#turn-title','#turn-warning','.scene-interlock button','#turn-stop']
@@ -211,32 +216,24 @@ export class CampaignHud {
       set(this.warning, action?.turnKey ? this.consent : '');
       if (!action?.aimDish && document.activeElement === this.dial) this.renderer.canvas.focus({preventScroll: true});
       this.tuner.hidden = !action?.aimDish;
-      const seed = game.expedition.run.seed;
-      if (frame.opening || beat === 'uplink-send') {
-        this.attachment = -1;
-        try { sessionStorage.removeItem(attachmentKey); } catch { /* memory only */ }
-      }
       this.instrument.innerHTML = instrumentFor(beat);
+      const passenger = frame.message && passengerMessages[frame.message];
       if (beat === 'uplink-send') {
-        this.instrument.innerHTML = '<label>Attach a message <select><option>None</option>' +
-          passengers.map(([,name]) => `<option>${name}</option>`).join('') + '</select></label><span></span>';
+        this.instrument.innerHTML = '<label>Attach a message <select><option value="">None</option>' +
+          Object.entries(passengerMessages).map(([id, [,name]]) => `<option value="${id}">${name}</option>`).join('') +
+          '</select></label><span aria-live="polite"></span>';
         const menu = this.instrument.querySelector('select')!;
+        const text = this.instrument.querySelector('span')!;
+        menu.value = frame.message ?? '';
+        set(text, passenger?.[3] ?? '');
         menu.onchange = () => {
-          this.attachment = menu.selectedIndex - 1;
-          set(this.instrument.querySelector('span')!, passengers[this.attachment]?.[3] ?? '');
-          try { sessionStorage.setItem(attachmentKey, seed + '/' + this.attachment); } catch { /* memory only */ }
+          const message = isPassengerMessage(menu.value) ? menu.value : undefined;
+          if (game.attachMessage(message)) set(text, message ? passengerMessages[message][3] : '');
         };
-      } else if (['uplink-ack','brake-cold','names'].includes(beat)) {
-        try {
-          const saved = sessionStorage.getItem(attachmentKey);
-          if (saved) this.attachment = passengers.findIndex((_, i) => saved === seed + '/' + i);
-        } catch { /* memory only */ }
-        const passenger = passengers[this.attachment];
-        if (passenger) {
-          const [,name, pod] = passenger;
-          if (beat === 'brake-cold') this.instrument.innerHTML = `<b>${name}</b><span>${pod} · Asleep</span><span>Consent to purge · Never asked</span>`;
-          else this.instrument.innerHTML += `<span>${beat === 'names' ? 'In memory of' : 'Message received from'} ${name}</span>`;
-        }
+      } else if (passenger && ['uplink-ack','brake-cold','names'].includes(beat)) {
+        const [,name, pod] = passenger;
+        if (beat === 'brake-cold') this.instrument.innerHTML = `<b>${name}</b><span>${pod} · Asleep</span><span>Consent to purge · Never asked</span>`;
+        else this.instrument.innerHTML += `<span>${beat === 'names' ? 'In memory of' : 'Message received from'} ${name}</span>`;
       }
       this.instrument.hidden = !this.instrument.firstElementChild;
       host.toggleAttribute('data-pod', !!pod);
@@ -248,7 +245,7 @@ export class CampaignHud {
     if (!this.saveNote.hidden) {
       this.saveNote.toggleAttribute('data-warning', !saved);
       if (this.saveNote.title !== game.checkpointNote) this.saveNote.title = game.checkpointNote;
-      set(this.saveNote, saved ? 'Checkpoint saved' : status === 'unavailable' ? 'Saving unavailable'
+      set(this.saveNote, saved ? 'Checkpoint saved' : status === 'superseded' ? 'Checkpoint changed in another tab · Saving stopped' : status === 'unavailable' ? 'Saving unavailable'
         : status === 'clear-failed' ? 'Couldn’t remove old save' : 'Save failed · Progress at risk');
     }
     if (action?.turnKey) this.travel.style.transform = 'scaleX(' + frame.progress + ')';

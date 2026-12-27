@@ -1,12 +1,13 @@
 import type { StoryTemplateId } from '../roguelike/storyRooms';
 import { dialogueId } from './dialogue';
+import type { PassengerMessage } from './recordings';
 import { DISH, sceneFor, type Beat, type Line, type SceneStage, type Site } from './screenplay';
 import voiceDurations from './voiceDurations.json';
 
 /** A room boundary, never a serialised script or a client-supplied command. */
 export type CampaignCheckpoint = 'wake' | 'meridian' | 'after' | 'armed';
 export type CampaignFrame = Readonly<Pick<Meridian,
-  'room' | 'stage' | 'seconds' | 'time' | 'beat' | 'line' | 'action' | 'current' | 'revision' |
+  'room' | 'stage' | 'seconds' | 'time' | 'beat' | 'line' | 'action' | 'current' | 'revision' | 'message' |
   'quiet' | 'progress' | 'bearing' | 'authorized' | 'opening' | 'unarmed' | 'destroyed' | 'lineIndex' | 'lineAge' | 'inReach' | 'distance' | 'transcript'>>;
 const TURN_SECONDS = 2.4;
 const takeSeconds: Readonly<Record<string, number>> = voiceDurations;
@@ -42,7 +43,7 @@ export class Meridian {
   armoryGuard?: 'warden' | 'matron';
   private committed: boolean;
 
-  constructor(saved?: CampaignCheckpoint) {
+  constructor(saved?: CampaignCheckpoint, public message?: PassengerMessage) {
     this.committed = saved === 'armed';
   }
   get authorized() { return this.committed; }

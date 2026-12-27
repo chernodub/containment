@@ -21,3 +21,10 @@ export const MARA_VALE = tapes[1][3];
 export const OREN_VALE = tapes[2][3];
 export const LIN_KO = tapes[4][3];
 export const TALA_MORI = tapes[7][3];
+
+/** Only the three recordings heard by the time the uplink is repaired. */
+export const passengerMessages = {mara: tapes[1], oren: tapes[2], lin: tapes[4]} as const;
+export type PassengerMessage = keyof typeof passengerMessages;
+export function isPassengerMessage(value: unknown): value is PassengerMessage {
+  return typeof value === 'string' && Object.hasOwn(passengerMessages, value);
+}

@@ -1,4 +1,5 @@
 import type { CampaignCheckpoint } from '../campaign/Meridian';
+import { isPassengerMessage, type PassengerMessage } from '../campaign/recordings';
 import { sceneFor } from '../campaign/screenplay';
 import { ROOM_STORY_ROUTE } from './storyRooms';
 import { MAX_ACTIVE_ENEMIES } from '../constants';
@@ -137,6 +138,7 @@ export function paymentSignature(build: BuildState, id: string): string | undefi
 export type ProtocolCheckpoint = RunCheckpoint & Readonly<{
   ownership?: {runId:string; revision:number};
   campaign?: CampaignCheckpoint;
+  passengerMessage?: PassengerMessage;
   protocolTriggers?:Partial<ProtocolTriggers>;
   lastProtocolOutcomes?:LastProtocolOutcomes;
   heldSpread?:HeldSpread;
@@ -229,7 +231,7 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
     if (!exactRecord(stamp, ['runId','revision']) || typeof stamp.runId !== 'string' ||
         !/^[0-9a-f]{32}$/.test(stamp.runId) || !boundedNumber(stamp.revision, 1, Number.MAX_SAFE_INTEGER, true)) return false;
   }
-  const optional = ['ownership','campaign','abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed'].filter(key=>Object.hasOwn(value,key));
+  const optional = ['ownership','campaign','passengerMessage','abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed'].filter(key=>Object.hasOwn(value,key));
   if (!exactRecord(value, ['version', 'savedAt', 'run', 'build', 'resources', ...optional]) || !isValidCheckpointExtensions(value) ||
     value.version !== 1 || !boundedNumber(value.savedAt, 0, Number.MAX_SAFE_INTEGER, true) ||
     !validRun(value.run) ||
@@ -237,6 +239,10 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
     !isValidBuildState(value.build) ||
     !isValidRunResources(value.resources) || value.resources.health <= 0) {
     return false;
+  }
+  if (Object.hasOwn(value, 'passengerMessage')) {
+    if (!value.campaign || !isPassengerMessage(value.passengerMessage) ||
+        !ROOM_STORY_ROUTE.slice(0, value.run.completedNodeIds.length).some(room => room.templateId === 'transmission-chamber')) return false;
   }
   if (Object.hasOwn(value, 'campaign')) {
     const {run, campaign} = value;
