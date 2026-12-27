@@ -40,9 +40,12 @@ void main(){
                     max(texture2D(suitDepth,uv+vec2(0,px.y)).r,texture2D(suitDepth,uv-vec2(0,px.y)).r));
   float edge=step(1.,outside);
   vec2 paint=texture2D(optics,uv).rg;
-  vec3 suit=mix(vec3(.16,.23,.27),rigColor,paint.g);
-  suit=mix(suit,vec3(.08,.72,.80),paint.r);
-  gl_FragColor=vec4(mix(suit,vec3(.008,.014,.018),edge),mix(1.,max(edge*.90,.47+.41*max(paint.r,paint.g)),hostile));
+  // Frozen carapaces are pale blue like the visor. Keep the obscured
+  // torso dark enough to separate the two, retaining the rig shoulder.
+  vec3 base=mix(vec3(.16,.23,.27),vec3(.035,.065,.09),hostile);
+  vec3 suit=mix(base,rigColor,paint.g);
+  suit=mix(suit,vec3(.08,.83,.94),paint.r);
+  gl_FragColor=vec4(mix(suit,vec3(.008,.014,.018),edge),mix(1.,max(edge*.95,.73+.23*max(paint.r,paint.g)),hostile));
   #include <colorspace_fragment>
 }`;
 
