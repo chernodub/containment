@@ -16,6 +16,10 @@ Watch the shadows as the marine passes a machine. In the Atrium, light passes be
 
 At an open lock, the next room colours the threshold. In Awakening Bay, cold blue from the passenger vault cuts into the amber recovery hall. At the last pressure door the light comes from two hot conductors beneath the inspection covers. The gap between the moving leaves sets the width of the light, including while the marine cranks the lift by hand.
 
+![The doors in Awakening Bay and Manual Control, closed at left and open at right](figures/expedition-doors.webp)
+
+*The doors are staged with the wave paused. Above, the blue light picks out the treads into the vault. Below, the two rails lead into the overload floor.*
+
 ## The twenty story rooms
 
 The [map plan](../../src/game/maps/contract.ts) names pairs of hatches in wave order. The third value in each pair is how many crawlers enter before the group switches sides. The [director](../../src/game/waves/EncounterDirector.ts) resolves named entries against the open breaches. If one is closed, the original seeded split takes over for that wave. At Service Shaft Landing, the two side galleries take priority to avoid a long detour around the lift. The strip beneath each gallery vents pressure opposite the actual landing. If all three positions on the rail are blocked, the group can enter at its assigned hatch. The opening, scripted packs, counts, timing and encounter rewards keep their own rules. Awakening Bay retains its tutorial.
