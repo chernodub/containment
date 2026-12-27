@@ -843,6 +843,11 @@ export class EvolutionRuntime {
     }
     if (this.last && this.linkUntil > this.now) {
       const liveAnchor = this.h.targets().find(t => t.id === this.last!.id && t.health > 0);
+      const anchor = liveAnchor ?? this.last;
+      if ((this.locks.get('circuit') ?? 0) <= this.now) {
+        const next = this.h.targets().find(t => t.id !== anchor.id && t.health > 0 && distance(anchor, t) <= 340 && this.h.visible(anchor, t));
+        if (next) draw('circuit-anchor', next, 14, this.linkUntil - this.now, undefined, { id: 'weapon-circuit', tier: 1 });
+      }
       if (liveAnchor) draw('circuit-anchor', liveAnchor, 24, this.linkUntil - this.now, undefined, { id: 'weapon-circuit', tier: 2 });
     }
     if (this.bird)

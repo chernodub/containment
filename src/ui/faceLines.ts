@@ -15,8 +15,8 @@ export const CARD_FACE: Readonly<Record<string, string>> = Object.freeze({
   // Weapon evolutions
   'weapon-rime': 'Pause between shots to freeze and scatter ice',
   'weapon-flare': 'Ignite enemies, then shoot them again to detonate',
-  'weapon-sleet': 'Keep hitting one enemy to freeze and spray ice',
-  'weapon-circuit': 'Shock enemies between your last two hits',
+  'weapon-sleet': 'Triple hits spray ice · freeze every 1.2 s',
+  'weapon-circuit': 'Link hits ≤340 apart · 0.35 s cooldown',
   'weapon-fuse': 'Every third shot plants a delayed firebomb',
   'weapon-driver': 'Every fourth shot pierces and launches a shockwave',
   'weapon-gravity': 'Pull a crowd together, then hurl it apart',
