@@ -1,3 +1,4 @@
+import {skipSeen} from '../campaign/replay';
 import {SPECIALIZATIONS} from '../../game/combat/specializations';
 import {outfitRecap} from '../headquarters/workshop';
 import {isWeaponCard, WEAPON_BOONS} from '../../game/roguelike/weaponCards';
@@ -1400,9 +1401,10 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const recruited=legacyRig?undefined:debriefLiaison(game,fieldRecord,fieldChange);
   const earlyLoss=!complete&&game.difficulty==='standard'&&game.node.depth<6&&fieldRecord&&fieldRecord.runs>=2&&fieldRecord.bestSector<=6;
   const profile=earlyLoss?'Choose difficulty':recruited?`New expedition · ${DIVISIONS[recruited].short} liaison`:'New expedition';
+  const replay=game.campaign && !complete ? `<button id="skip-seen" class="quiet" aria-pressed="${skipSeen}">Skip seen dialogue · ${skipSeen?'On':'Off'}</button>` : '';
   const shortcut=complete?'':`<button id="retry-rig" class="secondary">${legacyRig?'Retry preset':'Quick start'}</button>`;
   const aside=debriefRecipe(game,shownStationLinks);
-  const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
+  const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}${replay}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
   const report = complete ? undefined : incomingDamageReport(game, stats);
   const dialogue=game.campaign?pauseRoomRecords(game, playback):'';

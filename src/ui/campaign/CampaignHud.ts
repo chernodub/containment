@@ -1,3 +1,4 @@
+import { replayLine } from './replay';
 import type { DepthGame } from '../../DepthGame';
 import type { DepthRenderer } from '../../render/DepthRenderer';
 import { AI, DISH, PILOT } from '../../game/campaign/screenplay';
@@ -193,6 +194,7 @@ export class CampaignHud {
       }
       return;
     }
+    if (this.ready() && replayLine(frame)) this.game.advanceDialogue();
     const {beat, seconds, action, line} = frame;
     const pod = beat === 'sealed' || beat === 'cracked' || beat === 'opening' ? beat : null;
     if (this.lastBeat !== beat) {

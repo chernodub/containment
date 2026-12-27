@@ -1,3 +1,4 @@
+import {skipSeen,toggleReplay} from '../campaign/replay';
 import {EXPEDITION_BOONS} from '../../game/difficulty';
 import {HeadquartersStore, HQ_KEY, equipped, launchName, canUpgrade} from '../headquarters/progress';
 import {HeadquartersScreen, headquartersStatus} from '../headquarters/screen';
@@ -556,6 +557,12 @@ export function createScreens(context: ScreenContext) {
         const card=root.querySelectorAll<HTMLButtonElement>('[data-mutation]')[index];
         (card&&!card.disabled?card:root.querySelector<HTMLButtonElement>('[data-mutation]:not(:disabled)'))?.focus({preventScroll:true});
       }});
+    listen('skip-seen',()=>{
+      toggleReplay();
+      const button=el('skip-seen');
+      button.setAttribute('aria-pressed',String(skipSeen));
+      button.textContent='Skip seen dialogue · '+(skipSeen?'On':'Off');
+    });
     listen('retry-rig',()=>{playUiCue(audio,'confirm');start(false,true,activeLiaison());});
     listen('claim',()=>openReward());
     // Passing on a Cache takes the same path as an empty one.
