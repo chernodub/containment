@@ -691,9 +691,7 @@ export class DepthGame {
  streaming:!!this.survival,crawlerWallQueue:this.difficulty!=='story'||this.node.depth>=4,crawlerBiteCap:this.crawlerPressureRoom?2:undefined,readySeed:this.expedition.run.seed,spitWindupMs:this.condition?.id==='dark'?650:500,slick:p=>this.roomCondition?.slick(p)??false,
  difficulty,ordinaryIdleScale:this.difficulty!=='story'&&this.node.depth>=14?.85:1,
  openingWindup:!this.survival&&this.node.depth===0?1.5:1,lateDifficulty:this.node.depth>=10,canSeePlayer:(a,b)=>this.hasClearShot(a,b),launched:id=>this.mutations?.isLaunched(id)??false,immovables:()=>{const q=this.boss.snapshot;return q.active?[{x:q.x,y:q.y,radius:92,health:q.health},...q.nests.map(n=>({x:n.x,y:n.y,radius:28,health:n.health}))]:[];},balance:this.survival?.director.balance??progressionFor(this.node),roomSpeedMultiplier:this.activeHazard==='swift'?DRAFT_TUNING.hazard.enemySpeed:1,roomHealthMultiplier:this.activeHazard==='brood'?DRAFT_TUNING.hazard.enemyHealth:1,wardenOpeningAim:this.expedition.run.version===3?(enemy,player)=>{
-  const shutter=this.relayShutter;
-  if(!shutter)return wardenOpeningAim(this.geometry,enemy,player);
-  if(enemy.x>shutter.x+shutter.width&&player.x<shutter.x&&segmentIntersectsRect(enemy,player,shutter))return player;
+  if(!this.relayShutter)return wardenOpeningAim(this.geometry,enemy,player);
  }:undefined,canCommit:(enemy,player,others,attack,attempting)=>{
   if(this.storyFirstHold&&(enemy.type==='brute'||enemy.type==='carrier')&&
    [...others].some(other=>other.id!==enemy.id&&(other.type==='brute'||other.type==='carrier')&&
@@ -723,7 +721,21 @@ export class DepthGame {
     clear:point=>canTraverseExpedition(this.geometry,player,point,this.player.radius)&&
      !this.abilities?.blocksMovement(player,point,this.player.radius),
    }:undefined);
- },canAttack:(a,b)=>(!this.relayShutter||!segmentIntersectsRect(a,b,this.relayShutter))&&(ranged(a.type)?canTraverseExpedition(airspace(this.geometry),a,b,a.type==='quillback'?QUILL_RADIUS:SPITTER_PROJECTILE_RADIUS):hasClearExpeditionShot(this.geometry,a,b))&&!this.abilities?.blocksMovement(a,b,0),chargeObstacle:(id,from,to,radius)=>{
+ },canAttack:(a,b)=>{
+   const shutter=this.relayShutter;
+   if(shutter&&segmentIntersectsRect(a,b,shutter))return false;
+   return (ranged(a.type)?canTraverseExpedition(airspace(this.geometry),a,b,a.type==='quillback'?QUILL_RADIUS:SPITTER_PROJECTILE_RADIUS):hasClearExpeditionShot(this.geometry,a,b))&&
+     !this.abilities?.blocksMovement(a,b,0);
+ },chargeObstacleAim:(id,from,player)=>{
+   const shutter=this.relayShutter;
+   if(!shutter||id!==this.rackShutter?.wardenId||player.x>=shutter.x)return;
+   // Target the near face so ordinary sight and cover checks still apply.
+   const x=shutter.x+shutter.width+0.01;
+   if(from.x<=x||!segmentIntersectsRect(from,player,shutter))return;
+   const crossingY=from.y+(player.y-from.y)*(x-from.x)/(player.x-from.x);
+   const y=Math.max(shutter.y,Math.min(shutter.y+shutter.height,crossingY));
+   if(Math.hypot(x-from.x,y-from.y)<=ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000)return {x,y};
+ },chargeObstacle:(id,from,to,radius)=>{
    const shutter=this.relayShutter;
    if(!shutter||id!==this.rackShutter?.wardenId||!segmentIntersectsRect(from,to,
      {x:shutter.x-radius,y:shutter.y-radius,width:shutter.width+2*radius,height:shutter.height+2*radius}))return false;

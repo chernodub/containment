@@ -92,6 +92,7 @@ export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:numbe
   crawlerWallQueue?:boolean;
   canCommit?: (enemy: EnemyCommitment, player: EnemyPlayerState, others: Iterable<EnemyCommitment>, attack: 'melee'|'ranged'|'charge', attempting?:boolean)=>boolean;
   canAttack?: (from:EnemyPlayerState & {type:StandardEnemyId},to:EnemyPlayerState)=>boolean;
+  chargeObstacleAim?: (enemyId:number,from:EnemyPlayerState,player:EnemyPlayerState)=>TacticalPoint|undefined;
   route?: (enemy: EnemyPlayerState & {radius:number}, player:EnemyPlayerState) => EnemyPlayerState|null;
   chargeObstacle?: (enemyId:number, from: {x:number;y:number}, to: {x:number;y:number}, radius:number) => boolean;
   /** Synchronous probe. Both points are borrowed for the duration of this call. */
@@ -405,6 +406,7 @@ export class EnemySystem {
   readonly #spatialEnemies: SpatialEnemy[] = [];
   readonly #listeners = new Set<(event: EnemyEvent) => void>();
   readonly #chargeObstacle?: EnemySystemOptions['chargeObstacle'];
+  readonly #chargeObstacleAim?: EnemySystemOptions['chargeObstacleAim'];
   // Streamed decks enforce their moving bounds through canMove. Keep legacy
   // world clamps for fixed rooms, including the standalone enemy simulation.
   readonly #streaming: boolean;
@@ -471,6 +473,7 @@ export class EnemySystem {
     this.#readySeed=options.readySeed??0;
     this.#wardenOpeningAim=options.wardenOpeningAim;
     this.#chargeObstacle=options.chargeObstacle;
+    this.#chargeObstacleAim=options.chargeObstacleAim;
     this.#canMove = options.canMove;
     this.#streaming = !!options.streaming;
     this.#canSeePlayer=options.canSeePlayer;this.#launched=options.launched;this.#immovables=options.immovables;
@@ -2407,10 +2410,14 @@ export class EnemySystem {
       this.#windUpSpit(enemy,target,events);
       return;
     }
-    if(this.#balance.specials&&(enemy.champion==='warden'||enemy.role===undefined&&enemy.type==='brute'&&enemy.elite)&&enemy.specialCooldownMs===0&&distance>110&&distance<340&&Math.abs(player.y-enemy.y)<=144&&this.#canAttack?.(enemy,player)!==false){
+    const obstacleAim=enemy.champion==='warden'&&enemy.specialCooldownMs===0
+      ?this.#chargeObstacleAim?.(enemy.id,enemy,player):undefined;
+    if(this.#balance.specials&&(enemy.champion==='warden'||enemy.role===undefined&&enemy.type==='brute'&&enemy.elite)&&
+       enemy.specialCooldownMs===0&&(obstacleAim||distance>110&&distance<340&&Math.abs(player.y-enemy.y)<=144)&&
+       this.#canAttack?.(enemy,obstacleAim??player)!==false){
      if(!this.#permitsAttack(enemy,player,'charge'))return;
-     if(enemy.firstWardenCharge&&distance>240)return;
-     const openingAim=enemy.firstWardenCharge?this.#wardenOpeningAim?.(enemy,player):undefined;
+     if(enemy.firstWardenCharge&&!obstacleAim&&distance>240)return;
+     const openingAim=obstacleAim??(enemy.firstWardenCharge?this.#wardenOpeningAim?.(enemy,player):undefined);
      if(enemy.firstWardenCharge&&!openingAim&&distance>200)return;
      const windup=enemy.champion==='warden'?850:this.#balance.chargeWindupMs??850,cooldown=enemy.champion==='warden'?4600:this.#balance.chargeCooldownMs??4600;
      let aim=openingAim??player;
