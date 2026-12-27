@@ -665,11 +665,14 @@ export class EvolutionRuntime {
       this.h.strike(v, echoDmg, 'mirror-self');
     });
   }
-  meteorBarrage(count: number) {
+  meteorBarrage(count: number, spend?: () => boolean) {
     for (let i = 0; i < count; i++)
       this.later(i * 250, () => {
         const pack = this.near(this.h.player(), 500, 6);
         if (!pack.length) return;
+        // The meter stays full until a warning has a target. Room reset drops pending timers.
+        if (spend && !spend()) return;
+        spend = undefined;
         const p = copy(pack[i % pack.length]);
         this.h.fx('meteor', p, 125, 240, undefined, { id: 'red-giant', tier: 3, stacks: count });
         this.later(240, () => this.blast(p, 125, 85, 'fire', 'burn', 'red-giant', 0, undefined, { id: 'red-giant', tier: 3, stacks: count }));

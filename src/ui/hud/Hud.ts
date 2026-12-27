@@ -408,6 +408,9 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             value = `Casting ${seconds(s.castRemainingMs)}`;
         else if (s.activeRemainingMs > 0)
             value = seconds(s.activeRemainingMs);
+        else if (entry.slot === 'tactical' && s.ready && snapshot.overdrive.roomLimited &&
+                 snapshot.overdrive.charge >= 1 && game.combat.build.mutations.includes('red-giant'))
+            value = 'SPENDS V';
         else if (overdrive)
             value = snapshot.overdrive.roomLimited && snapshot.overdrive.charge >= 1 ? (isInfiniteGame(game) ? 'NEXT LEVEL' : 'NEXT ROOM') : snapshot.overdrive.ready ? 'READY' : `${Math.floor(clamp(snapshot.overdrive.charge) * 100)}%`;
         else if (!s.ready)
