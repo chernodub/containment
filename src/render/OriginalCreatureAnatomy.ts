@@ -253,9 +253,9 @@ export function originalCreatureIdentity(root: T.Group, kind: string, elite: boo
     update(time: number, windup: number, champion: string | undefined, exposed: boolean, alpha: number, dead: boolean) {
       if (!dead) select(skin, champion ? 'boss' : elite ? 'elite' : 'base');
       if(champion==='warden' && !dead && !spill && skin.variants.boss) {
-        spill=wardenMawSpill(root,skin.mesh,skin.variants.boss);
+        spill=wardenMawSpill(root);
       }
-      spill?.(champion==='warden' && windup>0 && !dead);
+      spill?.(champion==='warden' && !dead ? windup : 0);
       if (queen) {
         const dt = previousTime === undefined ? 0 : T.MathUtils.clamp(time - previousTime, 0, .05);
         previousTime = time;
@@ -272,7 +272,7 @@ export function originalCreatureIdentity(root: T.Group, kind: string, elite: boo
     reset() {
       select(skin, elite ? 'elite' : 'base', true);
       previousTime = undefined;
-      spill?.(false);
+      spill?.(0);
       mesh.visible = false;
       for (const name of ['Dissolve', 'Status', 'Opening', 'Windup', 'Champion', 'Exposed', 'Death']) uniforms['identity' + name].value = 0;
       uniforms.identityStageLight.value = uniforms.identityPulse.value = uniforms.identityAlpha.value = 1;

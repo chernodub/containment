@@ -222,6 +222,7 @@ export class BroodStudy {
   private pose?:StudyPose;
   private cast:T.SkinnedMesh[]=[];
   private halo?:T.Object3D;
+  private spill?:T.Object3D;
   private time=0;
   private elapsed=0;
   private rise=1;
@@ -282,7 +283,7 @@ export class BroodStudy {
     for(const mesh of this.cast)mesh.castShadow=false;
     this.cast.length=0;
     if(this.actor)this.pool.release(this.actor);
-    this.actor=this.halo=undefined;
+    this.actor=this.halo=this.spill=undefined;
   }
 
   private settle(reduced:boolean){
@@ -310,6 +311,8 @@ export class BroodStudy {
     // Lock the lens to the neutral envelope for the entire take, even
     // when a claw crosses the rim.
     this.settle(reduced);
+    // The first Warden pose creates its deck reflection on the shared Brute rig.
+    if(id==='warden')this.spill=actor.root.getObjectByName('warden-maw-spill');
     actor.root.updateMatrixWorld(true);
     const box=new T.Box3(),point=new T.Vector3();
     actor.root.traverseVisible(mesh=>{
@@ -472,7 +475,7 @@ export class BroodStudy {
     const ratio=renderer.getPixelRatio(),target=renderer.getRenderTarget();
     const test=renderer.getScissorTest(),shadows=renderer.shadowMap;
     const enabled=shadows.enabled,needsUpdate=shadows.needsUpdate;
-    const halo=this.halo,visible=halo?.visible;
+    const halo=this.halo,visible=halo?.visible,spill=this.spill,lit=spill?.visible;
     renderer.getViewport(this.viewport);
     renderer.getScissor(this.scissor);
     try{
@@ -483,6 +486,7 @@ export class BroodStudy {
       shadows.enabled=true;
       shadows.needsUpdate=!sample;
       if(halo)halo.visible=false;
+      if(spill)spill.visible=false;
       this.relief.apply();
       renderer.render(this.scene,camera);
       ctx.globalAlpha=1/(sample+1);
@@ -493,6 +497,7 @@ export class BroodStudy {
       if(sample)camera.clearViewOffset();
       this.relief.restore();
       if(halo)halo.visible=visible!;
+      if(spill)spill.visible=lit!;
       renderer.setViewport(this.viewport);
       renderer.setScissor(this.scissor);
       renderer.setScissorTest(test);
