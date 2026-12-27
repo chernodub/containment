@@ -31,6 +31,7 @@ import {el} from '../shell';
 import {syncFullscreenControls} from '../fullscreen';
 import {icon} from '../icons';
 import {controlsScreen,escapeHtml,titleScreen} from './initialTemplates';
+import {mountFirstMenu} from './title/keyArt';
 import type {PauseTab} from './templates';
 import * as secondary from './templates';
 import '../styles/screens.css';
@@ -785,7 +786,10 @@ export function createScreens(context: ScreenContext) {
       if(archive) openChapters=[...archive.querySelectorAll('details[open]')].map(chapter=>chapter.id);
       resultExpanded=root.querySelector<HTMLDetailsElement>('.result-details')?.open??resultExpanded;
     }
-    juice.keep(root,()=>{root.innerHTML=html;});
+    juice.keep(root,()=>{
+      if(isMenu && root.querySelector('.asset-loading-art')) mountFirstMenu(root,html);
+      else root.innerHTML=html;
+    });
     bindConsole(root);
     if(advancedOpen) root.querySelector('.settings-advanced')?.setAttribute('open','');
     if(fieldOpen) root.querySelector('.title-field-record')?.setAttribute('open','');
