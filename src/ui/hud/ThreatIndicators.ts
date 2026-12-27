@@ -37,6 +37,7 @@ type Point = {
 type Marker = {
     node: HTMLDivElement;
     glyph: SVGPathElement;
+    core: SVGPathElement;
     glint: SVGPathElement;
     count: HTMLSpanElement;
     x: number;
@@ -146,6 +147,9 @@ function paintShot(marker: Marker, end: number, charge: number, blocked: boolean
             M${end-5} 25l-4 7 1 -6Z M${end-17} 9l-7 -4 5 1Z`;
         light += `M${end} 16l-5 -7 1 5 -6 -3 7 6 -5 5Z`;
     }
+    // The projected warning for an offscreen shooter is its own SVG. Keep
+    // the lock visible through the gaps, ending at the same cover clip.
+    setHudAttribute(marker.core, 'd', span > 96 ? `M16 15.1H${end}v1.8H16Z` : '');
     setHudAttribute(marker.glyph, 'd', ink);
     setHudAttribute(marker.glint, 'd', light);
 }
@@ -215,15 +219,17 @@ export class ThreatIndicators {
             type.setAttribute('viewBox', '0 0 32 32');
             type.setAttribute('class', 'threat-type');
             const glyph = document.createElementNS(NS, 'path');
+            const shotCore = document.createElementNS(NS, 'path');
+            shotCore.setAttribute('class', 'shot-core');
             const glint = document.createElementNS(NS, 'path');
             glint.setAttribute('class', 'shot-glint');
-            type.append(glyph, glint);
+            type.append(shotCore, glyph, glint);
             const count = document.createElement('span');
             count.className = 'threat-count';
             count.hidden = true;
             node.append(chevron, type, count);
             host.append(node);
-            this.markers.push({ node, glyph, glint, count, x: 0, y: 0, radius: 18, active: false });
+            this.markers.push({ node, glyph, core: shotCore, glint, count, x: 0, y: 0, radius: 18, active: false });
             this.candidates.push({ ids: [], id: 0, kind: 'standard', score: -Infinity, distance: 0, angle: 0, edgeAngle: 0, count: 0, attacking: false, inFlight: false, shotAngle: 0, shotCharge: -1, tactical: '', approaching: false, point: { x: 0, y: 0, visible: false } });
         }
         for (let i = 0; i < 4; i++) {
