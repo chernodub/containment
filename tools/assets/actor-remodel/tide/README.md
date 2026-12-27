@@ -24,10 +24,11 @@ After approving the models, refresh affected cards from a production build. Use 
 ```sh
 npm run studio -- --creature-cards --out=artifacts/brood-cards
 npm run studio -- --only='^(specimen-|route-threat-)'
+node tools/assets/actor-remodel/tide/roster.mjs
 npm run build
 ```
 
-The second command updates the archive portraits and route cutouts. Include any affected lesson, reward or workshop pictures in the selection when a pictured body changes. Inspect the creatures from the game camera in [the desktop capture scenarios](../../../../scripts/nextgen/README.md) as well as in the headquarters viewer.
+The second command updates the archive portraits and route cutouts. The third rebuilds [the roster](../../../../docs/readme/specimens.webp) from the approved portraits and self-hosted Barlow. Include any affected lesson, reward or workshop pictures in the selection when a pictured body changes. Inspect the creatures from the game camera in [the desktop capture scenarios](../../../../scripts/nextgen/README.md) as well as in the headquarters viewer.
 
 ## Anatomy and motion
 
