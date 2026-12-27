@@ -42,7 +42,7 @@ import {contractFor, contractIndex, CONTRACT_ENDS} from '../../game/roguelike/co
 import {junctionConsequence, runHeader} from '../../game/roguelike/shipConditions';
 import {roomBackdrop, routeVignette} from './routeVignettes';
 import {storyRoomFor} from '../../game/roguelike/storyRooms';
-import {getClosingLessons, fittedCardName, hazardCost, hazardReward, getDamageCredit, getSuitCredit, getWeaponInventory, getAbilities, getRunStats, getRoomOpening, getRouteThreat, getShipCondition} from '../gameAdapter';
+import {getClosingLessons, fittedCardName, hazardCost, hazardReward, getDamageCredit, getSuitCredit, getWeaponInventory, getAbilities, getRunStats, getRoomOpening, getRouteOpening, getShipCondition} from '../gameAdapter';
 import {icon} from '../icons';
 import {boonIcon} from '../boonPresentation';
 import {augmentUpgradeOutcome, boonDescription, boonSummary, capstoneChecklist, capstoneShortfall, offeredHandling, handlingStatRows, rewardCardModel, LATE_TOOL_NOTE} from '../boonBenefits';
@@ -940,8 +940,9 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         const routeArt = firstJunction && detour ? (salvage ? 'brood' : 'plate-breaker')
           : direct && game.node.depth===2 ? 'locker' : legacyArt ?? vignette;
         const showOpening = !routeArt || routeArt==='protected-passage';
+        const opening = getRouteOpening(game, destination, salvage);
         const threat = showOpening && (run.runStructure || game.difficulty==='story' || run.version!==3)
-          ? getRouteThreat(game,destination,salvage) : undefined;
+          ? opening?.[0] : undefined;
         const changes:string[] = [];
         const repair = (amount:number) => gain(inventory.health,amount,100,'HP','Health full');
         const grenades = (count:number) => gain(inventory.grenades,count,6,count===1||inventory.grenades===5?'grenade':'grenades','Grenades full');
@@ -956,10 +957,8 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         else if (direct) changes.push(workshop?'Keep all your credits':'Keep your supplies');
         const balance = inventory.credits - (cost ?? 0);
         const blocked = workshop && salvage && !augment ? 'Requires an eligible augment' : `Need ${-balance} CR`;
-        if (threat && !workshop && !disabled && changes.length < 2) {
-          const depleted = inventory.health <= 55 && inventory.armor <= 10;
-          changes.push(`${depleted ? 'Low suit · ' : ''}First contact · ${threat}`);
-        }
+        const depleted = inventory.health <= 60 && inventory.armor <= 10;
+        const lineup = !workshop && !disabled && !branching && opening?.map(id=>id[0].toUpperCase()+id.slice(1)).join(' · ');
         const subtitle = variant ?? (cost ? 'Alternate approach' : risk) ?? ROOM_KIND_LABELS[destination.kind];
         const terms = condition ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
         const label = workshop ? (direct?'Medical bay':augment?'Augment upgrade':'Workshop') : undefined;
@@ -975,6 +974,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
           </span>
           <span class="route-approach">
             <span class="route-option-subtitle"><b>${branching?'Next stop':'Next fight'}</b> ${escapeHtml(subtitle)}</span>
+            ${lineup?`<small class="${depleted?'route-risk':''}">${depleted?'Low suit · ':''}Opening wave · ${escapeHtml(lineup)}</small>`:''}
             ${terms}
             ${firstJunction&&risk?`<small class="route-later"><b>Sector ${GUARDIAN_ROUTE_DEPTH+1}</b> ${escapeHtml(risk)}</small>`:''}
             ${consequence&&!firstJunction?`<small>Later · ${escapeHtml(consequence)}</small>`:''}
