@@ -105,7 +105,7 @@ class BroodHinges {
   fire() { this.release = 1; }
   deflect() { this.shield = 1; }
 
-  advance(dt: number, moving: number, anticipation: number, reduced: boolean, turn = 0, speed?: number) {
+  advance(dt: number, moving: number, anticipation: number, reduced: boolean, turn = 0, speed?: number, stridePhase?: number) {
     if (dt <= 0) return;
     const phase = this.phase, progress = this.progress, slide = this.slide;
     this.clock += dt * .71;
@@ -118,6 +118,10 @@ class BroodHinges {
       if (travelling) this.stride += dt * (speed === undefined ? 1.8 : speed / slide.advance);
       const shift = -Math.cos(TAU * this.stride) * this.blend * (reduced ? .35 : 1);
       slide.bone.position.copy(slide.base).addScaledVector(slide.axis, shift);
+    } else if (stridePhase !== undefined && this.species === 'harrier') {
+      this.stride = 2 * (stridePhase - .186);
+    } else if (stridePhase !== undefined && this.channel) {
+      this.stride = stridePhase;
     } else {
       this.stride += dt * (1.45 + .85 * this.blend);
     }
@@ -143,13 +147,18 @@ class BroodHinges {
       ? Math.sin((1-this.shield)*Math.PI*2.7)*this.shield*this.shield*(reduced ? .32 : 1) : 0;
     // Two downstrokes carry the ascent. Hold the leading edge high before
     // the last fold. Both ranks and all frame rates follow native windup.
-    const flying = this.species === 'harrier' && phase === 'windup' && !reduced;
+    const harrier = this.species === 'harrier';
+    const flying = harrier && phase === 'windup' && !reduced;
     const stroke = flying ? T.MathUtils.smoothstep(progress, 0, .20) *
       (1 - T.MathUtils.smoothstep(progress, .81, 1)) : 0;
     for (let i=0; i<this.joints.length; i++) {
       const {bone, axis, flex} = this.joints[i];
       const idle = flex.idle * Math.sin(TAU * (this.clock * flex.rate - flex.lag));
-      const walk = flex.walk * Math.sin(TAU * (this.stride * flex.rate - flex.lag)) + (flex.trim ?? 0);
+      // The hindfeet push off during the first downstroke. Drive the
+      // second from the same advancing run clip, including a reload chase.
+      const walk = harrier && flex.bank
+        ? 8 + flex.walk * Math.cos(TAU * (this.stride - flex.lag * .68))
+        : flex.walk * Math.sin(TAU * (this.stride * flex.rate - flex.lag)) + (flex.trim ?? 0);
       const oscillation = T.MathUtils.lerp(idle, walk, this.blend) * (1 - .73 * this.wind);
       // Raise the outside spar through a turn. A bank shortens the
       // downstroke so the low wing still clears the deck.

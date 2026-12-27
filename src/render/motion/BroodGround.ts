@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-type Guide = { child?: T.Bone; local: T.Vector3; pad: number };
+type Guide = { chain: T.Bone[]; local: T.Vector3; pad: number };
 type Pivot = {
   joint: T.Bone;
   chain: T.Object3D[];
@@ -22,7 +22,15 @@ export function broodGround(root: T.Object3D, skin: T.SkinnedMesh) {
   for (const bone of skin.skeleton.bones) {
     const contact = bone.userData.deckContact;
     if (!contact) continue;
-    const joint = contact.parent ? bone.parent : bone;
+    // Resolve from the tip back to the articulation once. The longer
+    // serial pads roll as one piece at the shin during a gait transition.
+    const chain: T.Bone[] = [];
+    let joint: T.Object3D | null = bone;
+    const depth = contact.depth ?? (contact.parent ? 1 : 0);
+    for (let i = 0; i < depth && joint instanceof T.Bone; i++) {
+      chain.push(joint);
+      joint = joint.parent;
+    }
     if (!(joint instanceof T.Bone)) continue;
     let pivot = pivots.find(p => p.joint === joint);
     if (!pivot) {
@@ -32,7 +40,7 @@ export function broodGround(root: T.Object3D, skin: T.SkinnedMesh) {
       pivots.push(pivot);
     }
     for (const xyz of contact.local) {
-      pivot.guides.push({child: contact.parent ? bone : undefined, local: new T.Vector3().fromArray(xyz), pad: xyz[3] ?? 0});
+      pivot.guides.push({chain, local: new T.Vector3().fromArray(xyz), pad: xyz[3] ?? 0});
     }
   }
   if (!pivots.length) return;
@@ -72,9 +80,12 @@ export function broodGround(root: T.Object3D, skin: T.SkinnedMesh) {
         // the first pass may lower a heel towards the deck.
         for (let pass = 0; pass < 3; pass++) {
           let pitch = 0;
-          for (const {child, local, pad} of p.guides) {
+          for (const {chain, local, pad} of p.guides) {
             v.copy(local);
-            if (child) v.multiply(child.scale).applyQuaternion(child.quaternion).add(child.position);
+            for (let i = 0; i < chain.length; i++) {
+              const child = chain[i];
+              v.multiply(child.scale).applyQuaternion(child.quaternion).add(child.position);
+            }
             v.multiply(joint.scale).applyQuaternion(joint.quaternion);
             const level = up.dot(v);
             const gap = level - (floor + pad);

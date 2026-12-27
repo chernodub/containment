@@ -34,6 +34,9 @@ class HunterAttack(Light):
     def pose(self, action, t, seconds):
         if not self._ready:
             return super().pose(action, t, seconds)
+        if action == "m10-run":
+            self.start()
+            return (prowl if species == "reaper" else bound)(self, t)
         stage = action.rsplit("-", 1)[-1]
         f = t * self.TAKES[action][1] + {"windup": 0, "strike": self.w, "recovery": self.w + self.s}[stage]
         self.start()
@@ -238,6 +241,8 @@ elif species in ("spitter", "mortar", "quillback", "siren"):
     prefixes = ("m10-spit-",)
     phases = (("windup", actor.w), ("release", actor.r))
 else:
+    from pursuit import STRIDE, bound, prowl
+
     HunterAttack.w, HunterAttack.s, HunterAttack.hit, HunterAttack.r = (
         (29, 13, 6, 45) if species == "reaper" else (25, 10, 5, 33)
     )
@@ -245,8 +250,10 @@ else:
     prefixes = ("m10-",)
 
 
-def bake(name, method, frames, impact=None, stride=None):
+def bake(name, method, frames, impact=None, stride=None, prepare=None):
     actor.TAKES[name] = method, frames
+    if prepare:
+        prepare(name, frames)
     new_action(arm, name, frames / FPS)
     if impact is not None:
         arm.animation_data.action["m10_impact_seconds"] = impact / FPS
@@ -272,9 +279,17 @@ if species in ("weaver", "choir", "bell", "spitter", "mortar", "quillback", "sir
     bake("m10-windup", "counter", w)
     bake("m10-strike", "counter", s, impact=hit)
     bake("m10-recovery", "counter", r)
+if species in ("weaver", "bell", "choir", "mortar", "quillback", "siren"):
+    from hexapod_motion import CYCLES
+
+    bake("m10-run", "travel", 48, stride=CYCLES[species].stride)
+if species in ("harrier", "reaper"):
+    bake("m10-run", "travel", 48, stride=STRIDE[species])
 if species in ("skate", "leech", "needle", "blister"):
     actor.register_tips()
     bake("m10-run", "travel", 36, stride=actor.stride)
+if species in ("mauler", "bastion", "ram"):
+    bake("m10-run", "travel", 48, stride=actor.WALK[species], prepare=actor.plant_hocks)
 if species == "ram":
     bake("m10-ram-load", "paw", 46)
     bake("m10-ram-charge", "gallop", actor.period, stride=actor.stride)

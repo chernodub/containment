@@ -6,6 +6,7 @@ Imported armature axes +X in front, -Y upright, +Z to the left. MIT.
 import math
 
 from enemy_heavy import CarrierMotion, FWD, UP, SIDE, Keys, minjerk
+from hexapod_motion import carry
 
 
 class Channel(CarrierMotion):
@@ -14,6 +15,9 @@ class Channel(CarrierMotion):
     def __init__(self, arm, species):
         self.species = species
         super().__init__(arm, "carrier")
+
+    def travel(self, action, f, targets):
+        carry(self, f / self.TAKES[action][1], targets)
 
     def channel(self, action, f, targets):
         # The previous idle has already settled on the pad patches. The

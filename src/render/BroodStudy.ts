@@ -51,10 +51,10 @@ const melee: Partial<Record<Species,Stage>> = {
 };
 const strides: Partial<Record<Species,Stage>> = {
   crawler:[.72,0], leech:[.72,.018,1.11], blister:[.727,.04,1.09], skate:[.69,.035,1.46], needle:[.665,0,1.1],
-  stalker:[.79,-.105], viper:[.749,-.115,1.08], reaper:[.79,-.105], harrier:[.67,0,1.45],
-  mortar:[.84,0], spitter:[.86,.041,1.02], siren:[.84,.022,1.08], quillback:[.83,.061,1.07],
-  brute:[.69,.035,1.28], warden:[.65,.03,1.02], mauler:[.74,.03,1.11],
-  bell:[.75,-.04,1.02], choir:[.72,.02,1.04], weaver:[.665,0,1.03],
+  stalker:[.79,-.105], viper:[.749,-.115,1.08], reaper:[.822,-.022,1.1], harrier:[.653,.038,1.69],
+  mortar:[.872,0,1.02], spitter:[.86,.041,1.02], siren:[.836,.013,1.12], quillback:[.795,.066,1.09],
+  brute:[.69,.035,1.28], warden:[.65,.03,1.02], mauler:[.738,.025,1.19],
+  bell:[.762,-.043,1.05], choir:[.721,-.01,1.03], weaver:[.665,-.01,1.03],
 };
 const rest: Stage = [.665,0];
 

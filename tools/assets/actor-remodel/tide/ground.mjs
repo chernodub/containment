@@ -10,9 +10,13 @@ export function deckGuides(id, joints, names, matrices) {
     const bone = joints[i];
     const local = tips.map(([x, y, z, pad = 0]) =>
       [...new Vector3(x, y, z).applyMatrix4(matrices[i]).toArray(), pad]);
-    const parent = pivot !== end;
-    if (parent && !joints[names.get(pivot)].listChildren().includes(bone)) throw Error('Disconnected ' + end);
-    const deckContact = {parent, local};
+    const base = joints[names.get(pivot)];
+    let depth = 0;
+    for (let joint = bone; joint !== base; joint = joint.getParentNode()) {
+      if (!joint) throw Error('Disconnected ' + end);
+      depth++;
+    }
+    const deckContact = depth > 1 ? {depth, local} : {parent: depth === 1, local};
     bone.setExtras({...bone.getExtras(), deckContact});
     return deckContact;
   }
@@ -42,6 +46,7 @@ export function deckGuides(id, joints, names, matrices) {
       guide(valve, valve, [2.771, 4.353*s, 2.147]);
     }
     if (id === 'reaper') {
+      guide('leg_back_lo' + suffix, 'leg_back_lo1' + suffix, [-.205, 1.468*s, .075]);
       const plate = 'mandiblePlate' + suffix;
       guide(plate, plate, [1.305, .334*s, 1.271], [1.271, .424*s, 1.256]);
     }
@@ -79,6 +84,17 @@ export function deckGuides(id, joints, names, matrices) {
     // The rear toes flex under the shooter's weight in recoil.
     if (id === 'spitter') {
       guide('leg_b5' + suffix, 'leg_b6' + suffix, [-2.772, 1.987*s, .013], [-3.09, 2.36*s, .039]);
+    }
+    if (id === 'siren' || id === 'quillback' || id === 'mortar') {
+      // The short serial pad bones travel as a unit. Blend into the first
+      // step by pivoting at the long shin, above the entire rolling sole.
+      const rear = id === 'mortar' ? -.003 : .035;
+      const shin = 'leg_b4' + suffix;
+      guide(shin, 'leg_b5' + suffix, [-2.7, 1.915*s, .122]);
+      guide(shin, 'leg_b6' + suffix, [-2.772, 1.987*s, rear], [-2.845, 1.914*s, .066]);
+      guide(shin, 'leg_b7' + suffix, [-3.09, 2.36*s, .039]);
+      guide('leg_m4' + suffix, 'leg_m6' + suffix, [.169, 3.231*s, .098]);
+      guide('leg_m4' + suffix, 'leg_m7' + suffix, [.19, 3.991*s, .039]);
     }
     if (id === 'weaver' || id === 'bell' || id === 'choir') {
       guide('leg_back.003' + suffix, 'leg_back.004' + suffix, [-5.19, 5.289*s, .058]);

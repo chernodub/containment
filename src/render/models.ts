@@ -611,7 +611,7 @@ export function alien(id:string,elite=false):ActorModel{
    if(!authored.update(visualTime,moving,Math.PI/2-r.root.rotation.y,windup>0,anticipation,false,status.burning,!!status.shocked,speed,runSpeed,threatKind==='spit'&&windup>0,special,specialPhase))r.step(visualTime,windup>0?0:moving,false,speed);
    motion.apply(time,aim,moving,anticipation,windup>0,false,status.burning,!!status.shocked);
    const slideSpeed=id==='viper'&&travel!==undefined?travel/(32*r.assetRoot.scale.x*r.root.scale.x):undefined;
-   hinges?.advance(motion.heldDt,moving,bossCharge>0?1:anticipation,reducedImpact,yawError,slideSpeed);
+   hinges?.advance(motion.heldDt,moving,bossCharge>0?1:anticipation,reducedImpact,yawError,slideSpeed,authored.stridePhase);
    damage?.pose(r.body,motion.heldDt,authored.stridePhase,impulseGain);
    if(kind==='crawler')surface.load(motion.biteEdgeLight);
    const correcting=!(champion==='warden'?wardenRunStride:runStride??customStride)&&authoredShape&&((kind==='stalker'&&motion.inMeleePose)||(kind==='spitter'&&(threatKind==='spit'||spitFollowThrough>0))||(champion==='warden'&&(motion.inMeleePose||!!special)));

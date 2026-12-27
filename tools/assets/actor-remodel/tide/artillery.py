@@ -7,6 +7,7 @@ import math
 from enemy_heavy import FWD, SIDE, UP, Keys, minjerk
 from enemy_light import Light
 from snap import Snap
+from hexapod_motion import scuttle
 
 
 class Artillery(Snap, Light):
@@ -16,7 +17,12 @@ class Artillery(Snap, Light):
         self.species = species
         # The warning is normalized to the simulation clock. The release
         # runs at 60 keys per second, with peak recoil inside the first six.
-        self.w, self.r = {"spitter": (30, 29), "mortar": (41, 32), "quillback": (47, 29), "siren": (52, 33)}[species]
+        self.w, self.r = {
+            "spitter": (30, 29),
+            "mortar": (41, 32),
+            "quillback": (47, 29),
+            "siren": (52, 33),
+        }[species]
         super().__init__(arm, "spitter")
 
     def pose(self, action, t, seconds):
@@ -25,7 +31,9 @@ class Artillery(Snap, Light):
         f = t * self.TAKES[action][1]
         self.start()
         self.targets = {leg["name"]: (leg["ground"].copy(), True) for leg in self.limbs}
-        if self.TAKES[action][0] == "counter":
+        if action == "m10-run":
+            scuttle(self, t)
+        elif self.TAKES[action][0] == "counter":
             self.counter(action, f)
         else:
             getattr(self, self.species)(f + (self.w if action.endswith("release") else 0))
@@ -56,26 +64,59 @@ class Artillery(Snap, Light):
         # The enlarged frill needs space above the forearms. Plant each
         # hand outside the fan. Transfer pressure from the posterior sac
         # through the throat, then cough over both hands on the release.
-        lift = Keys((0,0),(7,-.163,"f"),(18,1,"f"),(27,.88),(30,.83,"f"),
-            (34,.31),(39,-.27,"f"),(49,.057),(59,0))(f)
-        gather = Keys((0,0),(11,1,"f"),(19,1.04),(28,.71),(30,.48),
-            (33,-.74,"f"),(40,.257,"f"),(46,-.082),(52,.018),(59,0))(f)
-        throw = Keys((0,0),(9,-.26),(24,-.62,"f"),(28,-.48),
-            (30,.27),(32,1,"f"),(36,.31),(41,-.159,"f"),(51,.023),(59,0))(f)
-        recoil = Keys((30,0),(34,1,"f"),(42,.18),(47,-.049,"f"),(59,0))(f)
-        self.center_of_mass(.26*throw-.339*recoil,.25*lift-.13*recoil,-.152*lift+.066*recoil)
-        self.local_scale('bum',1+.158*gather,1+.152*gather,1-.045*gather)
-        self.rotate('bum',SIDE,.129*gather)
-        for i,joint in enumerate(('spine','spine1','spine2','neck')):
-            pump=math.exp(-((f-12-i*4.68)/3.06)**2)
-            self.local_scale(joint,1+.167*pump,1+.154*pump,1)
-        self.move('spine2',FWD*(.179*throw))
-        self.move('neck',FWD*(.491*throw))
-        self.move('head',FWD*(.237*throw))
-        self.rotate('neck',SIDE,.035*lift+.125*throw)
-        self.rotate('head',SIDE,.091*lift-.043*throw)
-        self.mandibles(Keys((0,0),(15,.17),(26,.51),(31,1.12,'f'),(35,.91),(41,.175),(54,0))(f))
-        self.spread(f,.314,.537,.602,6,3,52)
+        lift = Keys(
+            (0, 0),
+            (7, -0.163, "f"),
+            (18, 1, "f"),
+            (27, 0.88),
+            (30, 0.83, "f"),
+            (34, 0.31),
+            (39, -0.27, "f"),
+            (49, 0.057),
+            (59, 0),
+        )(f)
+        gather = Keys(
+            (0, 0),
+            (11, 1, "f"),
+            (19, 1.04),
+            (28, 0.71),
+            (30, 0.48),
+            (33, -0.74, "f"),
+            (40, 0.257, "f"),
+            (46, -0.082),
+            (52, 0.018),
+            (59, 0),
+        )(f)
+        throw = Keys(
+            (0, 0),
+            (9, -0.26),
+            (24, -0.62, "f"),
+            (28, -0.48),
+            (30, 0.27),
+            (32, 1, "f"),
+            (36, 0.31),
+            (41, -0.159, "f"),
+            (51, 0.023),
+            (59, 0),
+        )(f)
+        recoil = Keys((30, 0), (34, 1, "f"), (42, 0.18), (47, -0.049, "f"), (59, 0))(f)
+        self.center_of_mass(
+            0.26 * throw - 0.339 * recoil, 0.25 * lift - 0.13 * recoil, -0.152 * lift + 0.066 * recoil
+        )
+        self.local_scale("bum", 1 + 0.158 * gather, 1 + 0.152 * gather, 1 - 0.045 * gather)
+        self.rotate("bum", SIDE, 0.129 * gather)
+        for i, joint in enumerate(("spine", "spine1", "spine2", "neck")):
+            pump = math.exp(-(((f - 12 - i * 4.68) / 3.06) ** 2))
+            self.local_scale(joint, 1 + 0.167 * pump, 1 + 0.154 * pump, 1)
+        self.move("spine2", FWD * (0.179 * throw))
+        self.move("neck", FWD * (0.491 * throw))
+        self.move("head", FWD * (0.237 * throw))
+        self.rotate("neck", SIDE, 0.035 * lift + 0.125 * throw)
+        self.rotate("head", SIDE, 0.091 * lift - 0.043 * throw)
+        self.mandibles(
+            Keys((0, 0), (15, 0.17), (26, 0.51), (31, 1.12, "f"), (35, 0.91), (41, 0.175), (54, 0))(f)
+        )
+        self.spread(f, 0.314, 0.537, 0.602, 6, 3, 52)
 
     def mortar(self, f):
         # The chamber settles aft on the first beat. The siphon elevates

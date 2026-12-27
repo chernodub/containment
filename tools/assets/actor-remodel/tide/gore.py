@@ -113,6 +113,28 @@ class GoreRam(HeavyAttack):
         )
         self.head(0.11 * take + 0.016 * heel, 0.05 * take + 0.037 * heel, yaw=-0.08 * heel)
 
+    def trot(self, a):
+        # A low, side-to-side search between diagonal hoof strikes. Hold
+        # the long horn clear of the deck while the shoulders dip below it.
+        roll = math.cos(a - 0.831)
+        turn = math.sin(a - 0.557)
+        rise = 0.5 - 0.5 * math.cos(2 * a - 0.72)
+        self.trunk(
+            0.121 * math.sin(2 * a - 0.402),
+            -0.45 + 0.258 * rise,
+            -0.104 * roll,
+            pitch=0.108 - 0.04 * rise,
+            yaw=0.081 * turn,
+            roll=0.073 * roll,
+            pelvis=-0.079 * turn,
+        )
+        self.head(
+            0.099 + 0.079 * math.sin(2 * a - 1.02),
+            0.068 + 0.032 * rise,
+            yaw=-0.143 * math.sin(a - 1.464),
+            roll=-0.047 * roll,
+        )
+
     def gallop(self, action, f, boss):
         # The hocks drive the bound, the leading pair take the load half a
         # cycle later. Each hoof has a short independent contact interval.
