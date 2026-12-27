@@ -464,8 +464,13 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   // When every pick advances the same reaction, say it once and leave the diagrams clear.
   const common=projections[0]?.progress;
   const sharedGain=common&&projections.every(p=>p.progress===common)?common:'';
+  const equipped=kitOf(build);
+  const unlockKey=({kind,slot}:DraftOffer)=>kind==='ability'&&slot!=='passive'&&slot!=='weapon'&&!equipped[slot]?SLOT_KEYS[slot]:undefined;
+  const openKeys=[...new Set(offers.flatMap(offer=>unlockKey(offer)??[]))];
   const card=(offer: DraftOffer,index: number)=>{
     const m=modelOf(offer);
+    const passed=openKeys.filter(key=>key!==unlockKey(offer));
+    const passedHint=passed.length?` ${passed.join(' and ')} would stay empty.`:'';
     const legendary=isLegend(offer.key);
     const {projected,after,progress}=projections[index];
     const moves:string[]=[], rules:string[]=[];
@@ -570,21 +575,21 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       +`${swap?`<span class="division-swap"><span>${out}</span>${swap.oldStats?`<span>${escapeHtml(swap.oldStats)}</span>`:''}${carry}${changes}${swap.recipes.map(recipe=>`<span><b>${escapeHtml(recipeHeadline(recipe))}</b> · ${escapeHtml(recipe.changes.join(' · '))}</span>`).join('')}</span>`:''}`
       +`${m.cost?`<span class="division-cost" id="cost-${index}">${escapeHtml(m.cost)}</span>`:''}`
       +`<span class="division-stats">${handling?'':m.inspectRows.map(statRow).join('')}</span>`
-      +`<span class="division-hints">${extra}${m.hints.map(hint=>`<span data-hint="${hint.kind}">${escapeHtml(hint.text)}</span>`).join('')}</span>`
+      +`<span class="division-hints">${passedHint?`<span>${passedHint}</span>`:''}${extra}${m.hints.map(hint=>`<span data-hint="${hint.kind}">${escapeHtml(hint.text)}</span>`).join('')}</span>`
       +m.checklists.map(list=>{
         const move='move' in list && typeof list.move==='string' && list.move!==m.description ? list.move : '';
         return `<span class="capstone-requirements"><b>${escapeHtml(list.name)} requirements${list.afterPick?' after this pick':''}</b>${move?`<span>${escapeHtml(move)}</span>`:''}${checklistRows(list.rows)}</span>`;
       }).join('')
       +'<small class="inspect-guide"><span>← / → Compare cards &nbsp; · &nbsp; I or Esc to close</span><span>Release to close &nbsp; · &nbsp; Press I to keep open</span></small></span></span>';
     const meta=`<span class="cf-meta"><span class="cf-class">${m.className}</span>${capstone||m.fixed?'':`<span class="cf-pips" aria-hidden="true">${Array.from({length:4},(_,i)=>`<i data-filled="${i<=offer.tier}"></i>`).join('')}</span><span class="division-rarity cf-rarity" data-tier="${offer.tier}">${RARITIES[offer.tier].name}</span>`}</span>`;
-    return `<button class="choice-card" data-mutation="${offer.key}"${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
+    return `<button class="choice-card" data-mutation="${offer.key}"${unlockKey(offer)?' data-unlocks="true"':''}${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
       ${rarityFx(capstone?2:tier)}
       <span class="cf-top"><kbd>${index+1}</kbd><span class="cf-issuer">${cacheEmblem(issuer)}<span class="division-band">${m.division.short}</span>${m.partner&&partner?`<span class="cf-pair">×</span>${cacheEmblem(partner)}<span class="division-band">${m.partner.short}</span>`:''}</span>${keyChip(m.keyCap)}</span>
       <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span>${preview}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
       <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(needsEcho&&offer.key==='mirror-self'?'Needs a damaging ability':face.line)}</span>
-      <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)} ${escapeHtml(rules.join(' '))}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
+      <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)}${passedHint} ${escapeHtml(rules.join(' '))}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
       ${detail}
     </button>`;
   };
@@ -605,9 +610,8 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const context=run.bonusDraft?'Bonus pick':`${location}${support}${payout?' &nbsp; / &nbsp; '+payout:''}`;
   const issuer=starting||!source?'starting':source;
   const color=issuer==='starting'?'var(--paper)':rewardSource(issuer).color;
-  const equipped=kitOf(build);
-  const openKeys=offers.flatMap(({kind,slot})=>kind==='ability' && slot!=='passive' && slot!=='weapon' && !equipped[slot] ? [SLOT_KEYS[slot]] : []);
-  const prompt=openKeys.length ? 'Unlock '+[...new Set(openKeys)].join(' / ') : 'Choose one';
+  const keys=openKeys.join(' / ');
+  const prompt=keys?`<span>Unlock ${keys}</span><span class="cf-passed">${keys} still empty</span>`:'Choose one';
   const note=offers.length&&!run.bonusDraft?`<span class="cf-prompt">${prompt}</span>`:'';
   return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}">
     <div class="screen-heading" style="--issuer:${color}">

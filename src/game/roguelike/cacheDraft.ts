@@ -839,7 +839,6 @@ function dealFeaturedCard(build: BuildState, context: CacheContext, offers: Draf
   else if (slot) offers[slot.index] = offer;
 }
 
-/** Three cards (fewer only when the whole game has nothing left to offer). */
 function offerMidpointChoice(build: BuildState, context: CacheContext, offers: DraftOffer[], lead?: string) {
   if ((context.dealerEdition ?? context.stationEdition ?? 0) < ACTION_EDITION ||
       (context.depth !== 8 && context.depth !== 9) || context.bonus || context.elite || context.reward ||
@@ -866,6 +865,7 @@ function offerMidpointChoice(build: BuildState, context: CacheContext, offers: D
   if (cores.length) offers[spare.index] = {...cores[context.seed % cores.length].offer, tier: 0};
 }
 
+/** Three cards (fewer only when the whole game has nothing left to offer). */
 export function draftCache(build: BuildState, context: CacheContext): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(context.seed)) throw new Error('Invalid cache draft');
   const random = rng(context.seed);
