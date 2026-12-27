@@ -1800,7 +1800,14 @@ export class DepthRenderer {
    }
    this.tumbles.get(e.id)?.restore(model);
    const position=this.motion.enemy(e);
-   model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(Math.hypot(e.x-p.x,e.y-p.y),170,260):1);const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(this.options.screenShake,!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);
+   model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}
+   const distanceToSuit=blackout?Math.hypot(e.x-p.x,e.y-p.y):0;
+   model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(distanceToSuit,170,260):1);
+   // Catch the edges of overlapping shells in the suit lamp. Keep the falloff
+   // inside the reveal radius and never trace the contour of a cloaked Stalker.
+   model.setCrowdRim?.(blackout && e.camouflageState !== 'camouflaged'
+    ? .45 * (1 - T.MathUtils.smoothstep(distanceToSuit,100,CONDITION_LIGHT_RADIUS)) : 0);
+   const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(this.options.screenShake,!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);
    const power=e.elitePower?.phase==='warning'?e.elitePower:undefined;
    const lance=power?.id==='lance'?power.remainingMs:0;
    model.setThreat?.(e.windupMs||lance||(e.broodRemainingMs??0),e.broodRemainingMs||lance?'spit':e.pendingAttack,

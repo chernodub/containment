@@ -160,7 +160,10 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
         outgoingLight = mix(outgoingLight, vec3(.42,.72,.83) * (light + .06 + .20 * rim), frost);
       }
       outgoingLight *= actorStageLight * actorCamouflage;
-      outgoingLight += vec3(.64, .79, 1.) * actorReveal * rim * .32;
+      ${marine ? 'outgoingLight += vec3(.64, .79, 1.) * actorReveal * rim * .32;' : `if (actorReveal > 0.) {
+        float grazing = 1. - saturate(dot(normal, normalize(vViewPosition)));
+        outgoingLight += (vec3(.57,.74,.92) * grazing * (.045 + .16 * grazing) + diffuseColor.rgb * .14) * actorReveal;
+      }`}
       ${marine ? '' : SPOTTER_LIGHT}
       ${ACTOR_FLASH_LIGHT}
       ${weaponHitLight(!!uniforms.broodWounds)}
@@ -183,7 +186,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       #include <opaque_fragment>`);
   };
-  const finish = marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v3' : ':authored-actor-finish-v5';
+  const finish = marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v4' : ':authored-actor-finish-v6';
   material.customProgramCacheKey = () => key + (pose ? ':uniform-pose' : '') + finish;
 }
 

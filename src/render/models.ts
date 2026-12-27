@@ -415,6 +415,7 @@ export function alien(id:string,elite=false):ActorModel{
   }
  };
  const model:ActorModel={root:r.root,body:r.body,limbs:[],damage,
+  setCrowdRim:surface.reveal,
   applyCombatFinish(){
    if(swatches)for(let i=0;i<swatches.length;i++)r.materials[i].color.copy(swatches[i]).multiplyScalar(1.44);
   },

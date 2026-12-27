@@ -300,6 +300,7 @@ export function matronModel(): ActorModel {
       player.clearUpper();
       hits.clear();
       effects.reset(!!status.frozen);
+      surface.reveal(0);
       surface.hit(0);
     },
     setDeathAge(seconds) {
