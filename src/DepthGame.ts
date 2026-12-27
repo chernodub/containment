@@ -2851,7 +2851,7 @@ export class DepthGame {
   // Emit lethal hit effects strictly BEFORE corpse events so springs/death-hits observe the fatal blow first.
   if(pendingEnemyEvents)this.enemyEvents(pendingEnemyEvents);
   if(pendingQueenEvents)this.queenEvents(pendingQueenEvents);
-  if(applied&&damage>0&&died&&target){if(this.debtMs>0){const snap=this.enemies.getSnapshot(id);this.debtKills+=snap?.elite||snap?.champion?2:1;if(this.debtKills>=2)this.payDebt();}this.abilities.onKill(target,frozen);this.stationEvent({kind:'kill',actor:id,at:target,burning:this.mutations.burningAtDeath(id)});}
+  if(applied&&damage>0&&died&&target){if(this.debtMs>0){this.debtKills+=before?.elite||before?.champion?2:1;if(this.debtKills>=2)this.payDebt();}this.abilities.onKill(target,frozen);this.stationEvent({kind:'kill',actor:id,at:target,burning:this.mutations.burningAtDeath(id)});}
   return{applied,died,absorbedByArmor,healthDamage,damage,overkill,damageRatio,healthFraction,exposedHit,drilled,plateBroken,critKind,critMultiplier,knockbackApplied};
  }
  /** Presentation baseline for the work strip, plus the payment history of current installations. */
