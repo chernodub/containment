@@ -54,7 +54,7 @@ export function registerK7Scenarios(scenarios) {
     const b=g.geometry.bounds,pairs=[];
     for(let y=b.y+80;y<b.y+b.height-80;y+=40)for(let x=b.x+80;x<b.x+b.width-80;x+=40){
       if(!d.canStand(x,y,20))continue;
-      for(const radius of [320,280,240])for(let n=0;n<16;n++){
+      for(const radius of [240,280,320])for(let n=0;n<16;n++){
         const a=n*Math.PI/8,ex=x+Math.cos(a)*radius,ey=y+Math.sin(a)*radius;
         if(!d.canStand(ex,ey,28)||!d.clearShot(ex,ey,{x,y}))continue;
         pairs.push({x,y,ex,ey,score:Math.hypot(x-b.x-b.width/2,y-b.y-b.height/2)});
@@ -63,6 +63,9 @@ export function registerK7Scenarios(scenarios) {
     pairs.sort((a,b)=>a.score-b.score);if(!pairs.length)throw Error('K7 native warning lane unavailable');
     const p=pairs[0];Object.assign(g.player,{x:p.x,y:p.y,vx:0,vy:0,angle:Math.atan2(p.ey-p.y,p.ex-p.x)});
     d.setInput({x:0,y:0,fire:false,angle:g.player.angle,autoAim:false});
+    // Snap to the new firing lane before the first warning tick. A Spitter
+    // can wind up immediately while the camera is still at the room entrance.
+    r.roomCombatFraming.reset();d.refresh();
     const id=d.spawn('${kind}',p.ex,p.ey,${kind==='brute'});if(!id)throw Error('K7 native warning actor rejected');
     let enemy;
     for(let n=0;n<300;n++){d.step(1000/60);enemy=g.enemies.getSnapshot(id);if(enemy?.pendingAttack)break;}
