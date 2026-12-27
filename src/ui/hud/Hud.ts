@@ -1,3 +1,4 @@
+import {ENEMIES} from '../../game/enemies/catalog';
 import {getCampaign, queueClosingLesson, takeHandedOffLessonIds} from '../gameAdapter';
 import {GUNNERY, SPOTTER_SIGHT} from '../../game/roguelike/stations';
 import {takeModuleFits} from './moduleFitNotice';
@@ -51,7 +52,8 @@ import { AbilityHints } from './AbilityHints';
 const eliteHints: Record<ElitePowerId, string> = {
     lance: 'Lance\nSidestep or take cover',
     ring: 'Shock Ring\nStep in or out',
-    link: 'Guard Link\nHit the carrier',
+    link: 'Guard Link\nHit the source',
+    mend: 'Mending\nHit the Choir to interrupt',
     charge: 'Charge\nSidestep',
 };
 
@@ -542,7 +544,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             const acid = infinite.leakWarning;
             text('infinite-wave', acid ? 'Acid leak · Move' : `Wave ${wave} · ${pressure}`);
             setHudAttribute(nodes['infinite-wave'], 'data-urgent', String(acid));
-            text('infinite-elite', eliteAlive ? `Elite ${eliteType}` : nextEliteMs <= 0 ? 'Elite inbound' : `Elite in ${Math.ceil(nextEliteMs/1000)}s`);
+            text('infinite-elite', eliteAlive ? `Elite ${ENEMIES[eliteType].label}` : nextEliteMs <= 0 ? 'Elite inbound' : `Elite in ${Math.ceil(nextEliteMs/1000)}s`);
             setHudAttribute(nodes['infinite-elite'], 'data-urgent', String(eliteAlive || nextEliteMs < 5000));
             const {cache, sweptXp} = infinite;
             hidden('infinite-cache', !cache && sweptXp === undefined);

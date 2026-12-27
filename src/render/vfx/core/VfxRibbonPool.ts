@@ -10,7 +10,8 @@ export const enum RibbonOrient {
 }
 
 export const enum RibbonProfile {
-  Stroke,
+  HostileStrike = -1,
+  Stroke = 0,
   Exhaust,
   Plasma,
   Current,
@@ -35,6 +36,7 @@ export interface RibbonSegmentSpec {
   capEnd?: boolean;
   inkWidth?: number;
   hdr?: number;
+  /** Seconds until onset. Negative values start an already moving stroke mid-sweep. */
   delay?: number;
   midRgb?: readonly [number, number, number];
   coreRgb?: readonly [number, number, number];
@@ -229,6 +231,11 @@ void main(){
   float alpha = outerAlpha * tipMask * alphaEnv;
   if(alpha < 0.025) discard;
 
+  // A strike crosses its own warning. Keep some of its colour inside
+  // the mask, while still yielding to the warning and marine stencil.
+  #ifdef HAS_ABILITY_PRIORITY_MASK
+    if(vEnv.z < -.5) prioritySample *= .48;
+  #endif
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -278,7 +285,7 @@ export class VfxRibbonPool {
   private readonly age = new Float32Array(HIGH_CAP);
   private readonly life = new Float32Array(HIGH_CAP);
   private readonly orient = new Uint8Array(HIGH_CAP);
-  private readonly profile = new Uint8Array(HIGH_CAP);
+  private readonly profile = new Int8Array(HIGH_CAP);
   private readonly headFrac = new Float32Array(HIGH_CAP);
   private readonly tailFrac = new Float32Array(HIGH_CAP);
   private readonly capStart = new Float32Array(HIGH_CAP);
@@ -508,6 +515,7 @@ export class VfxRibbonPool {
     life: number,
     opts?: {
       orient?: RibbonOrient;
+      profile?: RibbonProfile;
       headDurationFrac?: number;
       tailStartFrac?: number;
       inkWidth?: number;
@@ -531,6 +539,7 @@ export class VfxRibbonPool {
         x1: points[b], y1: points[b + 1], z1: points[b + 2],
         w0, w1, u0, u1, life,
         orient: opts?.orient,
+        profile: opts?.profile,
         headDurationFrac: opts?.headDurationFrac,
         tailStartFrac: opts?.tailStartFrac,
         capStart: s === 0,

@@ -3,12 +3,15 @@ import type { AbilityElement } from '../game/abilities/contract';
 import { BOSS_BODIES } from '../game/enemies/bossDefinitions';
 import { ENEMIES } from '../game/enemies/catalog';
 import { afflictionEffects, NO_AFFLICTION } from './afflictions';
-import { expandCorpseBounds, originalCreatureEmission } from './OriginalCreatureAnatomy';
+import { expandCorpseBounds, originalCreatureEmission, prepareHealthContour, registerMatronSkin } from './OriginalCreatureAnatomy';
 import { instantiateAsset } from './assets';
 import { colliderDebug, type ActorModel } from './models';
 import { AuthoredMotionPlayer } from './motion/AuthoredMotion';
 import { BroodHitLayer, broodStepBank, preImpactSeconds } from './motion/AuthoredEnemyMotion';
 import type { EnemyAttackPhase } from './motion/EnemyMotion';
+import { poseSocket } from './motion/PoseSocket';
+import { broodGround } from './motion/BroodGround';
+import { broodHinges } from './motion/BroodHinges';
 import { HitSprings } from './motion/HitSprings';
 import { BroodDamage } from './damage/BroodDamage';
 import { prepareAnatomy } from './damage/BroodAnatomy';
@@ -33,10 +36,13 @@ function fitToFootprint(skin: T.Object3D): Fit {
   const p = new T.Vector3();
   let reach = 0;
   for (const mesh of meshes) {
+    const contour = mesh instanceof T.SkinnedMesh ? prepareHealthContour(mesh) : undefined;
     for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) {
       mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      contour?.add(p, i);
       reach = Math.max(reach, Math.hypot(p.x - center.x, p.z - center.z));
     }
+    contour?.save();
   }
   const scale = radius / reach;
   const fit = {scale, origin: center.multiplyScalar(-scale), height: (bounds.max.y - bounds.min.y) * scale};
@@ -104,7 +110,10 @@ export function matronModel(): ActorModel {
   const setColliderDebug = colliderDebug(root, radius);
   const surface = actorSurface(materials);
   const vents = originalCreatureEmission(materials);
+  const valves = broodHinges(skin, 'matron');
   const mesh = skin.getObjectByProperty('isSkinnedMesh', true);
+  if (mesh instanceof T.SkinnedMesh) registerMatronSkin(root, mesh, fit.height);
+  const ground = mesh instanceof T.SkinnedMesh ? broodGround(root, mesh) : undefined;
   const damage = mesh instanceof T.SkinnedMesh ? new BroodDamage(root, mesh, 'matron', surface) : undefined;
   // The standalone Matron does not pass through the K11 rank loader.
   const low = damage && actorLODGeometry(damage.skin.geometry);
@@ -112,6 +121,9 @@ export function matronModel(): ActorModel {
   const effects = afflictionEffects(root, radius * 2, fit.height);
   const broodSocket = skin.getObjectByName('socket_brood') ?? skin.getObjectByName('brood_socket');
   const jawSocket = skin.getObjectByName('socket_attack') ?? skin.getObjectByName('jaw_socket');
+  const shell = skin.getObjectByName('socket_torso');
+  const jaw = jawSocket && poseSocket(root, jawSocket);
+  const sac = broodSocket && poseSocket(root, broodSocket);
   const shadowReceivers: T.Mesh[] = [];
   skin.traverse(node => { if (node instanceof T.Mesh && node.receiveShadow) shadowReceivers.push(node); });
   let presentedStrike = false;
@@ -129,9 +141,11 @@ export function matronModel(): ActorModel {
     contact = .36;
   };
   const reset = () => {
+    ground?.release();
     damage?.reset();
     springs.reset();
     player.reset();
+    valves?.reset();
     root.rotation.set(0, 0, 0);
     root.scale.setScalar(1);
     body.rotation.set(0, 0, 0);
@@ -158,20 +172,16 @@ export function matronModel(): ActorModel {
     root, body, limbs: [], damage, height: fit.height + .10, groundedDeath: 'authored',
     setColliderDebug, setStageLight: surface.stage, setFlashIntensity: surface.setFlashIntensity,
     strikeLight: surface.strike, spotter: surface.spotter,
+    torsoSocket: shell && poseSocket(root, shell),
     strikeSocket(out) {
-      const socket = broodMs > 0 ? broodSocket : jawSocket;
-      if (!socket) return;
-      // A stationary child joint can have a moving parent in the sampled clip.
-      // Compose its chain before the warning renderer asks for this frame's tip.
-      root.parent?.updateWorldMatrix(true, false);
-      root.updateMatrixWorld(true);
-      return out.setFromMatrixPosition(socket.matrixWorld);
+      return (broodMs > 0 ? sac : jaw)?.(out);
     },
     setBossState(_stun, remaining, _charge, cooldown = 0, bearing) {
       // A successful release starts a six-second cooldown. An interrupt starts four.
       if (broodMs > 0 && remaining === 0) {
         castTail = cooldown > 4000 ? castDuration - castRelease : 0;
         deflate = cooldown <= 4000 ? deflateDuration : 0;
+        if (castTail > 0) valves?.fire();
       }
       broodMs = remaining;
       marineBearing = bearing;
@@ -190,9 +200,10 @@ export function matronModel(): ActorModel {
       }
       progress = next === 'windup' && phase === next ? Math.max(progress, fraction) : fraction;
       phase = next;
+      valves?.attack(next, progress);
     },
     setMotionOptions(strength, reduced) { effectStrength = reduced ? 0 : strength; springs.setOptions(strength, reduced); },
-    setMotionSeed(seed) { gait = idle = (seed * .618034) % 1; },
+    setMotionSeed(seed) { gait = idle = (seed * .618034) % 1; valves?.seed(seed); },
     setAffliction(next) { status = next; effects.set(next); surface.cold(!!next.frozen, next.chilled); },
     springs,
     setMotionVisible: springs.setVisible.bind(springs),
@@ -221,6 +232,7 @@ export function matronModel(): ActorModel {
       surface.hit(.25*flash);
       surface.contact(element, contact / .36 * effectStrength, 0, 0);
       if (status.frozen) return;
+      ground?.release();
       damage?.releasePose();
       springs.release();
       body.rotation.set(0,0,0);body.scale.setScalar(1);
@@ -276,8 +288,10 @@ export function matronModel(): ActorModel {
         else hits.play(hitTake, hitAge / hitDuration, effectStrength);
       }
       player.endBatch();
+      valves?.advance(dt, moving, broodMs > 0 ? 1 - broodMs / 1000 : 0, effectStrength === 0);
       springs.update(Math.min(dt, .05));
       damage?.pose(body, dt, player.isCurrent('walk') ? gait : undefined, effectStrength);
+      ground?.apply();
     },
     freeze() {
       dead = true;
@@ -286,6 +300,7 @@ export function matronModel(): ActorModel {
       player.clearUpper();
       hits.clear();
       effects.reset(!!status.frozen);
+      surface.reveal(0);
       surface.hit(0);
     },
     setDeathAge(seconds) {

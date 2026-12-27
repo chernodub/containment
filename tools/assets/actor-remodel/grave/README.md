@@ -1,5 +1,7 @@
 # Graveback sculpting guide
 
+> The [Tide guide](../tide/README.md) covers the current brood. This guide describes the earlier studies, shared sculpt and baking tools, and retained pod and legacy Queen.
+
 The approved Brute began with two visual studies. The low weight through the front limbs comes from [gorilla postures](https://nationalzoo.si.edu/animals/news/gorilla-youngster-moke-leaving-national-zoo-heres-why-it-matters). The staggering of the dorsal mantle comes from [pangolin scales](https://animals.sandiegozoo.org/animals/tree-pangolin). Find a comparable structural cue for each species. No photographs are packed into the game.
 
 | Sculpt | Reference | What must read from above |
@@ -21,7 +23,7 @@ At 480×270 the body outline should tell the player which attack to watch. These
 - **Siegebreaker** (elite) grows one dark hammer on the right, with a pale striking face. Keep the bevel on the claw joint and the overlapping guards on the forearm so the blow follows the existing strike.
 - **Graveback** (Warden) has an arched double row of shields, an extended brow and a single luminous seam on the ram. Keep the leading vertex of the furnace mask on the upper lip for the charge spill.
 
-Rebuild all three together with `node tools/assets/actor-remodel/molt/build.mjs --only=brute`. Use `brute-base brute-elite warden` in the studio study below.
+Rebuild the three current models together with `node tools/assets/actor-remodel/tide/build.mjs --only=brute`. Use `brute-base brute-elite warden` in the studio study below.
 
 ## Shape before detail
 

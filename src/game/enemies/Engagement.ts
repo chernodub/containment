@@ -1,3 +1,4 @@
+import { ranged as occupiesFiringLine } from './speciesTactics';
 import {MELEE_ATTACKS} from './meleeAttacks';
 import type {StandardEnemyId} from './types';
 import {SWARM_BERTH_CAPACITY} from '../waves/swarmTuning';
@@ -136,10 +137,10 @@ export class Engagement {
             // these berths while the former owner holds the outer ring.
             if ((body.contactCooldownRemainingMs ?? 0) > 0 || body.speed === 0) {
                 body.attackSlot = undefined;
-                body.engagement = body.type === 'spitter' || body.champion === 'matron' ? 'ranged' : 'waiting';
+                body.engagement = occupiesFiringLine(body.type) || body.champion === 'matron' ? 'ranged' : 'waiting';
                 continue;
             }
-            const ranged = (body.type === 'spitter' || body.champion === 'matron')&&
+            const ranged = (occupiesFiringLine(body.type) || body.champion === 'matron')&&
                 body.attackDistance>pr+body.radius+20&&
                 (!body.meleePhase||body.meleePhase==='approach');
             if (ranged) {
@@ -229,7 +230,7 @@ export class Engagement {
             out.y = player.y + Math.sin(slot.angle) * slot.radius;
             return true;
         }
-        if (body.type === 'spitter' || body.champion === 'matron' || Math.hypot(body.x - player.x, body.y - player.y) > 240)
+        if (occupiesFiringLine(body.type) || body.champion === 'matron' || Math.hypot(body.x - player.x, body.y - player.y) > 240)
             return false;
         const radius = (100 + body.radius + (body.id % 3) * 48) * waitingRingScale;
         const current = Math.atan2(body.y - player.y, body.x - player.x);

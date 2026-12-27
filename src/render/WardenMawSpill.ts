@@ -1,38 +1,48 @@
 import * as T from 'three';
-import {geometry} from './meshParts';
+import { worldMarkerMaterial } from './markers/MarkerArt';
+import { geometry } from './meshParts';
+import { poseSocket } from './motion/PoseSocket';
+import { applySurfacePolygonOffset } from './world/surfaceDepthLayers';
 
-/** Project the animated leading lip onto the deck. The floor pool has no ink ID. */
-export function wardenMawSpill(root: T.Object3D, mesh: T.SkinnedMesh, boss: T.BufferGeometry) {
-  const positions=boss.getAttribute('position'), uv=boss.getAttribute('uv');
-  const materialOwner=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
-  const authored=!!materialOwner.userData.authoredActorFinish;
-  const region=boss.getAttribute('k11EmissionRegion');
-  let lip=-1;
-  for(let i=0;i<positions.count;i++){
-    const marked=authored ? region && region.getX(i)>.5 :
-      uv && Math.floor(uv.getX(i)*4)+4*(3-Math.floor(uv.getY(i)*4))===3;
-    if(marked && (lip<0 || positions.getX(i)>positions.getX(lip)))lip=i;
+// A hot centre and a much dimmer red perimeter. Both colour and opacity
+// fall off across the fan, so its edge disappears into the floor.
+function reflection() {
+  const fan = new T.CircleGeometry(1, 24);
+  const position = fan.getAttribute('position');
+  const paint = new T.Float32BufferAttribute(new Float32Array(position.count * 4), 4);
+  paint.setXYZW(0, 1, .47, .12, 1);
+  for (let i=1; i<position.count; i++) {
+    paint.setXYZW(i, .10, .008, 0, 0);
+    // The lower jaw shades the back of the reflection.
+    if (position.getY(i)<0) position.setY(i, position.getY(i)*.56);
   }
-  const disc=geometry('warden-maw-spill',()=>new T.CircleGeometry(1,32));
-  const material=new T.MeshBasicMaterial({color:0xc09353,blending:T.AdditiveBlending,
-    transparent:true,depthWrite:false,opacity:.32});
-  material.userData.actorMaterial=true;
-  const card=new T.Mesh(disc,material);
-  card.name='warden-maw-spill';
-  card.rotation.x=-Math.PI/2;
-  card.scale.set(.28,.36,1);
-  card.visible=false;
+  fan.setAttribute('color', paint);
+  return fan;
+}
+
+/** Follow the lit ridge during the load, including after a plate breaks. */
+export function wardenMawSpill(root: T.Object3D) {
+  const ram = root.getObjectByName('socket_ram');
+  if (!ram) return () => {};
+  const sample = poseSocket(root, ram);
+  const material = worldMarkerMaterial();
+  material.blending = T.AdditiveBlending;
+  material.userData.actorMaterial = true;
+  applySurfacePolygonOffset(material, 'thresholdTrim');
+  const card = new T.Mesh(geometry('warden-maw-spill', reflection), material);
+  card.name = 'warden-maw-spill';
+  card.rotation.x = -Math.PI/2;
+  card.scale.set(.55, .91, 1);
+  card.visible = false;
   root.add(card);
-  const point=new T.Vector3();
-  return (visible:boolean)=>{
-    card.visible=visible && lip>=0 && mesh.geometry===boss;
-    if(!card.visible)return;
-    mesh.getVertexPosition(lip,point);
-    root.worldToLocal(mesh.localToWorld(point));
-    const distance=Math.hypot(point.x,point.z);
-    card.rotation.z=Math.atan2(-point.x,-point.z);
-    // Clear the planted elbow in the rear view while keeping the pool head-sized.
-    const factor=1+.54/Math.max(.1,distance);
-    card.position.set(point.x*factor,.045,point.z*factor);
+  const point = new T.Vector3();
+  return (windup: number) => {
+    card.visible = windup > 0;
+    if (!card.visible) return;
+    material.opacity = .52 * T.MathUtils.smoothstep(windup, 0, 1);
+    root.worldToLocal(sample(point));
+    card.rotation.z = Math.atan2(-point.x, -point.z);
+    const forward = 1 + .14 / Math.max(.1, Math.hypot(point.x, point.z));
+    card.position.set(point.x * forward, .045, point.z * forward);
   };
 }

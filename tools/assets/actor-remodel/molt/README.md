@@ -1,5 +1,7 @@
 # Brood export and motion
 
+> For the **current 21 families, Warden and Matron**, use the [Tide exporter](../tide/README.md). The commands here recreate the earlier animation sources and the retained pod and legacy Queen. Running the old exporter against the whole roster overwrites current skins.
+
 Run from the root with npm dependencies installed and Blender 5.3 on PATH. Set BLENDER to select a different executable. See the [sculpt guide](../grave/README.md) for visual references, anatomy and skinning.
 
 ```sh

@@ -368,7 +368,10 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         // The title art and its drawers are event/CSS driven. Keep sampling the
         // pacer so a click starts with a normal timestep, even after a long idle.
         if (game.status === 'menu' && lastStatus === 'menu' && lastRoom === game.roomRevision
-            && !roomRecovering && !renderer.roomLoading && !screens.graphicsBlocked && !graphicsLost) return;
+            && !roomRecovering && !renderer.roomLoading && !screens.graphicsBlocked && !graphicsLost) {
+            renderer.presentSpecimen(screens.specimen, elapsed, motion.matches);
+            return;
+        }
         const dt = Math.min(.05, elapsed), started = performance.now();
         benchmarkSample.audio=0;benchmarkSample.hud=0;
         if(lastStatus!==game.status&&(game.status==='menu'||game.status==='dead'||game.status==='complete')){
@@ -440,6 +443,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         if (loading.hidden !== hideLoading) loading.hidden = hideLoading;
         if (renderer.canvas.getAttribute('aria-busy') !== String(blocked))
             renderer.canvas.setAttribute('aria-busy', String(blocked));
+        // The archive can also be opened from a debrief.
+        renderer.presentSpecimen(blocked || graphicsHeld ? undefined : screens.specimen, dt, motion.matches);
         const rendered = performance.now();
         const statusChanged = lastStatus !== game.status && !beats?.blocking;
         if (statusChanged) {

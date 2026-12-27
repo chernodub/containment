@@ -135,7 +135,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   game.update=(dt,input)=>{nativeRealtimeUiDt=null;if(!realtime||nativeInput&&!canStepNative())return;if(nativeInput){const intent=input??nativeRead!();nativeRealtimeUiDt=dt/1000;if(presentationEnabled&&presentation)presentation.step(dt,intent,update);else update(dt,intent);}else update(dt,controls);};
   renderer.render=(g,dt,menu,frameMs,fastDisplay)=>{render(g,realtime?dt:0,menu,realtime?frameMs:undefined,fastDisplay);if(realtime){const uiDt=nativeInput?(canStepNative()?nativeRealtimeUiDt??0:0):dt;nativeRealtimeUiDt=null;advanceUi(uiDt);}};
   game.hurt=(amount,origin,source={source:'scripted'},guardian,fatalOwner)=>{
-    if(!immune)hurt(Number.isFinite(amount)?amount*incomingDamageScale:amount,origin,source,guardian,fatalOwner);
+    if(!immune)return hurt(Number.isFinite(amount)?amount*incomingDamageScale:amount,origin,source,guardian,fatalOwner);
   };
  }
  const refresh=()=>{render(game,0,game.status==='menu');sync();advanceUi(0);};
@@ -430,7 +430,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      if(canOccupyExpedition(game.geometry,{x,y},ENEMIES[family].radius)&&hasClearExpeditionShot(game.geometry,{x,y},impact)
        &&(family!=='spitter'||canTraverseExpedition(airspace(game.geometry),{x,y},impact,ENEMY_ATTACK_SHAPES.spitterProjectileRadius))){
       const spawned=game.enemies.spawn(family,x,y,false);
-      if(spawned.spawned)return {x,y,angle,id:spawned.enemy.id};
+      if(spawned.spawned)return {x,y,angle,id:spawned.enemy.id,elite:spawned.enemy.elite};
      }
     }
     throw Error('No clear attack origin in staged death room');
@@ -440,7 +440,8 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
     runtime.enemyEvents([{type:'melee-strike',enemyId:brute.id,enemyType:'brute',...brute,shape:MELEE_ATTACKS.brute.shape}]);
     for(let hit=0;hit<(room==='relay-racks'&&kind==='spitter'?3:1);hit++){
      runtime.hurtCooldown=0;
-     game.hurt(60,brute,{source:'enemy-contact',enemyFamily:'brute'});
+     // Leave the suit alive for the named fatal attack, even in Relay Racks.
+     game.hurt(40,brute,{source:'enemy-contact',enemyFamily:'brute'});
     }
    }
    if(acidLoss){
@@ -456,13 +457,13 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    }else if(kind==='charge'){
     const attacker=pose('brute',80,.35);
     runtime.enemyEvents([
-     {type:'attack-warning',enemyId:attacker.id,enemyType:'brute',x:attacker.x,y:attacker.y,targetX:impact.x,targetY:impact.y,durationMs:450},
+     {type:'attack-warning',elite:attacker.elite,enemyId:attacker.id,enemyType:'brute',x:attacker.x,y:attacker.y,targetX:impact.x,targetY:impact.y,durationMs:450},
      {type:'contact-attack',attack:'charge',enemyId:attacker.id,enemyType:'brute',damage:90,
       chargeFootprint:{...impact,angle:attacker.angle,shape:{kind:'line',range:5,width:2*ENEMIES.brute.radius,halfAngle:0}}},
     ]);
    }else if(kind==='spitter'){
     const attacker=pose(kind,78,.2);
-    runtime.enemyEvents([{type:'hazard-attack',enemyId:attacker.id,enemyType:kind,sourceX:attacker.x,sourceY:attacker.y,
+    runtime.enemyEvents([{type:'hazard-attack',elite:attacker.elite,enemyId:attacker.id,enemyType:kind,sourceX:attacker.x,sourceY:attacker.y,
      targetX:impact.x,targetY:impact.y,damage:90}]);
     for(let frame=0;frame<36&&game.status==='playing';frame++)runtime.updateBullets(1/60);
    }else{
@@ -479,6 +480,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   spawn(type:StandardEnemyId,x:number,y:number,elite=false){const radius=ENEMIES[type]?.radius;if(!radius||!canOccupyExpedition(game.geometry,{x,y},radius)||Math.hypot(x-game.player.x,y-game.player.y)<radius+game.player.radius+12)return false;const result=game.enemies.spawn(type,x,y,elite);return result.spawned?result.enemy.id:false;},
   enemyBodyRadius,
   spawnClearance(type:StandardEnemyId){return ENEMIES[type].radius;},
+  enemyBaseSpeed(type:StandardEnemyId){return ENEMIES[type].speed;},
   canStand(x:number,y:number,radius=16){return canOccupyExpedition(game.geometry,{x,y},radius);},
   botClearWalk(from:{x:number;y:number},to:{x:number;y:number}){return canTraverseExpedition(game.geometry,from,to,game.player.radius)&&!game.abilities.blocksMovement(from,to,game.player.radius);},
   botClearDashLanding(point:{x:number;y:number}){return canTraverseExpedition(game.geometry,game.player,point,game.player.radius)&&!game.abilities.blocksMovement(game.player,point,game.player.radius);},

@@ -10,7 +10,9 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile,stat} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 
-const FAMILIES=['crawler','stalker','spitter','brute','carrier'];
+import rigs from '../../src/game/enemies/speciesRigs.json' with {type:'json'};
+
+const FAMILIES=['crawler','stalker','spitter','brute','carrier',...Object.keys(rigs)];
 const CASES=[
  ...FAMILIES.flatMap(family=>[
   ...['rifle','shotgun','rocket'].map(weapon=>({id:`${family}-${weapon}`,kind:'kill',family,weapon})),
@@ -20,7 +22,7 @@ const CASES=[
  ]),
  {id:'pile',kind:'pile'},{id:'marine-death',kind:'marine',family:'marine'},
 ];
-// Every family and every cause at least once.
+// Keep the core comparison stable across revisions. Named cases and all include every species.
 const CORE=['crawler-shotgun','crawler-wall','stalker-rocket','stalker-rifle','spitter-shotgun','brute-rifle','brute-rocket','carrier-shotgun','hits-brute','hits-stalker','live-launch-spitter','pile','marine-death'];
 const KNOWN=['dist-dir','label','cases','tier','frames','bench','seed','out','headed','bench-seconds','bench-repeats'];
 const options=Object.fromEntries(process.argv.slice(2).map(arg=>{const [k,...v]=arg.replace(/^--/,'').split('=');if(!KNOWN.includes(k))throw Error(`Unknown option ${arg}`);return [k,v.length?v.join('='):'true'];}));
@@ -32,14 +34,14 @@ const distRoot=resolve(options['dist-dir']??'dist'),outDir=resolve(options.out??
 await stat(resolve(distRoot,'index.html'));await mkdir(outDir,{recursive:true});
 
 /** Runs in the page. Lab-only: wraps renderer instances at runtime, never production code. */
-function installLab(){
+function installLab(speciesRigs){
  const d=window.__containmentDebug,g=d.game,r=d.renderer,UNIT=32,DT=1/60,STEP_MS=1000/60,DEG=180/Math.PI;
  const ROOM='armory'; // long open deck, neutral light, nothing overhead
  // The room fixture deals a full Breacher kit whose perk throws every direct kill. Judge the weapons alone.
  const PLAIN_KIT={dash:'evade'};
  const CELL_W=640,CELL_H=360;
- const TORSO={crawler:'chest',stalker:'chest',spitter:'spine2',carrier:'body002',brute:'chest',marine:'ribs'};
- const LIMB={marine:/^(upper_arm|forearm|thigh|shin|foot|ankle)[RL]$/,crawler:/^leg\d_(upper|lower)$/,stalker:/^(leg_(back|front)_(up|mid)|arm_(up|mid))[LR]$/,
+ const TORSO={viper:'vertebra',crawler:'chest',stalker:'chest',spitter:'spine2',carrier:'body002',brute:'chest',marine:'ribs'};
+ const LIMB={viper:/^(girdle|chord|nape|coil|whip|rattle)$/,marine:/^(upper_arm|forearm|thigh|shin|foot|ankle)[RL]$/,crawler:/^leg\d_(upper|lower)$/,stalker:/^(leg_(back|front)_(up|mid)|arm_(up|mid))[LR]$/,
   spitter:/^(leg_[bm]1?|hand1?)[LR]$/,carrier:/^(leg_(front|middle|back)(001)?|upper_arm(001)?)[LR]$/,brute:/^(leg(back|front)|foot(back|front)|shoulder|forearm)[rl]$/};
  const MARINE=-2147483648;
  // ---- determinism: the renderer's solver budget and VFX must not read the host clock or entropy.
@@ -70,8 +72,21 @@ function installLab(){
  const bare=name=>name.replaceAll('.','');
  function rig(model,family){
   const bones=[];model.root.traverse(o=>{if(o.isBone)bones.push(o);});
-  const torso=bones.find(b=>bare(b.name)===TORSO[family]);if(!torso)throw Error(`No ${TORSO[family]} torso bone on ${family}`);
-  return {model,torso,head:bones.find(b=>bare(b.name)==='head')??torso,limbs:bones.filter(b=>LIMB[family].test(bare(b.name)))};
+  const anatomy=family==='viper'?'viper':speciesRigs[family]??family;
+  const torso=bones.find(b=>bare(b.name)===TORSO[anatomy]);if(!torso)throw Error(`No ${TORSO[anatomy]} torso bone on ${family}`);
+  return {model,torso,head:bones.find(b=>bare(b.name)===(anatomy==='viper'?'headCrest':'head'))??torso,limbs:bones.filter(b=>LIMB[anatomy].test(bare(b.name)))};
+ }
+ // A detached plate keeps its vertices in the original shared buffers.
+ // Sample only the indices the current draw still owns.
+ const samples=new WeakMap();
+ function skinSamples(g){
+  let selected=samples.get(g);if(selected)return selected;
+  const n=g.getAttribute('position').count,used=new Uint8Array(n);
+  if(g.index)for(let i=0;i<g.index.count;i++)used[g.index.getX(i)]=1;
+  else used.fill(1);
+  selected=[];const stride=Math.max(1,Math.floor(n/2500));
+  for(let i=0;i<n;i+=stride)if(used[i])selected.push(i);
+  samples.set(g,selected);return selected;
  }
  /** Lowest rendered skin point: every visible skinned mesh, at most ~2500 CPU-skinned vertices each. */
  function lowest(model,point){
@@ -79,8 +94,8 @@ function installLab(){
   model.root.traverseVisible(o=>{
    if(!o.isSkinnedMesh)return;
    const materials=Array.isArray(o.material)?o.material:[o.material];if(materials.every(m=>!m.visible||m.opacity===0))return;
-   const n=o.geometry.getAttribute('position').count,stride=Math.max(1,Math.floor(n/2500)),roles=o.geometry.getAttribute('identityRole');
-   for(let i=0;i<n;i+=stride){if(roles&&roles.getX(i)>0)continue;const y=o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld).y;if(y<low)low=y;}
+   const roles=o.geometry.getAttribute('identityRole');
+   for(const i of skinSamples(o.geometry)){if(roles&&roles.getX(i)>0)continue;const y=o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld).y;if(y<low)low=y;}
   });
   return low;
  }
@@ -139,7 +154,9 @@ function installLab(){
    const aim=(fire,angle=0)=>d.setInput({x:0,y:0,fire,angle,autoAim:false});
    aim(false);let script;
    if(spec.kind==='kill'||spec.kind==='live'){
-    const D=DIST[spec.weapon],lead=20,speed=spec.wall||spec.kind==='live'?0:({crawler:150,stalker:125,spitter:78,brute:60,carrier:70})[spec.family];
+    // The fallback is for captures against a pre-expansion build.
+    const nominal=d.enemyBaseSpeed?.(spec.family)??({crawler:150,stalker:125,spitter:78,brute:60,carrier:70})[spec.family];
+    const D=DIST[spec.weapon],lead=20,speed=spec.wall||spec.kind==='live'?0:nominal;
     const x=spec.wall?st.wallX-88:st.origin+D+80;
     place(x-D,st.y);const s=spawn(spec.family,x+speed*lead/60,st.y,spec.kind==='live'?40:1);subjects.push(s);targetId=s.id;hold=!speed;
     if(spec.kind==='kill')chip(s.id,Math.min(LEFT[spec.weapon],g.enemies.getSnapshot(s.id).maxHealth));
@@ -422,7 +439,7 @@ const errors=[];
 async function open(width,height){
  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});page.setDefaultTimeout(240000);page.on('pageerror',e=>errors.push(String(e)));
  await page.goto(`http://127.0.0.1:${server.address().port}/containment/?debug=1&seed=${seed}`);
- await page.waitForFunction(()=>!!window.__containmentDebug);await page.evaluate(()=>document.fonts.ready.then(()=>{}));await page.evaluate(installLab);return page;
+ await page.waitForFunction(()=>!!window.__containmentDebug);await page.evaluate(()=>document.fonts.ready.then(()=>{}));await page.evaluate(installLab,rigs);return page;
 }
 try{
  if(options.bench){

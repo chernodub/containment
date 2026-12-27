@@ -1,3 +1,4 @@
+import {ENEMIES} from '../../game/enemies/catalog';
 import type {DepthGame} from '../../DepthGame';
 import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import {runLength} from '../../game/roguelike/run';
@@ -17,12 +18,12 @@ import {marinePortrait} from './rigPortraits';
 import {roomBackdrop} from './routeVignettes';
 import '../styles/pause.css';
 
-export type PauseTab = 'resume'|'loadout'|'weapons'|'settings'|'controls';
+export type PauseTab = 'resume'|'loadout'|'weapons'|'threats'|'settings'|'controls';
 const TABS: ReadonlyArray<readonly [PauseTab, string, string]> = [
   ['resume','Mission','target'], ['loadout','Loadout','loadout'], ['weapons','Weapons','rifle'],
-  ['settings','Settings','settings'], ['controls','Controls','keyboard'],
+  ['threats','Threats','elite'], ['settings','Settings','settings'], ['controls','Controls','keyboard'],
 ];
-const ENDING_TABS = TABS.filter(([tab]) => tab !== 'loadout' && tab !== 'weapons');
+const ENDING_TABS = TABS.filter(([tab]) => tab !== 'loadout' && tab !== 'weapons' && tab !== 'threats');
 
 /** Each Infinite deck reuses the nearest authored establishing shot. */
 const DECK_ART: Partial<Record<TemplateId, string>> = {
@@ -57,7 +58,7 @@ function threat(run: InfiniteSnapshot): string {
   return `<section class="pause-card pause-threat" data-urgent="${eliteAlive || leakWarning || nextEliteMs < 5000}">
     ${studioImage(`route-threat-${eliteType}`, 'pause-threat-art', 1120, 476)}
     <header><h3>Wave ${wave}</h3><span>${leakWarning ? 'Acid leak · Move' : escapeHtml(pressure)}</span></header>
-    <strong>Elite ${eliteType} ${status}</strong>${eliteAlive ? meter(eliteHealth, 'elite') : ''}
+    <strong>Elite ${ENEMIES[eliteType].label} ${status}</strong>${eliteAlive ? meter(eliteHealth, 'elite') : ''}
     <p>Defeat it for 40&nbsp;CR, up to 15&nbsp;HP and all loose shards.</p>
   </section>`;
 }
@@ -151,7 +152,7 @@ export function pauseFrame(game: DepthGame, active: PauseTab, panel: string, gra
   const fullscreenHint = fullscreenSupported ? `${fullscreenAction} (F11 or Alt+Enter)` : 'Fullscreen is unavailable in this browser';
   return `<section class="panel pause-panel screen-enter">
     <div class="screen-heading"><h2>${graphicsLost ? 'Restoring graphics…' : 'Paused'}</h2><div class="pause-heading-meta"><span class="pause-location">${location}</span><button id="pause-fullscreen" type="button" class="icon-button pause-fullscreen" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported ? '' : ' disabled'}>${icon(fullscreenActive ? 'exit-fullscreen' : 'fullscreen')}</button></div></div>
-    <div class="pause-nav"><div class="pause-tabs" role="tablist" aria-label="Pause menu"${ending ? ` style="grid-template-columns:repeat(${tabs.length}, minmax(0, 1fr))"` : ''}>${tabs.map(([tab, label, mark]) =>
+    <div class="pause-nav"><div class="pause-tabs" role="tablist" aria-label="Pause menu" style="--tab-count:${tabs.length}">${tabs.map(([tab, label, mark]) =>
       `<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active === tab}" aria-controls="pause-tabpanel" tabindex="${active === tab ? '0' : '-1'}">${icon(mark)}${label}</button>`).join('')}</div>
       <span class="pause-nav-hint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> Switch tabs</span></div>
     <div id="pause-tabpanel" role="tabpanel" aria-labelledby="tab-${active}" tabindex="0">${panel}</div>

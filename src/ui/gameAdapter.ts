@@ -1,3 +1,4 @@
+import {MORTAR_RADIUS, QUILL_ANGLES, QUILL_RADIUS, QUILL_SPEED} from '../game/enemies/speciesTactics';
 import {isWeaponCard, WEAPON_BOONS} from '../game/roguelike/weaponCards';
 import {generateRun} from '../game/roguelike/run';
 import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
@@ -34,7 +35,7 @@ import type {AbilityId, AbilitiesSnapshot, AbilitySlot, RigId} from '../game/abi
 import {GRAPHICS_PRESETS, resolveGraphicsOptions, type GraphicsOptions} from '../render/graphicsOptions';
 import type {DamageCardKey, RunStatsSnapshot} from '../game/abilities/RunStats';
 import type {GraphicsTier} from '../render/FrameBudget';
-import {ENEMY_ATTACK_SHAPES} from '../game/enemies/attackShapes';
+import {chargeReach, ENEMY_ATTACK_SHAPES} from '../game/enemies/attackShapes';
 import type {ElitePowerId} from '../game/enemies/elitePowers';
 import {canTraverseExpedition} from '../game/world/expeditionGeometry';
 import {hasClearExpeditionShot} from '../game/world/expeditionGeometry';
@@ -132,6 +133,11 @@ export function setHudInsets(renderer: DepthRenderer, value: HudInsets): void {
   hook.call(renderer, next);
 }
 
+/** The crest and a banked number share space with an animated health rail. */
+export function actorHeaderTop(renderer:DepthRenderer,id:number,bounds:ScreenBox){
+  return Math.min(bounds.top,renderer.actorBarTop(id)??Infinity);
+}
+
 /** Optional live body projection; legacy/missing models retain the caller's radius fallback. */
 export function projectActorBounds(renderer: DepthRenderer, id: number, x: number, y: number, radius: number, out: ScreenBox): boolean {
   const hook = (renderer as NextRenderer).actorScreenBounds;
@@ -139,7 +145,7 @@ export function projectActorBounds(renderer: DepthRenderer, id: number, x: numbe
 }
 
 type HostileWarningVisitor = (x: number, y: number, radius: number, endX: number, endY: number) => void;
-const warningFrom = {x:0,y:0}, warningTo = {x:0,y:0};
+const warningTo = {x:0,y:0};
 /** Read native pending attacks every frame: slow time, cancellation and death stay authoritative. */
 export function visitHostileWarnings(game: DepthGame, visit: HostileWarningVisitor): void {
   for (const enemy of game.enemies.snapshot.enemies) {
@@ -154,28 +160,29 @@ export function visitHostileWarnings(game: DepthGame, visit: HostileWarningVisit
     }
     if (enemy.windupMs <= 0 || !enemy.pendingAttack) continue;
     if (enemy.pendingAttack === 'spit') {
-      visit(enemy.lockX, enemy.lockY, ENEMY_ATTACK_SHAPES.spitterProjectileRadius, enemy.lockX, enemy.lockY);
+      if (enemy.type === 'quillback') {
+        const axis = Math.atan2(enemy.lockY-enemy.y, enemy.lockX-enemy.x);
+        const length = QUILL_SPEED * ENEMY_ATTACK_SHAPES.spitterProjectileLife;
+        for (const offset of QUILL_ANGLES) {
+          warningTo.x = enemy.x + length * Math.cos(axis + offset);
+          warningTo.y = enemy.y + length * Math.sin(axis + offset);
+          const {point} = game.clipHostileLane(enemy, warningTo, QUILL_RADIUS);
+          visit(enemy.x, enemy.y, QUILL_RADIUS, point.x, point.y);
+        }
+      } else {
+        const radius = enemy.type === 'mortar' ? MORTAR_RADIUS : ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
+        visit(enemy.lockX, enemy.lockY, radius, enemy.lockX, enemy.lockY);
+      }
       continue;
     }
     const angle = Math.atan2(enemy.lockY, enemy.lockX), dx = Math.cos(angle), dy = Math.sin(angle);
-    const maximum = ENEMY_ATTACK_SHAPES.chargeSpeed * ENEMY_ATTACK_SHAPES.chargeDurationMs / 1000;
-    warningFrom.x = enemy.x; warningFrom.y = enemy.y;
-    let legal = 0, blocked = maximum;
-    // Match the native warning's wall-clipped extent; this only reads legal geometry.
-    for (let distance = 16; distance <= maximum + 16; distance += 16) {
-      const probe = Math.min(distance, maximum);
-      warningTo.x = enemy.x + dx * probe; warningTo.y = enemy.y + dy * probe;
-      if (!canTraverseExpedition(game.geometry, warningFrom, warningTo, enemy.radius)) {blocked = probe; break;}
-      legal = probe; if (probe === maximum) break;
-    }
-    if (legal < maximum) for (let step = 0; step < 6; step++) {
-      const probe = (legal + blocked) / 2;
-      warningTo.x = enemy.x + dx * probe; warningTo.y = enemy.y + dy * probe;
-      if (canTraverseExpedition(game.geometry, warningFrom, warningTo, enemy.radius)) legal = probe;
-      else blocked = probe;
-    }
-    visit(enemy.x, enemy.y, enemy.radius, enemy.x + dx * legal, enemy.y + dy * legal);
+    const maximum = enemy.chargeWarningLength ?? chargeReach(enemy.type);
+    warningTo.x = enemy.x + dx*maximum;
+    warningTo.y = enemy.y + dy*maximum;
+    const {point} = game.clipHostileLane(enemy, warningTo, enemy.radius, true);
+    visit(enemy.x, enemy.y, enemy.radius, point.x, point.y);
   }
+  for (const p of game.pools) if (p.mortarOwner && p.warning > 0) visit(p.x, p.y, p.radius, p.x, p.y);
   const boss = game.boss.snapshot, warning = boss.pendingTelegraph;
   if (boss.active && warning && warning.delayRemainingMs > 0) visit(warning.targetX, warning.targetY, warning.radius, warning.targetX, warning.targetY);
 }
@@ -818,13 +825,25 @@ export function getShipCondition(game: DepthGame, depth?: number, salvage?: bool
   return depth === undefined ? game.condition : game.conditionFor(depth, salvage);
 }
 
+/** Read the board once when opening Threats. Ignore unreleased hatchlings,
+ * concealed opponents and off-camera reserves. Never ask for the next wave. */
+export function getVisibleThreats(game: DepthGame, renderer: DepthRenderer) {
+  const point = {x: 0, y: 0, visible: false};
+  const inView = (actor: {x: number; y: number}) =>
+    projectWorld(renderer, actor.x, actor.y, point, .6, 0).visible;
+  const enemies = game.enemies.snapshot.enemies.filter(enemy =>
+    !enemy.pod && enemy.health > 0 && enemy.camouflageState !== 'camouflaged' && enemy.alpha >= .2 && inView(enemy));
+  const boss = game.boss.snapshot;
+  return {enemies, queen: boss.active && !boss.defeated && inView(boss)};
+}
+
 /** Teach only a live tell, with an incoming strike ahead of a supporting link. */
 export function getElitePowerHint(game: DepthGame, seen: ReadonlySet<ElitePowerId>): ElitePowerId | undefined {
   let link: ElitePowerId | undefined;
   for (const enemy of game.enemies.snapshot.enemies) {
     const power = enemy.elitePower;
     if (!power || enemy.health <= 0 || (power.phase !== 'warning' && power.phase !== 'active') || seen.has(power.id)) continue;
-    if (power.id !== 'link') return power.id;
+    if (power.id !== 'link' && power.id !== 'mend') return power.id;
     link = power.id;
   }
   return link;

@@ -1,0 +1,18 @@
+{
+  "skate": "crawler",
+  "needle": "crawler",
+  "leech": "crawler",
+  "blister": "crawler",
+  "reaper": "stalker",
+  "viper": "stalker",
+  "harrier": "stalker",
+  "mortar": "spitter",
+  "quillback": "spitter",
+  "siren": "spitter",
+  "bastion": "brute",
+  "ram": "brute",
+  "mauler": "brute",
+  "weaver": "carrier",
+  "bell": "carrier",
+  "choir": "carrier"
+}

@@ -23,12 +23,17 @@ const axialCuts: Record<string, [number, number, number, number]> = {
   carrier: [3.54, 0, 8.38, 2.45],
 };
 
+const BREACH_WOUND = .48;
+
 type Leg = {joint: T.Bone; axis: T.Vector3; rest: T.Quaternion; side: number};
 
 /** One life of a pooled skin. Damage and exposure are read from combat,
  * never inferred from an intersection with the drawn creature. */
 export class BroodDamage {
   private missing = 0;
+  /** Follows the actual cut geometry, including the final hit on a corpse. */
+  get missingParts(): number { return this.missing; }
+  get backRemoved(): boolean { return (this.missing & BACK) !== 0; }
   private side = 0;
   private angle = 0;
   private contact?: GameEffect;
@@ -80,8 +85,18 @@ export class BroodDamage {
     this.severity = next;
     if (!this.side && (next || e.armor < e.maxArmor)) this.side = e.id % 2 ? 1 : -1;
     this.expose(e.maxArmor ? 1 - e.armor / e.maxArmor : 0, release);
-    this.paint(Math.max(next, this.missing ? .48 : this.exposed ? .32 : 0), e.exposedMs > 0);
+    this.paint(Math.max(next, this.missing ? BREACH_WOUND : this.exposed ? .32 : 0), e.exposedMs > 0);
     this.contact = undefined;
+  }
+
+  /** The archive can replace plates while a pose is held. Cut the same
+   * shell as a live hit without giving the viewer a combatant or debris. */
+  inspectPlates(broken: number, first: 'left' | 'right') {
+    this.reset();
+    if (!broken) return;
+    this.side = first === 'left' ? 1 : -1;
+    this.expose(broken / 3);
+    this.paint(BREACH_WOUND, false);
   }
 
   private expose(loss: number, release?: ReleasePart) {

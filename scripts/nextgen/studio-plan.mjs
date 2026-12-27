@@ -1,3 +1,4 @@
+import SPECIES_RIG from '../../src/game/enemies/speciesRigs.json' with { type: 'json' };
 import {L8_CAPTURE_API,L8_CAPTURE_ROOMS} from './l8-capture-data.mjs';
 import {cine} from './studio/presets.mjs';
 const rigKit = {
@@ -247,7 +248,7 @@ const roomStages={
 };
 const opener=(family,champion)=>({kind:'enemy',family,champion,aim:2.3});
 add('route-legacy-queen',[opener('queen')],{frameSubject:true,transparent:true,format:'webp'});
-for(const name of ['crawler','stalker','spitter','brute','carrier','warden','matron']){
+for(const name of ['crawler','stalker','spitter','brute','carrier',...Object.keys(SPECIES_RIG),'warden','matron']){
   const family=name==='warden'?'brute':name==='matron'?'carrier':name;
   add('route-threat-'+name,[opener(family,name===family?undefined:name)],{frameSubject:true,transparent:true,format:'webp'});
 }
@@ -331,7 +332,8 @@ Object.assign(plan['reward-spreading-nova'],{effectFrames:9,
     {kind:'enemy',family:'crawler',pose:'frozen',x:1.75,z:-.35,aim:-2.9}],
   cine:cine('reward',{rig:'cryo',camera:{fov:30,eye:[2.9,2.5,4.9],target:[-.45,.74,0]}})});
 Object.assign(plan['route-workshop-ice-road'],{transparent:false,
-  subjects:plan['route-workshop-ice-road'].subjects.map(subject=>subject.kind==='marine'?{...subject,scale:1}:subject),
+  subjects:plan['route-workshop-ice-road'].subjects.map(subject=>subject.kind==='marine'?{...subject,scale:1}:
+    subject.kind==='enemy'&&subject.pose==='frozen'?{...subject,family:'mortar',aim:2.08}:subject),
   cine:cine('workshop',{rig:'cryo',camera:{eye:[-3.7,2.0,4.0],target:[1.0,.7,0]}})});
 Object.assign(plan['lesson-brute'],{
   subjects:plan['lesson-brute'].subjects.map(subject=>subject.kind==='marine'
@@ -348,4 +350,6 @@ applyAbilityBook(plan,cine);
 applyRouteBook(plan,cine);
 applyKeyBook(plan,cine);
 applyProductBook(plan,cine);
+import applySpecimenBook from './studio/books/specimens.mjs';
+applySpecimenBook(plan,cine);
 export default plan;

@@ -1,3 +1,7 @@
+import {BROOD_SPECIES, SPECIES_RIG} from '../../game/enemies/species';
+import {STANDARD_ENEMY_IDS} from '../../game/enemies/catalog';
+import {enemyMassProfile} from '../../game/enemies/massProfiles';
+
 /** Shared vocabulary for heavy bodies. Presentation only: nothing here may
  * reach combat, navigation, saves or any other simulation state. */
 
@@ -14,7 +18,7 @@ export type BodyClass = Readonly<{
   tone: number;
 }>;
 
-export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
+const RIG_CLASS: Readonly<Record<string, BodyClass>> = {
   crawler: {kg: 35, restitution: .05, tone: .16},
   stalker: {kg: 70, restitution: .04, tone: .22},
   spitter: {kg: 95, restitution: .03, tone: .26},
@@ -26,8 +30,24 @@ export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
   queen: {kg: 2000, restitution: 0, tone: .6},
 };
 
-export function bodyClass(family: string): BodyClass {
-  return BODY_CLASS[family] ?? BODY_CLASS.crawler;
+export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
+  ...RIG_CLASS,
+  ...Object.fromEntries(BROOD_SPECIES.map(id => [
+    id, {...RIG_CLASS[SPECIES_RIG[id]], kg: enemyMassProfile(id).kg},
+  ])),
+};
+
+function rankedBodies(elite: boolean): Readonly<Record<string, BodyClass>> {
+  return Object.fromEntries(STANDARD_ENEMY_IDS.map(family => {
+    const base=BODY_CLASS[family],kg=enemyMassProfile(family,{elite,fodder:!elite}).kg;
+    return [family, kg===base.kg ? base : {...base,kg}];
+  }));
+}
+const ELITE = rankedBodies(true), FODDER = rankedBodies(false);
+
+export function bodyClass(family: string, elite=false, fodder=false): BodyClass {
+  const ranks = fodder ? FODDER : elite ? ELITE : BODY_CLASS;
+  return ranks[family] ?? BODY_CLASS[family] ?? BODY_CLASS.crawler;
 }
 
 /** Momentum delivered to the struck part, in kg m/s. Shotgun is per pellet. */

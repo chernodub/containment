@@ -1,7 +1,7 @@
 import {icon} from '../icons';
 import type {DepthGame} from '../../DepthGame';
 import type {DepthRenderer} from '../../render/DepthRenderer';
-import {getGraphicsOptions, getViewportWidth, getViewportHeight, projectWorld, projectActorBounds} from '../gameAdapter';
+import {getGraphicsOptions, getViewportWidth, getViewportHeight, projectWorld, projectActorBounds, actorHeaderTop} from '../gameAdapter';
 import {hudObstructs, presentationObstructs} from './layout';
 import {threatEdgePoint} from './ThreatIndicators';
 import {setHudAttribute, setHudHidden, setHudText} from './dom';
@@ -147,7 +147,8 @@ export class TargetMarkers {
         let showBanked = false, showRelay = false, showSupply = false;
         for (const enemy of enemies) {
             if(showDamage&&enemy.arrivalBanked&&projectActorBounds(renderer,enemy.id,enemy.x,enemy.y,enemy.radius,this.body)){
-                const x=(this.body.left+this.body.right)/2,y=this.body.top-24;
+                const x=(this.body.left+this.body.right)/2;
+                const y=actorHeaderTop(renderer,enemy.id,this.body)-(enemy.priority||enemy.controlResistant?38:24);
                 if(x>=65&&x<=width-65&&y>=32&&y<height&&!hudObstructs(x-60,y-12,x+60,y+12)){
                     const amount = String(Math.round(enemy.arrivalBanked));
                     setHudText(this.banked, amount);
@@ -216,7 +217,7 @@ export class TargetMarkers {
             if (enemy.health <= 0 || enemy.alpha < .2 || (!enemy.priority && !enemy.controlResistant)) continue;
             const body = this.body;
             if (!projectActorBounds(renderer, enemy.id, enemy.x, enemy.y, enemy.radius, body)) continue;
-            const x = (body.left + body.right) / 2, y = body.top - 10;
+            const x = (body.left + body.right) / 2, y = actorHeaderTop(renderer,enemy.id,body) - 12;
             let resisted = false;
             if(enemy.controlResistant){
                 const active = game.boonStatuses(enemy.id).controlResisted;
@@ -256,7 +257,7 @@ export class TargetMarkers {
                 ctx.lineTo(iconX, y + 7);
                 ctx.lineTo(iconX - 5, y + 2);
                 ctx.closePath();
-                ctx.stroke();
+                this.outline(ctx);
             }
         }
         // An empty canvas still occupies a full viewport in the compositor.
@@ -400,6 +401,16 @@ export class TargetMarkers {
         ctx.lineTo(x,y-10);
         ctx.lineTo(x-5,y-2);
         ctx.closePath();
+        this.outline(ctx);
+    }
+
+    private outline(ctx:CanvasRenderingContext2D){
+        ctx.save();
+        ctx.fillStyle=ctx.strokeStyle='#09141de0';
+        ctx.lineWidth+=3;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
         ctx.stroke();
     }
 

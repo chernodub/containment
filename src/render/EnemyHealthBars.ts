@@ -1,4 +1,6 @@
+import {isBroodSpecies, SPECIES_RIG} from '../game/enemies/species';
 import type { ElitePowerSnapshot } from '../game/enemies/elitePowers';
+import {HealthBarLayout, type ScreenBounds} from './HealthBarLayout';
 import { EliteMarks } from './EliteMarks';
 import { submitInstances } from './InstanceUploads';
 import * as T from 'three';
@@ -13,6 +15,10 @@ export type HealthBarEntry={
  id?:number;
  x:number;z:number;height:number;health:number;maxHealth:number;
  family?:string;boss?:boolean;barWidth?:number;barHeight?:number;
+ actor?: T.Object3D;
+ /** The actual upper edge, in viewport pixels, for the HUD crest and banked damage. */
+ screenTop?:number;
+ marked?:boolean;
  elite?:boolean;power?:ElitePowerSnapshot;protected?:boolean;
  armor?:number;maxArmor?:number;loss?:number;hits?:number;status?:HealthBarStatus;
  /** 0..1 pure-white overlay across bar fill on damage (75ms decay). */
@@ -74,8 +80,11 @@ export class EnemyHealthBars{
  private readonly screenRects:Float32Array;
  private readonly impacts=new Map<number,ImpactState>();
  private time=0;
+ private layoutDt=0;
+ private readonly layout:HealthBarLayout;
  constructor(private capacity=128){
   this.screenRects=new Float32Array(capacity*4);
+  this.layout=new HealthBarLayout(capacity);
   this.marks=new EliteMarks(capacity);
   this.root.add(this.marks.mesh);
   const shape=new T.PlaneGeometry(1,1);
@@ -105,10 +114,10 @@ export class EnemyHealthBars{
   }
   if(armorBroken)s.armorBreakAge=0;
  }
- /** Advance internal impact timers once per frame (zero work when idle). */
+ /** Only advance the layout and impact timers on a fresh game frame. */
  advance(dt:number):void{
-  if(!this.impacts.size||!Number.isFinite(dt)||dt<=0)return;
-  const step=Math.min(0.05,dt);
+  const step=this.layoutDt=Number.isFinite(dt)?Math.max(0,Math.min(.05,dt)):0;
+  if(!this.impacts.size||!step)return;
   this.time+=step;
   for(const [id,s] of this.impacts){
    s.flashAge+=step;
@@ -128,7 +137,7 @@ export class EnemyHealthBars{
    if(doneFlash&&doneShake&&doneSwell&&doneArmor&&doneDrain)this.impacts.delete(id);
   }
  }
- clearImpacts():void{this.impacts.clear();}
+ clearImpacts():void{this.impacts.clear();this.layout.clear();}
  /** Rails, trailing chips, shattered armor ghost, and flash share one instanced draw. */
  private segment(index:number,x:number,yWorld:number,z:number,width:number,pixel:number,yPx:number,hPx:number,start:number,end:number,colorHex:number){
   if(end<=start||index>=this.capacity*5)return 0;
@@ -145,8 +154,10 @@ export class EnemyHealthBars{
   }
   return false;
  }
- update(entries:HealthBarEntry[],camera:T.OrthographicCamera|T.PerspectiveCamera,viewportWidth:number,viewportHeight:number,hidden=false){
+ update(entries:HealthBarEntry[],camera:T.OrthographicCamera|T.PerspectiveCamera,viewportWidth:number,viewportHeight:number,hidden=false,player?:ScreenBounds){
   this.root.visible=!hidden;
+  if(!hidden)this.layout.begin(entries,camera,viewportWidth,viewportHeight,this.layoutDt,player);
+  this.layoutDt=0;
   const perspective=camera instanceof T.PerspectiveCamera;
   const view=perspective?2*Math.tan(T.MathUtils.degToRad(camera.fov/2)):camera.top-camera.bottom;
   const perPixel=view/(Math.max(1,viewportHeight)*camera.zoom);
@@ -155,7 +166,9 @@ export class EnemyHealthBars{
   const maxSegments=this.capacity*5;
   const hasImpacts=this.impacts.size>0;
   let count=0,pipCount=0,segments=0;
-  for(const e of entries){
+  for(let index=0;index<entries.length;index++){
+   const e=entries[index];
+   e.screenTop=undefined;
    const fraction=healthFraction(e.health,e.maxHealth);
    const stacks=Math.min(3,e.status?.chillStacks??0),hits=Math.min(5,e.hits??0);
    const armor=healthFraction(e.armor??0,e.maxArmor??0),loss=e.loss??0;
@@ -202,41 +215,58 @@ export class EnemyHealthBars{
    const lethalPop=fraction<=0&&!!impact&&impact.flashAge<HEALTH_BAR_LETHAL_FLASH_SECONDS;
    const hasArmorRail=armor>0||armorBroken>0||armorLoss>0;
    const activeVisual=hits||stacks||e.elite||e.boss||e.power||e.protected||fraction<1||(e.maxArmor&&armor<1)||flash>0||armorBroken>0||hpLoss>0||armorLoss>0;
-   if(hidden||(fraction<=0&&!lethalPop)||(!activeVisual&&!lethalPop)||count>=this.capacity)continue;
+   if(hidden||e.actor?.visible===false||(fraction<=0&&!lethalPop)||(!activeVisual&&!lethalPop)||count>=this.capacity)continue;
    // Camera-space depth preserves pixel size for actors both off-axis and along the deck.
-   const baseY=e.height+.24;
-   const depth=perspective?-this.cameraPoint.set(e.x,baseY,e.z).applyMatrix4(camera.matrixWorldInverse).z:1;
+   // Anchor over the torso and clear the most elevated visible appendage.
+   const rig=e.family&&isBroodSpecies(e.family)?SPECIES_RIG[e.family]:e.family;
+   const body=this.layout.bodies[index];
+   const posed=Number.isFinite(body?.top);
+   const baseY=posed?e.height*.42:e.height+.24;
+   const point=this.cameraPoint.set(e.x,baseY,e.z).applyMatrix4(camera.matrixWorldInverse);
+   const depth=perspective?-point.z:1;
    if(depth<=0)continue;
+   point.applyMatrix4(camera.projectionMatrix);
+   const centerY=(1-point.y)*viewportHeight*.5;
+   if(posed){
+    const clearance=(hits?19:e.power||e.protected?16:12)+(rig==='brute'?1:0);
+    shakeY+=Math.max(0,centerY-body.top)+clearance;
+   }
    const widthPx=e.barWidth??(
     e.boss?56
-     :e.family==='brute'?56
-      :e.family==='carrier'?46
-       :e.family==='stalker'||e.family==='spitter'?38
-        :e.family==='crawler'?34
+     :rig==='brute'?56
+      :rig==='carrier'?46
+       :rig==='stalker'||rig==='spitter'?38
+        :rig==='crawler'?34
          :e.elite?46:36
    );
-   const baseH=e.barHeight??((e.boss||e.elite||e.family==='brute'||e.family==='carrier')?6:5);
+   const baseH=e.barHeight??((e.boss||e.elite||rig==='brute'||rig==='carrier')?6:5);
    const pixel=perPixel*depth,width=widthPx*pixel;
-   const barX=e.x+this.right.x*shakeX*pixel+this.up.x*shakeY*pixel;
-   const barY=baseY+this.right.y*shakeX*pixel+this.up.y*shakeY*pixel;
-   const barZ=e.z+this.right.z*shakeX*pixel+this.up.z*shakeY*pixel;
    const barH=baseH+Math.max(0,Math.min(3,swell));
-   this.dummy.quaternion.copy(camera.quaternion);
-   this.dummy.position.set(barX,barY,barZ).addScaledVector(this.up,hasArmorRail?2.5*pixel:0);
    const heightPx=baseH+(hasArmorRail?9:4)+Math.max(0,swell);
-   this.dummy.scale.set(width+6*pixel,heightPx*pixel,1);
-   this.dummy.updateMatrix();
    const mark=e.protected?'shield':e.power?.id;
-   // Follow the rendered bar through recoil, rail loss and camera motion.
-   // Project once per visible instance, never per HUD placement attempt.
-   const center=this.cameraPoint.copy(this.dummy.position).project(camera);
-   const cx=(center.x+1)*viewportWidth*.5,cy=(1-center.y)*viewportHeight*.5;
+   // The billboard axes are camera right/up. Lay out in CSS pixels before
+   // applying the same offset to the backing, rails, marks and pips.
+   const cx=(point.x+1)*viewportWidth*.5+shakeX,cy=centerY-shakeY-(hasArmorRail?2.5:0);
    const halfW=widthPx*.5+3,halfH=Math.max(heightPx*.5,mark?11:0);
    const rect=count*4;
    this.screenRects[rect]=cx-halfW-(mark?22:0);
    this.screenRects[rect+1]=cy-(stacks?Math.max(14,halfH):halfH);
    this.screenRects[rect+2]=cx+halfW;
    this.screenRects[rect+3]=cy+(hits?Math.max(13,halfH):halfH);
+   if(posed){
+    const offset=this.layout.offset(e,body,cx,this.screenRects,rect);
+    shakeX+=offset;
+    this.screenRects[rect]+=offset;
+    this.screenRects[rect+2]+=offset;
+   }
+   if(e.marked)e.screenTop=centerY-shakeY-(hasArmorRail?11:6)-(stacks?6:0);
+   const barX=e.x+this.right.x*shakeX*pixel+this.up.x*shakeY*pixel;
+   const barY=baseY+this.right.y*shakeX*pixel+this.up.y*shakeY*pixel;
+   const barZ=e.z+this.right.z*shakeX*pixel+this.up.z*shakeY*pixel;
+   this.dummy.quaternion.copy(camera.quaternion);
+   this.dummy.position.set(barX,barY,barZ).addScaledVector(this.up,hasArmorRail?2.5*pixel:0);
+   this.dummy.scale.set(width+6*pixel,heightPx*pixel,1);
+   this.dummy.updateMatrix();
    this.background.setMatrixAt(count++,this.dummy.matrix);
    if(mark){
     this.dummy.position.addScaledVector(this.right,-width*.5-14*pixel);

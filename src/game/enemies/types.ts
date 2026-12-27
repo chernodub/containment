@@ -1,9 +1,6 @@
-export type StandardEnemyId =
-  | 'crawler'
-  | 'brute'
-  | 'spitter'
-  | 'stalker'
-  | 'carrier';
+import type { BroodRig, BroodSpecies } from './species';
+
+export type StandardEnemyId = BroodRig | BroodSpecies;
 
 export type EnemyId = StandardEnemyId | 'queen';
 
@@ -13,6 +10,11 @@ export type EnemyBehavior =
   | 'ranged-hazard'
   | 'flank-camouflage'
   | 'spawn-on-death'
+  | 'crosswind' | 'spear-run' | 'drain' | 'rupture'
+  | 'orbit-sweep' | 'double-strike' | 'intercept'
+  | 'bombard' | 'fork-volley' | 'beam'
+  | 'shield-wall' | 'stampede' | 'frenzy'
+  | 'ward' | 'repulse' | 'mend'
   | 'boss-phases';
 
 export type EnemyDefinition = {

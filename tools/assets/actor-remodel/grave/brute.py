@@ -24,72 +24,73 @@ def torso(p):
     return {"chest": 1 - back - neck, "tail": back, "neck": neck}
 
 
-mass(
-    [
-        ((-3.02, 0, 2.77), (1.54, 0, 3.8), 1.49, 1.51),
-        ((-1.86, 0, 3.64), (1.76, 0, 4.27), 1.64, 1.36),
-        ((-0.9, 0, 4.09), (2.24, 0, 4), 1.09, 1),
-        ((-2.94, 0, 2.48), (-0.21, 0, 2.53), 1.15, 0.84),
-        *[
-            part
-            for s in (-1, 1)
-            for part in [
-                ((0.06, s * 0.65, 4.37), (1.43, s * 0.53, 2.95), 0.71, 0.59),
-                ((-1.91, s * 0.83, 2.34), (0.59, s * 1.35, 4.11), 0.51, 0.63),
-                ((-1.17, s * 0.83, 3.93), (0.8, s * 2.08, 4.14), 0.86, 0.87),
-                ((0.55, s * 1.15, 3.15), (2.17, s * 0.61, 4.35), 0.39, 0.38),
-            ]
+def foundation():
+    mass(
+        [
+            ((-3.02, 0, 2.77), (1.54, 0, 3.8), 1.49, 1.51),
+            ((-1.86, 0, 3.64), (1.76, 0, 4.27), 1.64, 1.36),
+            ((-0.9, 0, 4.09), (2.24, 0, 4), 1.09, 1),
+            ((-2.94, 0, 2.48), (-0.21, 0, 2.53), 1.15, 0.84),
+            *[
+                part
+                for s in (-1, 1)
+                for part in [
+                    ((0.06, s * 0.65, 4.37), (1.43, s * 0.53, 2.95), 0.71, 0.59),
+                    ((-1.91, s * 0.83, 2.34), (0.59, s * 1.35, 4.11), 0.51, 0.63),
+                    ((-1.17, s * 0.83, 3.93), (0.8, s * 2.08, 4.14), 0.86, 0.87),
+                    ((0.55, s * 1.15, 3.15), (2.17, s * 0.61, 4.35), 0.39, 0.38),
+                ]
+            ],
         ],
-    ],
-    torso,
-    1,
-    2950,
-)
+        torso,
+        1,
+        2950,
+    )
 
-# One vertebral line remains visible as the shoulder shields grow together.
-for i, (x, z) in enumerate(
-    [(1, 5.52), (0.28, 5.50), (-0.46, 5.32), (-1.18, 5.07), (-1.88, 4.65), (-2.47, 4.08)]
-):
-    bone = "chest" if i < 4 else "tail"
-    scale(bone, (x + 0.42, 0, z - 0.47), (x - 0.52, 0, z - 0.05), 0.32, 0.21, up, 0.16, "bone")
-    if rank == "base":
-        continue
-    for s in (-1, 1):
-        outward = (up + 0.65 * side * s).normalized()
-        if rank == "boss":
-            # Broad swept leaves follow the arch. Their stems disappear into
-            # the preceding row, leaving a notch between the two banks.
-            rise = (1.37, 1.95, 1.96, 1.63, 1.04, 0.53)[i]
-            scale(
-                bone,
-                (x + 0.58, 0.38 * s, z - 0.66),
-                (x - 1.24, 1.17 * s, z + rise),
-                1.29 - 0.073 * i,
-                0.53,
-                outward,
-                0.49,
-                "crest",
-            )
-            scale(
-                bone,
-                (x + 0.39, 0.87 * s, z - 1.09),
-                (x - 1.32, (2.37 - 0.12 * i) * s, z + rise * 0.46),
-                1.12 - 0.064 * i,
-                0.42,
-                (up + side * s).normalized(),
-                0.39,
-            )
-        else:
-            width = (0.94 if s < 0 else 0.71) - 0.055 * i
-            scale(
-                bone,
-                (x + 0.45, 0.34 * s, z - 0.47),
-                (x - 0.97, (1.38 - 0.09 * i) * s, z + 0.22),
-                width,
-                0.32,
-                outward,
-                0.31,
-            )
+    # One vertebral line remains visible as the shoulder shields grow together.
+    for i, (x, z) in enumerate(
+        [(1, 5.52), (0.28, 5.50), (-0.46, 5.32), (-1.18, 5.07), (-1.88, 4.65), (-2.47, 4.08)]
+    ):
+        bone = "chest" if i < 4 else "tail"
+        scale(bone, (x + 0.42, 0, z - 0.47), (x - 0.52, 0, z - 0.05), 0.32, 0.21, up, 0.16, "bone")
+        if rank == "base":
+            continue
+        for s in (-1, 1):
+            outward = (up + 0.65 * side * s).normalized()
+            if rank == "boss":
+                # Broad swept leaves follow the arch. Their stems disappear into
+                # the preceding row, leaving a notch between the two banks.
+                rise = (1.37, 1.95, 1.96, 1.63, 1.04, 0.53)[i]
+                scale(
+                    bone,
+                    (x + 0.58, 0.38 * s, z - 0.66),
+                    (x - 1.24, 1.17 * s, z + rise),
+                    1.29 - 0.073 * i,
+                    0.53,
+                    outward,
+                    0.49,
+                    "crest",
+                )
+                scale(
+                    bone,
+                    (x + 0.39, 0.87 * s, z - 1.09),
+                    (x - 1.32, (2.37 - 0.12 * i) * s, z + rise * 0.46),
+                    1.12 - 0.064 * i,
+                    0.42,
+                    (up + side * s).normalized(),
+                    0.39,
+                )
+            else:
+                width = (0.94 if s < 0 else 0.71) - 0.055 * i
+                scale(
+                    bone,
+                    (x + 0.45, 0.34 * s, z - 0.47),
+                    (x - 0.97, (1.38 - 0.09 * i) * s, z + 0.22),
+                    width,
+                    0.32,
+                    outward,
+                    0.31,
+                )
 
 
 def knuckles(s, hand, limb):
@@ -391,10 +392,6 @@ def limbs(s, suffix):
         hook(foot, 5, (x - 0.4, cy, 0.39), (x + 0.01, cy, 0.38), (x + 0.17, cy, 0.045), 0.19, "claw")
 
 
-limbs(-1, ".r")
-limbs(1, ".l")
-
-
 def warden():
     # The ram bank animates front legs, with a much lower wrist than the
     # knuckle-walk bank. Keep their blended wrist weights on the same foot.
@@ -577,47 +574,55 @@ def skull():
             )
 
 
-# The Warden grows a longer, reinforced version of the same blind brow.
-head_start = len(verts)
-skull()
-if rank == "boss":
-    for i in range(head_start, len(verts)):
-        p = verts[i]
-        p.x += 0.74 * ease((p.x - 1.24) / 2.12)
-        p.y *= 1.17
-        if paint[i][0] == "vault":
-            p.z += 0.27 * ease((p.z - 4.34) / 0.53)
-    # One uninterrupted fissure, ending at the lip where the existing
-    # charge effect samples the most forward furnace vertex.
-    seam(
-        "head",
-        [
-            (2.13, 0, 5.43),
-            (2.68, 0, 5.54),
-            (3.36, 0, 5.39),
-            (3.78, 0, 5.14),
-            (4.03, 0, 4.83),
-            (4.22, 0, 4.41),
-            (4.21, 0, 4.26),
-        ],
-        0.135,
-        "furnace",
-        7,
-    )
-    for s in (-1, 1):
-        hook(
+def finish():
+    # The Warden grows a longer, reinforced version of the same blind brow.
+    head_start = len(verts)
+    skull()
+    if rank == "boss":
+        for i in range(head_start, len(verts)):
+            p = verts[i]
+            p.x += 0.74 * ease((p.x - 1.24) / 2.12)
+            p.y *= 1.17
+            if paint[i][0] == "vault":
+                p.z += 0.27 * ease((p.z - 4.34) / 0.53)
+        # One uninterrupted fissure, ending at the lip where the existing
+        # charge effect samples the most forward furnace vertex.
+        seam(
             "head",
-            6,
-            (2.69, 0.76 * s, 4.86),
-            (1.74, 1.99 * s, 5.83),
-            (0.47, 2.24 * s, 6.42),
-            0.53,
-            "bone",
-            14,
+            [
+                (2.13, 0, 5.43),
+                (2.68, 0, 5.54),
+                (3.36, 0, 5.39),
+                (3.78, 0, 5.14),
+                (4.03, 0, 4.83),
+                (4.22, 0, 4.41),
+                (4.21, 0, 4.26),
+            ],
+            0.135,
+            "furnace",
+            7,
         )
-    seam("jaw", [(3.54, -0.64, 3.38), (3.92, 0, 3.38), (3.54, 0.64, 3.38)], 0.1, "furnace", 7)
-    warden()
+        for s in (-1, 1):
+            hook(
+                "head",
+                6,
+                (2.69, 0.76 * s, 4.86),
+                (1.74, 1.99 * s, 5.83),
+                (0.47, 2.24 * s, 6.42),
+                0.53,
+                "bone",
+                14,
+            )
+        seam("jaw", [(3.54, -0.64, 3.38), (3.92, 0, 3.38), (3.54, 0.64, 3.38)], 0.1, "furnace", 7)
+        warden()
 
-for i, (tag, t, rim) in enumerate(paint):
-    if tag == "hide":
-        paint[i] = ("sinew", t, rim)
+    for i, (tag, t, rim) in enumerate(paint):
+        if tag == "hide":
+            paint[i] = ("sinew", t, rim)
+
+
+def build():
+    foundation()
+    limbs(-1, ".r")
+    limbs(1, ".l")
+    finish()

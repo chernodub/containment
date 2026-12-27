@@ -158,7 +158,10 @@ function infiniteRecap(run: InfiniteSnapshot, time: string, kills: number): stri
 
 export function infiniteResults(run: InfiniteSnapshot, time: string, best: string, stats: RunStatsSnapshot, build: string, headquarters = ''): string {
   const fatal = stats.lastDamage;
-  const acid = fatal?.source === 'acid-pool' || fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'spitter';
+  const advice = fatal?.power === 'ring' ? 'Cross either edge of the ring before the pulse.'
+    : fatal?.power === 'lance' ? 'Step out of the beam lane before it fires.'
+    : fatal?.source === 'acid-pool' ? 'Move off the warning ring before the acid lands.'
+    : fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'spitter' ? 'Sidestep the shot or take cover.' : '';
   return `<section class="panel infinite-panel infinite-results screen-enter" aria-labelledby="infinite-title">
     <header class="infinite-header">
       <div><span class="eyebrow">${infiniteMark} Infinite</span>
@@ -166,7 +169,7 @@ export function infiniteResults(run: InfiniteSnapshot, time: string, best: strin
       <div class="infinite-record"><small>Best time</small><b>${best}</b></div>
     </header>
     ${infiniteRecap(run,time,stats.kills.total)}
-    ${fatal ? `<p class="infinite-fatal">Fatal hit · <strong>${escapeHtml(incomingDamageLabel(fatal))}</strong>${acid ? ' · Move off the warning ring before the acid lands.' : ''}</p>` : ''}
+    ${fatal ? `<p class="infinite-fatal">Fatal hit · <strong>${escapeHtml(incomingDamageLabel(fatal))}</strong>${advice ? ' · ' + advice : ''}</p>` : ''}
     ${run.newBest && !run.bestSaved ? '<p class="save-note" role="status">Could not save your best time on this device.</p>' : ''}
     ${headquarters}
     <details class="result-details"><summary>View build <kbd>I</kbd></summary><div class="build-recap">${build}</div></details>

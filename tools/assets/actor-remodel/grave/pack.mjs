@@ -9,11 +9,11 @@ const unit = { dretch: .24, basilisk: .46, marauder: .98, dragoon: 2.37, matron:
 const rankOf = mesh => mesh.getName().split('__')[0].match(/-(elite|boss)$/)?.[1] ?? 'base';
 
 // Author independent rank tiles while retaining one draw across rank and LOD swaps.
-async function sculpt(name, rank) {
+export async function sculpt(name, rank, program = new URL('./sculpt.py', import.meta.url), args = []) {
   const dir = await mkdtemp(join(tmpdir(), 'graveback-'));
   try {
-    const script = fileURLToPath(new URL('./sculpt.py', import.meta.url));
-    execFileSync(process.env.BLENDER ?? 'blender', ['-b', '-t', '4', '--python-exit-code', '1', '-P', script, '--', name, rank, dir], {
+    const script = fileURLToPath(program);
+    execFileSync(process.env.BLENDER ?? 'blender', ['-b', '-t', '4', '--python-exit-code', '1', '-P', script, '--', ...args, name, rank, dir], {
       stdio: 'inherit',
     });
     const data = async file => readFile(join(dir, file));
@@ -21,7 +21,8 @@ async function sculpt(name, rank) {
     const low = name === 'brood-pod' ? null : JSON.parse(await data('low.json'));
     const tile = {};
     for (const channel of ['color', 'normal', 'orm', 'emission']) tile[channel] = await data(channel + '.rgb');
-    return { high, low, tile };
+    const anatomy = args.length ? JSON.parse(await data('anatomy.json')) : undefined;
+    return { high, low, tile, anatomy };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -64,7 +65,7 @@ export async function rebuild(root, joints, name) {
   });
 }
 
-function replace(mesh, joints, { high, low }, name, index, count) {
+export function replace(mesh, joints, { high, low, anatomy }, name, index, count) {
   const order = name === 'matron' || name === 'brood-pod' ? ([x,y,z]) => [y,z,x] : a => a;
   const [verts, indices] = mesh.getName().endsWith('__lod_low') ? low : high;
   const primitive = mesh.listPrimitives()[0];
@@ -80,6 +81,10 @@ function replace(mesh, joints, { high, low }, name, index, count) {
     const dst = src.clone().setArray(new (src.getArray().constructor)(verts.length * src.getElementSize()));
     primitive.setAttribute(key, dst);
     channels[key] = dst;
+  }
+  if (anatomy) {
+    channels._BROODPART = channels._ACTORREGION.clone().setArray(new Uint8Array(verts.length));
+    primitive.setAttribute('_BROODPART', channels._BROODPART);
   }
   for (const [i, [x, y, z, nx, ny, nz, u, v, region, skin]] of verts.entries()) {
     const ids = [0, 0, 0, 0], weights = [0, 0, 0, 0];
@@ -97,7 +102,8 @@ function replace(mesh, joints, { high, low }, name, index, count) {
     channels.JOINTS_0.setElement(i, ids);
     channels.WEIGHTS_0.setElement(i, weights);
     channels._ACTORREGION.setScalar(i, region % 10);
-    const channel = Math.floor(region / 10);
+    channels._BROODPART?.setScalar(i, Math.floor(region / 100));
+    const channel = Math.floor(region / 10) % 10;
     channels._K11REGION?.setElement(i, [Number(channel === 1), Number(channel === 2)]);
   }
   primitive.setIndices(primitive.getIndices().clone().setArray(new Uint16Array(indices)));

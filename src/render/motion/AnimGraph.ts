@@ -987,7 +987,10 @@ export class AnimGraph {
             const bone = this.propBone[p];
             if (bone >= 0) this.boneDirty[bone] = 1;
         }
-        this.forceWrite = false;
+        // A release writes the rest pose without taking ownership. The
+        // legacy mixer can touch those same bones before the next borrow.
+        // Reinstall even constant tracks on the first owned sample.
+        this.forceWrite = !own;
         // Bones with manual local matrices: compose what changed; take ownership on first sight.
         for (let i = 0; i < this.localBones.length; i++) {
             const bone = this.localBones[i];

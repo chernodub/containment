@@ -1,5 +1,6 @@
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import rigs from '../../../src/game/enemies/speciesRigs.json' with {type: 'json'};
 
 const CHECKPOINT_KEY = 'containment-depth:run:v1';
 
@@ -93,17 +94,31 @@ function canonical(value) {
   return value;
 }
 
+// Compare a pre-expansion save to the exact migrated tally, including every new zero.
+function restoredStats(stats) {
+  const families = stats.kills?.byFamily;
+  const legacy = ['crawler', 'brute', 'spitter', 'stalker', 'carrier', 'queen'];
+  if (!families || Object.keys(families).length !== legacy.length || !legacy.every(id => Object.hasOwn(families, id))) return stats;
+  const added = Object.fromEntries(Object.keys(rigs).map(id => [id, 0]));
+  return {...stats, kills: {...stats.kills, byFamily: {...families, ...added}}};
+}
+
 /** Check Continue against the stored boundary; combat intentionally rolls back to it. */
-export function compareCheckpoint(expected, actual) {
+export function compareCheckpoint(expected, actual, entry) {
   if (!expected) return {passed: !actual.canContinue, differences: actual.canContinue ? ['unexpected Continue without checkpoint'] : []};
+  // V3 follows an unopposed route on Continue, applying room resupply and
+  // resetting room totals. Compare against that same recorded entry frame.
+  const entered = expected.run.phase === 'route' && expected.run.version === 3 &&
+    entry?.run.phase === 'combat' && actual.status === 'playing';
+  if (entered) expected = entry;
   const differences = [];
   for (const field of ['run', 'build', 'resources']) {
     if (JSON.stringify(canonical(expected[field])) !== JSON.stringify(canonical(actual[field]))) differences.push(field);
   }
   if (expected.abilities && (!Number.isFinite(actual.overdriveCharge)
     || Math.abs(expected.abilities.overdriveCharge - actual.overdriveCharge) > 1e-9)) differences.push('overdriveCharge');
-  if (expected.stats && JSON.stringify(canonical(expected.stats)) !== JSON.stringify(canonical(actual.stats))) differences.push('stats');
-  const expectedStatus = expected.run.phase === 'route' ? 'route' : 'reward';
+  if (expected.stats && JSON.stringify(canonical(restoredStats(expected.stats))) !== JSON.stringify(canonical(actual.stats))) differences.push('stats');
+  const expectedStatus = entered ? 'playing' : expected.run.phase === 'route' ? 'route' : 'reward';
   if (actual.status !== expectedStatus) differences.push('status');
   return {passed: differences.length === 0, differences};
 }
@@ -129,7 +144,7 @@ export async function readCheckpointState(page) {
 }
 
 /** Kill the page, reopen in its context, and press real Continue without staging a save. */
-export async function checkpointProbe(page, {label = 'checkpoint', evidenceDir, onPage}) {
+export async function checkpointProbe(page, {label = 'checkpoint', evidenceDir, onPage, startupTimeout, entry}) {
   const context = page.context(), url = page.url();
   const name = label.replace(/[^a-zA-Z0-9_-]/g, '-');
   await mkdir(evidenceDir, {recursive: true});
@@ -146,7 +161,8 @@ export async function checkpointProbe(page, {label = 'checkpoint', evidenceDir, 
     // Install listeners before navigation: startup and Continue failures are evidence too.
     await onPage?.(nextPage);
     await nextPage.goto(url);
-    await nextPage.waitForFunction(() => !!window.__containmentDebug && document.body.dataset.state === 'menu');
+    await nextPage.waitForFunction(() => !!window.__containmentDebug && document.body.dataset.state === 'menu',
+      undefined, {timeout: startupTimeout});
     const button = nextPage.locator('#continue');
     const hasContinue = await button.count() > 0 && await button.isVisible();
     if (before.checkpoint && hasContinue) {
@@ -154,7 +170,7 @@ export async function checkpointProbe(page, {label = 'checkpoint', evidenceDir, 
       await nextPage.waitForFunction(() => document.body.dataset.state !== 'menu'
         && document.querySelector('#world')?.getAttribute('aria-busy') !== 'true');
       after = await readCheckpointState(nextPage);
-      comparison = compareCheckpoint(before.checkpoint, after);
+      comparison = compareCheckpoint(before.checkpoint, after, entry);
     } else {
       after = await readCheckpointState(nextPage);
       comparison = {

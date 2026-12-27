@@ -8,7 +8,7 @@ import type {ActorModel} from './models';
 import type {RoomTemplate} from '../game/roguelike/types';
 import {BODY_GRAVITY, WEAPON_IMPULSE, bodyClass, type BodyClass, type BodyContact, type BodyContactListener} from './physics/bodyTypes';
 import {bodyPlan, distributeMass, type BodyPlan, type PartRole, type PartSpec} from './physics/bodyPlans';
-import {PartPoints, bindHinge, fitPart, partCollider, stubShape, type PartShape} from './physics/bodyShapes';
+import {PartPoints, bindHinge, fitPart, partCollider, restingSkinFloor, stubShape, type PartShape} from './physics/bodyShapes';
 import {hinge, holdBall, holdHinge, limitBall} from './physics/bodyJoints';
 
 let ready=false,initializing:Promise<void>|undefined;
@@ -317,7 +317,7 @@ export class DeathRagdolls {
   return poses;
  }
  private blank(id:number,model:ActorModel,family:string,cue:DeathCue,poses:BonePose[],rootPosition:T.Vector3):RagdollRecord{
-  const kind=bodyClass(family);
+  const kind=model.bodyClass??bodyClass(family);
   return {id,family,model,cue,plan:bodyPlan(family),kind,kg:kind.kg,parts:[],hierarchy:[],joints:[],supports:[],poses,age:0,clock:0,pulse:0,energy:0,landed:-1,sink:0,held:0,damping:0,still:0,first:false,welded:false,whole:cue!=='frost',sunk:0,quiet:0,woken:0,peak:0,bounced:false,rise:0,lean:new T.Vector2(),
    settled:false,falling:false,piled:false,fallSpeed:0,coreHeight:0,support:new T.Vector3(),supportLift:.25,rootPosition,anchor:rootPosition.clone(),anchorOffset:new T.Vector2()};
  }
@@ -360,7 +360,7 @@ export class DeathRagdolls {
    origin.y+=lift;entries.push({bone,spec,shape:shape??stubShape(),origin,turn});
   }
   if(entries.length<2)return false;
-  const masses=distributeMass(family,entries.map(e=>e.spec.role),entries.map(e=>e.shape.volume));
+  const masses=distributeMass(r.kg,entries.map(e=>e.spec.role),entries.map(e=>e.shape.volume));
   const byName=new Map<string,Part>(),{kind}=r;
   let core=0;entries.forEach((e,i)=>{if((e.spec.role==='core'||e.spec.role==='spine')&&masses[i]>masses[core])core=i;});
   entries.forEach(({bone,spec,shape,origin},i)=>{
@@ -1071,6 +1071,13 @@ export class DeathRagdolls {
   }
   let quadRise=0;
   if(r.kg>150&&core){
+   // Tip a heavy body balancing on its legs. Once it is falling or rolling,
+   // pushing each step can turn a rifle hit into a second launch.
+   const travel=Math.hypot(core.vx,core.vy,core.vz)/r.plan.maxSpeed;
+   const roll=Math.hypot(core.wx,core.wy,core.wz)/r.plan.maxSpin;
+   const gain=1-T.MathUtils.smoothstep(Math.max(travel,.45*roll),.09,.3);
+   if(!gain){r.rise=0;return;}
+   dt*=gain;
    const clearance=core.low-r.rootPosition.y,coreHigh=core.at.y-r.rootPosition.y;
    const upY=1-2*(core.turn.x*core.turn.x+core.turn.z*core.turn.z);
    const clearRise=r.kg>300?T.MathUtils.clamp((clearance-.04)*5,0,1):T.MathUtils.clamp((clearance-.05)*4.5,0,1);
@@ -1380,6 +1387,10 @@ export class DeathRagdolls {
   this.poseBounds(r,this.bounds);
   if(this.bounds.isEmpty())r.support.copy(r.anchor).y-=.05;
   else {this.bounds.getCenter(r.support);r.support.y=this.bounds.min.y;}
+  if(r.whole&&r.family!=='marine'){
+   const y=restingSkinFloor(r.model.root);
+   if(Number.isFinite(y))r.support.y=y;
+  }
   // Reach the deck even when the terminal skin is embedded, staying below overhead fixtures.
   r.supportLift=T.MathUtils.clamp(r.rootPosition.y+.25-r.support.y,.25,1.1);
  }
@@ -1388,6 +1399,11 @@ export class DeathRagdolls {
   * never lift the pieces that stayed on deck. */
  private poseBounds(r:RagdollRecord,bounds:T.Box3){
   bounds.makeEmpty();
+  if(!r.parts.length){
+   const root=r.model.root,points=new PartPoints(root,new Set([root])).of(root);
+   for(let i=0;i<points.length;i+=3)bounds.expandByPoint(this.point.fromArray(points,i));
+   return;
+  }
   for(const p of r.parts){
    for(let i=0;i<p.cloud.length;i+=3)
     bounds.expandByPoint(this.point.fromArray(p.cloud,i).applyQuaternion(p.turn).add(p.at));
@@ -1399,11 +1415,7 @@ export class DeathRagdolls {
   death.model.root.updateMatrixWorld(true);
   const record=this.blank(id,death.model,death.family,death.cue,death.poses,death.rootPosition);
   record.age=death.age;record.settled=true;record.falling=true;record.anchor.copy(death.anchor);
-  const points=new PartPoints(death.model.root,new Set([death.model.root]));
-  const list=points.of(death.model.root);this.bounds.makeEmpty();
-  for(let i=0;i<list.length;i+=3)this.bounds.expandByPoint(this.point.set(list[i],list[i+1],list[i+2]));
-  if(this.bounds.isEmpty())record.support.copy(record.anchor).y-=.05;
-  else{this.bounds.getCenter(record.support);record.support.y=this.bounds.min.y;}
+  this.cacheSupport(record);
   this.records.set(id,record);
  }
  private recoverSubDeck(r:RagdollRecord):boolean {
@@ -1497,6 +1509,10 @@ export class DeathRagdolls {
   for(const id of [...this.authored.keys()])this.remove(id);
   for(const id of [...this.records.keys()])this.remove(id);
   this.pieces?.clear();
+  // A recent heavy fall can borrow a solver slot for 1.1 seconds. Its
+  // cooldown and the last crowd's admission queue belong to that visit.
+  this.spell=-5;this.admitted=this.waiting=this.emitted=0;
+  this.crowd=false;this.places=this.maxAdmissions;
   this.accumulator=INITIAL_PHASE;this.elapsedMs=0;this.steps=0;this.starts=0;
   this.physicsMs=0;this.stepEstimateMs=0;this.overflow=0;this.subDeckRecoveries=0;
  }

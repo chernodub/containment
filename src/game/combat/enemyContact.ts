@@ -3,7 +3,10 @@ import {enemyBodyRadius} from '../enemies/catalog';
 import type {EnemyId} from '../enemies/types';
 import {FODDER_VISUAL_SCALE} from '../waves/swarmTuning';
 /** Authored rig span, shared with rendering. Feet/navigation remain unchanged. */
-export const ENEMY_SPAN:Readonly<Record<EnemyId,number>>={crawler:1.75,stalker:1.98,spitter:2.08,carrier:2.68,brute:3.1,queen:6.5};
+export const ENEMY_SPAN:Readonly<Record<EnemyId,number>>={crawler:1.75,stalker:1.98,spitter:2.08,carrier:2.68,brute:3.1,
+ skate:1.9, needle:1.8, leech:1.64, blister:1.75, reaper:2.22, viper:1.92, harrier:2.05,
+ mortar:2.29, quillback:2.14, siren:2.08, bastion:2.98, ram:2.94, mauler:2.98,
+ weaver:2.46, bell:2.49, choir:2.32, queen:6.5};
 export type EnemyShotRadiusOptions={pod?:boolean;fodder?:boolean};
 /** Visual silhouette radius used for splash, surface contacts and ability ranges. */
 export function enemyVisualRadius(kind:EnemyId,elite=false,bodyRadius=kind==='queen'?92:enemyBodyRadius(kind,elite),champion?:'warden'|'matron',options?:EnemyShotRadiusOptions){

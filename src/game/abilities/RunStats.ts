@@ -3,7 +3,9 @@ import type { AbilityId, AbilitySlot } from './contract';
 import { ABILITY_CATALOG } from './catalog';
 import { MUTATION_CATALOG } from '../roguelike/mutationCatalog';
 import type { MutationId } from '../roguelike/types';
+import { STANDARD_ENEMY_IDS } from '../enemies/catalog';
 import type { EnemyId } from '../enemies/types';
+import type { GuardianKind } from '../enemies/bossDefinitions';
 import {generateRun} from '../roguelike/run';
 import type {RunState} from '../roguelike/types';
 
@@ -43,7 +45,14 @@ function validCard(key: string): key is DamageCardKey {
     key.startsWith('boon:') && (Object.hasOwn(MUTATION_CATALOG, key.slice(5)) || isStationCardId(key.slice(5)));
 }
 export type IncomingDamageSource = 'enemy-contact' | 'enemy-charge' | 'enemy-projectile' | 'acid-pool' | 'boss-attack' | 'self-blast' | 'scripted' | 'unknown';
-export type IncomingDamageOrigin = Readonly<{source: IncomingDamageSource; enemyFamily?: EnemyId}>;
+/** The same family can connect with a bite or a cast. Preserve which one
+ * actually took suit, including guardians that share their family tally. */
+export type IncomingDamageOrigin = Readonly<{
+  source: IncomingDamageSource;
+  enemyFamily?: EnemyId;
+  power?: 'ring' | 'lance';
+  guardian?: GuardianKind;
+}>;
 /** Actual armor/health lost, with the authoritative simulation clock and run-node id. */
 export type IncomingDamageReceipt = IncomingDamageOrigin & Readonly<{amount: number; room: string; atMs: number}>;
 type RoomLoss = Readonly<{total: number; leadingHit: IncomingDamageReceipt}>;
@@ -74,7 +83,8 @@ export type RunStatsSnapshot = Readonly<{
 export const RUN_STATS_LIMITS = Object.freeze({ counter: 1_000_000_000, timeMs: 1_000_000_000_000, rooms: 20, multiKill: 4096 });
 export const INCOMING_DAMAGE_WINDOW_MS = 5000;
 export const INCOMING_DAMAGE_CAPACITY = 32;
-const FAMILIES = ['crawler', 'brute', 'spitter', 'stalker', 'carrier', 'queen'] as const;
+const LEGACY_FAMILIES = ['crawler', 'brute', 'spitter', 'stalker', 'carrier', 'queen'] as const;
+const FAMILIES = [...STANDARD_ENEMY_IDS, 'queen'] as const;
 const INCOMING_SOURCES: readonly IncomingDamageSource[] = ['enemy-contact', 'enemy-charge', 'enemy-projectile', 'acid-pool', 'boss-attack', 'self-blast', 'scripted', 'unknown'];
 const SOURCES = ['weapon', 'ability', 'status', 'boon'] as const;
 const SLOTS = ['dash', 'tactical', 'power', 'overdrive'] as const;
@@ -85,13 +95,39 @@ const bounded = (value: unknown, max: number = RUN_STATS_LIMITS.counter, integer
 const roomId = (value: string): boolean => value.length <= 128 && /^\d{1,10}:(?:v3-r(?:[0-9]|1[0-9])|v2-r(?:[0-9]|1[01])-(?:combat|elite|medical|armory|boss)|r[0-5]-(?:start|medical|armory|combat|safe|elite|boss))$/.test(value);
 const counts = (value: unknown, keys: readonly string[], integer: boolean): value is Record<string, number> => exact(value, keys) && keys.every(key => bounded(value[key], RUN_STATS_LIMITS.counter, integer));
 
-function validIncoming(value: unknown): value is IncomingDamageReceipt {
+function recordedOrigin(origin: IncomingDamageOrigin): IncomingDamageOrigin {
+  return {
+    source: INCOMING_SOURCES.includes(origin.source) ? origin.source : 'unknown',
+    ...(origin.enemyFamily && FAMILIES.includes(origin.enemyFamily) ? {enemyFamily: origin.enemyFamily} : {}),
+    ...(origin.power ? {power: origin.power} : {}),
+    ...(origin.guardian ? {guardian: origin.guardian} : {}),
+  };
+}
+
+function validIncoming(value: unknown, families: Readonly<Record<string, number>>): value is IncomingDamageReceipt {
   if (!plain(value)) return false;
-  const keys = ['source', 'amount', 'room', 'atMs', ...(Object.hasOwn(value, 'enemyFamily') ? ['enemyFamily'] : [])];
+  const keys = ['source', 'amount', 'room', 'atMs'];
+  if (Object.hasOwn(value, 'enemyFamily')) keys.push('enemyFamily');
+  if (Object.hasOwn(value, 'power')) {
+    if (value.power === 'ring') {
+      if (value.source !== 'enemy-contact' || (value.enemyFamily !== 'bell' && value.enemyFamily !== 'stalker')) return false;
+    } else if (value.power === 'lance') {
+      if (value.source !== 'enemy-projectile' || (value.enemyFamily !== 'siren' && value.enemyFamily !== 'spitter')) return false;
+    } else return false;
+    keys.push('power');
+  }
+  if (Object.hasOwn(value, 'guardian')) {
+    if (value.guardian === 'warden') {
+      if (value.enemyFamily !== 'brute' || (value.source !== 'enemy-contact' && value.source !== 'enemy-charge')) return false;
+    } else if (value.guardian === 'matron') {
+      if (value.enemyFamily !== 'carrier' || value.source !== 'enemy-contact') return false;
+    } else return false;
+    keys.push('guardian');
+  }
   return exact(value, keys) && INCOMING_SOURCES.includes(value.source as IncomingDamageSource) &&
     bounded(value.amount) && value.amount > 0 && typeof value.room === 'string' && roomId(value.room) &&
     bounded(value.atMs, RUN_STATS_LIMITS.timeMs * RUN_STATS_LIMITS.rooms) &&
-    (!Object.hasOwn(value, 'enemyFamily') || FAMILIES.includes(value.enemyFamily as EnemyId));
+    (!Object.hasOwn(value, 'enemyFamily') || typeof value.enemyFamily === 'string' && Object.hasOwn(families, value.enemyFamily));
 }
 
 /** Strict exact-schema validation; optional run context also checks timer membership and resume capacity. */
@@ -99,13 +135,20 @@ export function isValidRunStatsSnapshot(value: unknown, run?: RunState): value i
   try {
     if(!plain(value))return false;
     const keys=[...KEYS,...['guardians','selfBlastDamage','costliestRoom','damageByCard','roomDamageByCard','suitByCard','roomSuitByCard'].filter(key=>Object.hasOwn(value,key))];
-    if (!(exact(value, keys) || exact(value, [...keys, 'lastDamage', 'recentDamage'])) || !exact(value.kills, ['total', 'byFamily']) || !bounded(value.kills.total, RUN_STATS_LIMITS.counter, true) || !counts(value.kills.byFamily, FAMILIES, true) || Object.values(value.kills.byFamily).reduce((sum, n) => sum + n, 0) !== value.kills.total || !counts(value.damageDealt, SOURCES, false) || !counts(value.abilityUses, SLOTS, true)) return false;
+    if (!(exact(value, keys) || exact(value, [...keys, 'lastDamage', 'recentDamage'])) ||
+        !exact(value.kills, ['total', 'byFamily']) || !bounded(value.kills.total, RUN_STATS_LIMITS.counter, true) ||
+        !counts(value.damageDealt, SOURCES, false) || !counts(value.abilityUses, SLOTS, true)) return false;
+    // Accept either complete roster. Damage receipts must belong to that same
+    // edition, even if a partially written tally happens to sum to the total.
+    const families = value.kills.byFamily;
+    if (!(counts(families, FAMILIES, true) || counts(families, LEGACY_FAMILIES, true)) ||
+        Object.values(families).reduce((sum, n) => sum + n, 0) !== value.kills.total) return false;
     if (Object.hasOwn(value,'guardians')) {
       const receipts=value.guardians;
       if (!Array.isArray(receipts) || receipts.length>value.kills.total ||
           receipts.some(kind=>kind!=='warden'&&kind!=='matron') ||
-          receipts.filter(kind=>kind==='warden').length>value.kills.byFamily.brute ||
-          receipts.filter(kind=>kind==='matron').length>value.kills.byFamily.carrier) return false;
+          receipts.filter(kind=>kind==='warden').length>families.brute ||
+          receipts.filter(kind=>kind==='matron').length>families.carrier) return false;
     }
     for (const field of ['damageByCard', 'roomDamageByCard', 'suitByCard', 'roomSuitByCard']) {
       if (!Object.hasOwn(value, field)) continue;
@@ -139,15 +182,15 @@ export function isValidRunStatsSnapshot(value: unknown, run?: RunState): value i
     if (rooms.length > RUN_STATS_LIMITS.rooms || !rooms.every(key => typeof key === 'string' && roomId(key) && bounded((value.roomTimeMs as Record<string, unknown>)[key], RUN_STATS_LIMITS.timeMs))) return false;
     if (Object.hasOwn(value, 'costliestRoom')) {
       const loss=value.costliestRoom;
-      if(!exact(loss,['total','leadingHit'])||!validIncoming(loss.leadingHit)||
+      if(!exact(loss,['total','leadingHit'])||!validIncoming(loss.leadingHit, families)||
          !rooms.includes(loss.leadingHit.room)||!bounded(loss.total,Number(value.damageTaken))||
          Number(loss.total)<loss.leadingHit.amount||
          loss.leadingHit.atMs>Object.values(value.roomTimeMs as Record<string,number>).reduce((sum,n)=>sum+n,0)||
          (run&&!run.completedNodeIds.includes(loss.leadingHit.room)))return false;
     }
     if (Object.hasOwn(value, 'lastDamage')) {
-      if (value.lastDamage !== null && !validIncoming(value.lastDamage)) return false;
-      if (!Array.isArray(value.recentDamage) || value.recentDamage.length > INCOMING_DAMAGE_CAPACITY || !value.recentDamage.every(validIncoming)) return false;
+      if (value.lastDamage !== null && !validIncoming(value.lastDamage, families)) return false;
+      if (!Array.isArray(value.recentDamage) || value.recentDamage.length > INCOMING_DAMAGE_CAPACITY || !value.recentDamage.every(entry => validIncoming(entry, families))) return false;
       const recent = value.recentDamage as IncomingDamageReceipt[];
       const last = value.lastDamage as IncomingDamageReceipt | null;
       const elapsed = Object.values(value.roomTimeMs as Record<string, number>).reduce((sum, n) => sum + n, 0);
@@ -156,7 +199,9 @@ export function isValidRunStatsSnapshot(value: unknown, run?: RunState): value i
       if (recent.some((receipt, index) => receipt.atMs < elapsed - INCOMING_DAMAGE_WINDOW_MS || index > 0 && receipt.atMs < recent[index - 1].atMs)) return false;
       if (last && recent.length) {
         const newest = recent[recent.length - 1];
-        if (newest.source !== last.source || newest.enemyFamily !== last.enemyFamily || newest.room !== last.room || newest.amount !== last.amount || newest.atMs !== last.atMs) return false;
+        if (newest.source !== last.source || newest.enemyFamily !== last.enemyFamily ||
+            newest.power !== last.power || newest.guardian !== last.guardian ||
+            newest.room !== last.room || newest.amount !== last.amount || newest.atMs !== last.atMs) return false;
       }
     }
     if (run) {
@@ -210,7 +255,7 @@ export class RunStats {
   /** Restore a boundary snapshot (or start a run); transient multi-kill windows never cross rooms. */
   reset(snapshot?: RunStatsSnapshot): void {
     if (snapshot && !isValidRunStatsSnapshot(snapshot)) throw new Error('Invalid run statistics');
-    this.value = snapshot ? { ...snapshot, kills: { ...snapshot.kills, byFamily: { ...snapshot.kills.byFamily } }, damageDealt: { ...snapshot.damageDealt }, damageByCard: { ...snapshot.damageByCard }, roomDamageByCard: { ...snapshot.roomDamageByCard }, suitByCard: { ...snapshot.suitByCard }, roomSuitByCard: { ...snapshot.roomSuitByCard }, abilityUses: { ...snapshot.abilityUses }, roomTimeMs: { ...snapshot.roomTimeMs }, lastDamage: snapshot.lastDamage ? {...snapshot.lastDamage} : null, recentDamage: (snapshot.recentDamage ?? []).map(receipt => ({...receipt})) } : empty();
+    this.value = snapshot ? { ...snapshot, kills: { ...snapshot.kills, byFamily: { ...zeroRecord(FAMILIES), ...snapshot.kills.byFamily } }, damageDealt: { ...snapshot.damageDealt }, damageByCard: { ...snapshot.damageByCard }, roomDamageByCard: { ...snapshot.roomDamageByCard }, suitByCard: { ...snapshot.suitByCard }, roomSuitByCard: { ...snapshot.roomSuitByCard }, abilityUses: { ...snapshot.abilityUses }, roomTimeMs: { ...snapshot.roomTimeMs }, lastDamage: snapshot.lastDamage ? {...snapshot.lastDamage} : null, recentDamage: (snapshot.recentDamage ?? []).map(receipt => ({...receipt})) } : empty();
     this.cached = null;
     this.time = Object.values(this.value.roomTimeMs).reduce((sum, n) => sum + n, 0);
     this.room = null;
@@ -372,8 +417,7 @@ export class RunStats {
     if (!this.room) return;
     this.pruneIncoming();
     const receipt: IncomingDamageReceipt = {
-      source: INCOMING_SOURCES.includes(origin.source) ? origin.source : 'unknown',
-      ...(origin.enemyFamily && FAMILIES.includes(origin.enemyFamily) ? {enemyFamily: origin.enemyFamily} : {}),
+      ...recordedOrigin(origin),
       // Match the persisted timer aggregation exactly. Summing fixed steps
       // across rooms in another order can otherwise put a receipt a fraction
       // of a microsecond beyond the serialized run clock.
@@ -388,7 +432,7 @@ export class RunStats {
   recordRoomLoss(total:number, origin:IncomingDamageOrigin & {amount:number}):void {
     const last=this.value.lastDamage;
     if(!last||last.room!==this.room||total<=(this.value.costliestRoom?.total??0))return;
-    const leadingHit={source:origin.source,...(origin.enemyFamily?{enemyFamily:origin.enemyFamily}:{}),
+    const leadingHit={...recordedOrigin(origin),
       amount:origin.amount,room:last.room,atMs:last.atMs};
     this.value.costliestRoom={total:Math.min(total,this.value.damageTaken),leadingHit};
     this.cached=null;

@@ -1,3 +1,5 @@
+import {broodRig} from '../enemies/species';
+import {ranged} from '../enemies/speciesTactics';
 import type { RigId } from '../abilities/contract';
 import type { AbilitySystem } from '../abilities/AbilitySystem';
 import type { CombatSystem } from '../combat/CombatSystem';
@@ -120,7 +122,8 @@ export class InfiniteRun {
   }
 
   kill(e: EnemyDeathEvent, kills: number, pickups: PickupSystem, combat: CombatSystem) {
-    const value = e.fodder ? 1 : e.enemyType === 'brute' || e.enemyType === 'carrier' ? 4 : 2;
+    const group = broodRig(e.enemyType);
+    const value = e.fodder ? 1 : group === 'brute' || group === 'carrier' ? 4 : 2;
     this.xp += value;
     pickups.dropShard(e, value);
     if (!e.elite) return kills % 3 === 0 ? 1 : 0;
@@ -171,7 +174,7 @@ export class InfiniteRun {
     for (const e of enemies) {
       if (e.arrivalProtected || e.health <= 0) continue;
       const d = Math.hypot(e.x - player.x, e.y - player.y);
-      if (d >= best || d > 320 && e.type !== 'spitter' && !e.elite || !hasClearExpeditionShot(geometry, player, e)) continue;
+      if (d >= best || d > 320 && !ranged(e.type) && !e.elite || !hasClearExpeditionShot(geometry, player, e)) continue;
       best = d;
       target = e;
     }

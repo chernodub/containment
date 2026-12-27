@@ -114,6 +114,57 @@ function shownParts(root: T.Object3D, visit: (node: T.Object3D) => void): void {
   for (const child of root.children) child.traverseVisible(visit);
 }
 
+const paletteY = new Float64Array(256 * 4);
+const skinTransform = new T.Matrix4();
+
+function lowestPoseY(p: Float32Array, indices: Uint8Array, weights: Uint16Array,
+    vertices: Uint32Array | undefined, lanes: number) {
+  const count = vertices?.length ?? p.length/3;
+  let min = Infinity;
+  for (let i = 0; i < count; i++) {
+    const v = vertices ? vertices[i] : i;
+    const x = p[3*v], y = p[3*v+1], z = p[3*v+2];
+    let h = 0;
+    for (let a = v*4, end = a+lanes; a < end; a++) {
+      const weight = weights[a];
+      if (!weight) continue;
+      const j = 4*indices[a];
+      h += (paletteY[j]*x + paletteY[j+1]*y + paletteY[j+2]*z + paletteY[j+3])*weight;
+    }
+    if (h < min) min = h;
+  }
+  return min / 65535;
+}
+
+/** One vertical skinning pass on the final pose. A turned shell can rest on
+ * a point between the physics hull samples. Keep the physics footprint in
+ * XZ for support rays over shafts. Unsupported rigs retain the hull fit. */
+export function restingSkinFloor(root: T.Object3D): number {
+  let low = Infinity;
+  shownParts(root, node => {
+    if (!(node instanceof T.SkinnedMesh) || node.bindMode !== T.AttachedBindMode ||
+        node.geometry.hasAttribute('identityRole') || node.morphTargetInfluences?.length) return;
+    const g = node.geometry, pos = g.getAttribute('position'), joints = g.getAttribute('skinIndex'),
+      weights = g.getAttribute('skinWeight');
+    if (!(pos instanceof T.BufferAttribute && pos.array instanceof Float32Array && pos.itemSize === 3 &&
+          joints instanceof T.BufferAttribute && joints.array instanceof Uint8Array && !joints.normalized &&
+          weights instanceof T.BufferAttribute && weights.array instanceof Uint16Array && weights.normalized) ||
+        joints.itemSize !== 4 || weights.itemSize !== 4) return;
+
+    // In attached bind mode the final mesh world transform cancels the
+    // inverse bind matrix. Only row Y of each joint's map is required.
+    const {bones, boneInverses} = node.skeleton;
+    for (let i = 0, end = Math.min(bones.length, 256); i < end; i++) {
+      const m = skinTransform.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]).multiply(node.bindMatrix).elements;
+      const j = i * 4;
+      paletteY[j] = m[1]; paletteY[j+1] = m[5]; paletteY[j+2] = m[9]; paletteY[j+3] = m[13];
+    }
+    const y = lowestPoseY(pos.array, joints.array, weights.array, skinBoundsVertices(g), skinWeightLanes(g));
+    low = Math.min(low, y);
+  });
+  return low;
+}
+
 const world = new T.Vector3(), local = new T.Vector3();
 const extremes = new Float32Array(LANES), collected: number[] = [];
 

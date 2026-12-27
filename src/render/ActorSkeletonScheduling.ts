@@ -1,3 +1,4 @@
+import {isBroodSpecies} from '../game/enemies/species';
 import {intactGeometry, retainedVertices} from './damage/BroodAnatomy';
 import * as T from 'three';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
@@ -119,7 +120,7 @@ export function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3 | null, sphere
   // The shipped skins use tightly packed joints and normalized weights.
   // Read them directly without decoding the attribute type per influence.
   const jointData = joints instanceof T.BufferAttribute && !joints.normalized &&
-    joints.array instanceof Uint16Array ? joints.array : undefined;
+    (joints.array instanceof Uint8Array || joints.array instanceof Uint16Array) ? joints.array : undefined;
   const weightData = weights instanceof T.BufferAttribute && weights.normalized &&
     weights.array instanceof Uint16Array ? weights.array : undefined;
   const applyBind = !mesh.bindMatrix.equals(identity);
@@ -292,7 +293,9 @@ function computeActorBoneTexture<S extends T.Skeleton>(this:S):S {
 
 /** Source skins and rigid frost islands share a palette across geometry swaps. */
 export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
- const family=assetName&&families[assetName];
+ // A skin can borrow a motion bank while owning a different set of
+ // rigid frost joints (the Viper's vertebrae are the clearest example).
+ const family=assetName&&(isBroodSpecies(assetName)?assetName:families[assetName]);
  const palettes=new Map<T.Skeleton,Set<number>>();
  const meshesBySkeleton=new Map<T.Skeleton,Array<{mesh:T.SkinnedMesh;geometry:T.BufferGeometry}>>();
  root.traverse(object=>{

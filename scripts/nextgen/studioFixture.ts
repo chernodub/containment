@@ -1,3 +1,4 @@
+import {setActorLOD} from '../../src/render/ActorLOD';
 import type {BuildState} from '../../src/game/roguelike/types';
 import {deriveBuildLook} from '../../src/render/abilities/BuildLook';
 import {icon} from '../../src/ui/icons';
@@ -9,8 +10,9 @@ import type {DepthGame, GameEffect} from '../../src/DepthGame';
 import type {RigId, AbilityEvent, AbilitiesSnapshot} from '../../src/game/abilities/contract';
 import type {WeaponId} from '../../src/game/combat/types';
 import type {StandardEnemyId} from '../../src/game/enemies/types';
+import {RAM_STUN_MS} from '../../src/game/enemies/speciesTactics';
 import {MELEE_ATTACKS} from '../../src/game/enemies/meleeAttacks';
-import {marine} from '../../src/render/models';
+import {marine,type ActorModel} from '../../src/render/models';
 import {loadPickupModels,pickupModel} from '../../src/render/PickupModels';
 import {weaponModel} from '../../src/render/weapons';
 import {acquireOriginalShipKit,type OriginalKitPack} from '../../src/render/world/OriginalShipKitAssets';
@@ -27,7 +29,7 @@ type Subject = Mark & (
   {kind:'marine'; rig:RigId; build?:BuildState; charge?:number; weapon:WeaponId; pose?:string; frame?:number; reload?:number; ghost?:boolean;
     /** Key-art options: aim pitch in radians, the authored portrait clip, and seconds of idle before the still. */
     aimPitch?:number; portraitClip?:boolean; settle?:number}
-  | {kind:'enemy'; family:StandardEnemyId|'queen'; elite?:boolean; champion?:'warden'|'matron'; pose?:'idle'|'walk'|'attack'|'melee'|'windup'|'spit'|'ram-load'|'charge'|'stun'|'hit'|'frozen'; frame?:number; settleFrames?:number; poseFrames?:number; injury?:{healthFraction:number;armorFraction?:number}; burning?:boolean; poisoned?:boolean; shocked?:boolean}
+  | {kind:'enemy'; family:StandardEnemyId|'queen'; lowDetail?:boolean; elite?:boolean; hideHalo?:boolean; champion?:'warden'|'matron'; pose?:'idle'|'walk'|'attack'|'melee'|'windup'|'spit'|'ram-load'|'charge'|'stun'|'brood'|'interrupted'|'hit'|'frozen'; frame?:number; settleFrames?:number; poseFrames?:number; injury?:{healthFraction:number;armorFraction?:number}; burning?:boolean; poisoned?:boolean; shocked?:boolean}
   | {kind:'pod'; swollen?:boolean; hatchRemainingMs?:number}
   | {kind:'acid-pool'; radius:number}
   | {kind:'ordnance'; weapon:'plasma'|'rocket'|'acid'; from:[number,number,number]}
@@ -89,13 +91,27 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
   const background=scene.background, fog=scene.fog;
   const stage=new T.Group();
   const effects=owner['effects'];
+  const hasEffects=!!(shot.effect||shot.boonEffects?.length);
+  const castShadows=!!(cine?.lights?.key?.shadow && cine.set?.deck && cine.set.deck.register===false);
   const disposable:Array<()=>void>=[];
   const [originX,originZ]=shot.origin??[0,0];
   const worldX=originX*32, worldY=originZ*32;
-  const target=(event:AbilityEvent)=>({...event,
-    targetX:event.targetX===undefined?undefined:event.targetX+worldX,
-    targetY:event.targetY===undefined?undefined:event.targetY+worldY,
-  });
+  const stagedEnemies:ActorModel[]=[];
+  let operator:ActorModel|undefined;
+  // Staged shots name victims by set coordinates. Resolve those to the posed
+  // subjects before translating receipts into the room's coordinate system.
+  const targetId=(x?:number,y?:number)=>{
+    if(x===undefined||y===undefined)return;
+    const index=stagedEnemies.findIndex(({root})=>Math.abs(root.position.x*32-x)<.01&&Math.abs(root.position.z*32-y)<.01);
+    return index<0?undefined:index+1;
+  };
+  const target=(event:AbilityEvent)=>{
+    const id=event.rig==='arc'&&event.phase==='link'&&!event.targetIds?targetId(event.targetX,event.targetY):undefined;
+    return {...event,...(id===undefined?{}:{targetIds:[id]}),
+      targetX:event.targetX===undefined?undefined:event.targetX+worldX,
+      targetY:event.targetY===undefined?undefined:event.targetY+worldY,
+    };
+  };
   stage.position.set(originX,0,originZ);
   const center=new T.Vector3(...(shot.focus??[0,.6,0])).add(stage.position);
   const aspect=shot.width/shot.height;
@@ -146,6 +162,7 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       switch(subject.kind){
         case 'marine': {
           const actor=marine();
+          if(!subject.ghost)operator??=actor;
           const suit=subject.build?deriveBuildLook(subject.build).suit:null;
           actor.setRig?.(suit?.pack??subject.rig,suit,subject.charge);
           actor.equip?.(subject.weapon);
@@ -183,6 +200,7 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
         }
         case 'enemy': {
           const pool=owner['actorPool'],actor=pool.take(subject.family,subject.elite??false,subject.champion);
+          stagedEnemies.push(actor);
           actor.reset?.(); actor.setMotionSeed?.(1729); actor.setThreat?.(0,null,subject.champion,1);
           const lead=subject.settleFrames??90;
           for(let tick=0;tick<lead;tick++)actor.animate(tick/60,0,subject.aim??-2);
@@ -204,17 +222,35 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
             actor.setThreat?.(duration,attack,subject.champion,1);
             actor.setThreat?.(duration*(1-(subject.frame??.72)),attack,subject.champion,1);
           }
+          if(subject.pose==='brood'||subject.pose==='interrupted') {
+            actor.setBossState?.(0,100,0);
+            if(subject.pose==='interrupted'){
+              for(let tick=0;tick<18;tick++)actor.animate((lead+tick)/60,0,subject.aim??-2);
+              actor.setBossState?.(0,0,0,4000);
+            }
+          }
           if(subject.pose==='charge')actor.setBossState?.(0,0,250);
-          if(subject.pose==='stun')actor.setBossState?.(650,0,0);
+          if(subject.pose==='stun'){
+            if(subject.family==='ram')
+              actor.setBossState?.(RAM_STUN_MS*(1-(subject.frame??.16)),0,0,0,0,true);
+            else actor.setBossState?.(650,0,0);
+          }
           if(subject.pose==='hit')actor.hit?.(.85,subject.aim??-2,true);
           if(subject.pose==='frozen'||subject.burning||subject.poisoned||subject.shocked){
             actor.setAffliction?.({chilled:subject.pose==='frozen',frozen:subject.pose==='frozen',burning:!!subject.burning,poisoned:!!subject.poisoned,shocked:!!subject.shocked});
           }
           // Sample successive frames of the actual rig after the idle lead-in.
           const poseFrames=subject.poseFrames??18;
-          for(let tick=0;tick<poseFrames;tick++)actor.animate((lead+tick)/60,subject.pose==='walk'?1:0,subject.aim??-2);
+          for(let tick=0;tick<poseFrames;tick++)actor.animate((lead+tick+(subject.pose==='interrupted'?18:0))/60,subject.pose==='walk'?1:0,subject.aim??-2);
+          if(subject.lowDetail)setActorLOD(actor.root,true);
           if(shot.breachLight)actor.setStageLight?.(.58);
-          root=actor.root; disposable.push(()=>{actor.root.removeFromParent();pool.release(actor);});
+          root=actor.root; disposable.push(()=>{actor.root.removeFromParent();if(subject.lowDetail)setActorLOD(actor.root,false);pool.release(actor);});
+          // Match the standard and elite portrait framing to their bodies.
+          const halo=subject.hideHalo ? actor.root.getObjectByName('elite-ground-halo') : undefined;
+          if(halo?.visible){
+            halo.visible=false;
+            disposable.push(()=>{halo.visible=true;});
+          }
           // The title banks a cutout in the aperture. Its deck reflection belongs to the floor.
           const floorSpill=shot.transparent ? actor.root.getObjectByName('warden-maw-spill') : undefined;
           if(floorSpill?.visible){
@@ -414,6 +450,15 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
           break;
         }
       }
+      if(castShadows&&(subject.kind==='marine'||subject.kind==='enemy')){
+        // Temporarily light both actors with the card's key. The game
+        // normally reserves its own shadow atlas for room architecture.
+        const changed:T.Mesh[]=[];
+        root.traverseVisible(mesh=>{
+          if(mesh instanceof T.SkinnedMesh&&!mesh.castShadow){mesh.castShadow=true;changed.push(mesh);}
+        });
+        disposable.push(()=>{for(const mesh of changed)mesh.castShadow=false;});
+      }
       root.position.set(subject.x??0,subject.y??(subject.kind==='pickup'?.1:0),subject.z??0);
       root.scale.multiplyScalar(subject.scale??1);
       if(subject.kind==='prop')root.rotation.y=subject.aim??0;
@@ -515,14 +560,18 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
 
       }
     }
-    if(shot.boonEffects?.length){
+    if(hasEffects){
+      // Isolated sets hide the original scene, including the shared
+      // stamp, mesh and ribbon pools. Their root is a sibling of the kit.
       effects.clear();
+      effects.vfx.root.visible=true;
+    }
+    if(shot.boonEffects?.length){
       for(const receipt of shot.boonEffects)effects.event({...receipt,x:receipt.x+worldX,y:receipt.y+worldY,
         targetX:receipt.targetX===undefined?undefined:receipt.targetX+worldX,
         targetY:receipt.targetY===undefined?undefined:receipt.targetY+worldY,
       });
-      for(const mesh of effects.vfx.warmupMeshes)if(mesh.parent===effects.vfx.root)mesh.visible=true;
-      for(let tick=0;tick<(shot.effectFrames??4);tick++)effects.update(1/60,camera,[]);
+      if(!shot.effect)for(let tick=0;tick<(shot.effectFrames??4);tick++)effects.update(1/60,camera,[]);
     }
     if(shot.effect){
       const effect=shot.effect;
@@ -530,20 +579,32 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       abilities.setVfxEngine(effects.vfx);
       const kit=abilities.kit;
       if(kit)kit.time=0;
+      if(kit?.services&&(effect.rig==='arc'||shot.extraEffects?.some(r=>r.event.rig==='arc'))){
+        const previous=kit.services;
+        kit.services={...previous,statusActor:id=>stagedEnemies[id-1],
+          marineMuzzle:effect.ability==='overload'?out=>operator?.muzzleWorld?.(out):undefined};
+        disposable.push(()=>{kit.services=previous;});
+      }
       for(const receipt of shot.extraEffects??[])abilities.event(target(receipt.event),receipt.x*32+worldX,receipt.z*32+worldY);
-      abilities.event(target(effect),(shot.subjects[0]?.x??0)*32+worldX,(shot.subjects[0]?.z??0)*32+worldY);
+      // Dash-end receipts originate at take-off. The marine in the finished
+      // composition is already at the target, often beyond a struck actor.
+      const launch=effect.phase==='dash-end'?shot.extraEffects?.find(r=>r.event.phase==='dash-start'):undefined;
+      const source=launch??shot.subjects[0];
+      abilities.event(target(effect),(source?.x??0)*32+worldX,(source?.z??0)*32+worldY);
       const deployables=shot.deployables?.map(d=>({...d,x:d.x+worldX,y:d.y+worldY}))??[];
       const zones=shot.zones?.map(z=>({...z,x:z.x+worldX,y:z.y+worldY,x2:z.x2+worldX,y2:z.y2+worldY}))??[];
-      const links=shot.links?.map(l=>({...l,x:l.x+worldX,y:l.y+worldY,targetX:l.targetX+worldX,targetY:l.targetY+worldY}))??[];
+      const links=shot.links?.map(l=>({...l,targetId:l.targetId??targetId(l.targetX,l.targetY),x:l.x+worldX,y:l.y+worldY,targetX:l.targetX+worldX,targetY:l.targetY+worldY}))??[];
       const snapshot=game.abilities.snapshot;
       for(let tick=0;tick<(shot.effectFrames??10);tick++){
         abilities.update({...snapshot,rig:effect.rig,deployables,zones,links},1/60,true,undefined,firstSubject,camera);
+        effects.update(1/60,camera,[]);
       }
       if(shot.flames?.length){
         for(const f of shot.flames){
           const x=f.x+originX,z=f.z+originZ;
           effects.vfx.emitImpact(x,f.y+f.height*0.4,z,0,'pyro',true,false);
         }
+        effects.vfx.update(1/60,camera);
       }
     }
     renderer.setPixelRatio(1); renderer.setSize(shot.width,shot.height,false);
@@ -656,6 +717,14 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       owner.camera=camera;
       const afflictions=owner['afflictions'];
       afflictions.update(stage.children,camera,1.3);afflictions.root.visible=true;
+    }
+    // The softbox PMREM is rendered first and consumes needsUpdate. The
+    // isolated cast needs its own shadow pass, even on a Low room preset.
+    if(castShadows) {
+      const wasEnabled=renderer.shadowMap.enabled;
+      renderer.shadowMap.enabled=true;
+      renderer.shadowMap.needsUpdate=true;
+      disposable.push(()=>{renderer.shadowMap.enabled=wasEnabled;renderer.shadowMap.needsUpdate=true;});
     }
     const renderCard=()=>{
       if(cine?.roomBeauty && camera instanceof T.PerspectiveCamera){
@@ -779,7 +848,7 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       }else{
         const blackFg=foreground.data;
         const grayFg=e0Render(0x707880);
-        const fxMeshes=shot.boonEffects?.length?effects.vfx.warmupMeshes.filter((m:T.Object3D)=>m.visible):[];
+        const fxMeshes=hasEffects?effects.vfx.warmupMeshes.filter((m:T.Object3D)=>m.visible):[];
         stage.visible=false;abilities.root.visible=false;
         for(const m of fxMeshes)m.visible=false;
         const grayBg=e0Render(0x707880);
@@ -865,7 +934,7 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
     return output.toDataURL(shot.transparent||shot.format==='png'||supersample>1?'image/png':'image/webp',shot.webpQuality??.88);
   } finally {
     abilities.clear();
-    if(shot.boonEffects?.length)effects.clear();
+    if(hasEffects)effects.clear();
     stage.removeFromParent();
     for(const release of disposable.reverse())release();
     for(const [child,visible] of original)child.visible=visible;

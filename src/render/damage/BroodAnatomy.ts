@@ -51,17 +51,20 @@ const masks = new WeakMap<T.Mesh, number>();
 const retained = new WeakMap<T.BufferGeometry, Uint32Array>();
 
 /** One assignment per source triangle, shared between instances and the
- * non-indexed rigid frost copy (which preserves triangle order). */
+ * rigid frost copy (which preserves triangle order). */
 export function prepareAnatomy(mesh: T.SkinnedMesh, family: string, source = mesh.geometry) {
   if (layouts.has(source)) return;
   const joints = source.getAttribute('skinIndex'), regions = source.getAttribute('actorRegion');
   if (!joints || !regions) return;
+  // Multi-joint membranes have one authored owner across every vertex.
+  // Keep the joint-based layout for older skins without that channel.
+  const part = source.getAttribute('_broodpart');
   const owners = mesh.skeleton.bones.map(b => b.name);
   const position = source.getAttribute('position');
   const parts = new Uint8Array((source.index?.count ?? joints.count) / 3);
   for (let i = 0; i < parts.length; i++) {
     const v = source.index ? source.index.getX(3 * i) : 3 * i;
-    parts[i] = anatomy(family, owners[joints.getX(v)], regions.getX(v), position.getZ(v));
+    parts[i] = part ? part.getX(v) : anatomy(family, owners[joints.getX(v)], regions.getX(v), position.getZ(v));
   }
   layouts.set(source, {parts, cuts: new Map()});
 }

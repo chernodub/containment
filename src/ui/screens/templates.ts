@@ -4,6 +4,8 @@ import {isWeaponCard, WEAPON_BOONS} from '../../game/roguelike/weaponCards';
 import {isLegend} from '../../game/roguelike/legends';
 import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/evolutions';
 import {launchName} from '../headquarters/progress';
+import type {DepthRenderer} from '../../render/DepthRenderer';
+import {pausedThreats} from './pausedThreats';
 import {pauseAssists, pauseFrame, pauseMission, type PauseTab} from './pause';
 import {getInfinite, isInfiniteGame} from '../gameAdapter';
 import {pauseRoomRecords} from '../storyPresentation';
@@ -1206,9 +1208,10 @@ export function buildRecap(game: DepthGame): string {
 }
 
 export type {PauseTab} from './pause';
-export function pauseScreen(game: DepthGame, active: PauseTab, settings: string, graphicsLost: boolean): string {
+export {bindThreatPages} from './pausedThreats';
+export function pauseScreen(game: DepthGame, renderer: DepthRenderer, active: PauseTab, settings: string, graphicsLost: boolean): string {
   const infinite = getInfinite(game);
-  const panel = active==='resume'?pauseMission(game):active==='loadout'?buildIcons(game):active==='weapons'?pauseWeapons(game):active==='settings'?settings:(infinite?pauseAssists(infinite):game.campaign?'<p class="story-controls">Meridian &nbsp; <kbd>X</kbd> Interact · <kbd>Enter</kbd> Next line · <kbd>C</kbd> Skip dialogue · <kbd>J</kbd> Review</p>':'')+controlsScreen(!!game.campaign);
+  const panel = active==='resume'?pauseMission(game):active==='loadout'?buildIcons(game):active==='weapons'?pauseWeapons(game):active==='threats'?pausedThreats(game,renderer):active==='settings'?settings:(infinite?pauseAssists(infinite):game.campaign?'<p class="story-controls">Meridian &nbsp; <kbd>X</kbd> Interact · <kbd>Enter</kbd> Next line · <kbd>C</kbd> Skip dialogue · <kbd>J</kbd> Review</p>':'')+controlsScreen(!!game.campaign);
   return pauseFrame(game,active,panel,graphicsLost);
 }
 

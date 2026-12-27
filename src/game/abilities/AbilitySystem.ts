@@ -1474,7 +1474,7 @@ export class AbilitySystem {
           }
           return [];
         })(),
-        ...this.tethers.flatMap(tether=>{const target=this.host.targets().find(t=>t.id===tether.targetId&&t.health>0);return target&&Math.hypot(target.x-p.x,target.y-p.y)<=this.boon('live-wire', 'range')&&this.host.visible(p,target)?[Object.freeze({id:tether.id,ability:'overload' as const,element:'arc' as const,x:p.x,y:p.y,targetX:target.x,targetY:target.y,width:this.boon('live-wire', 'width')})]:[];})
+        ...this.tethers.flatMap(tether=>{const target=this.host.targets().find(t=>t.id===tether.targetId&&t.health>0);return target&&Math.hypot(target.x-p.x,target.y-p.y)<=this.boon('live-wire', 'range')&&this.host.visible(p,target)?[Object.freeze({id:tether.id,ability:'overload' as const,element:'arc' as const,x:p.x,y:p.y,targetId:target.id,targetX:target.x,targetY:target.y,width:this.boon('live-wire', 'width')})]:[];})
       ]) });
   }
 }

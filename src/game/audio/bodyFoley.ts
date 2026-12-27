@@ -1,3 +1,4 @@
+import { isBroodSpecies, type BroodSpecies } from '../enemies/species';
 import type { BodyImpactCue } from './contract';
 import type { MixEngine, MixVoice, VoiceOptions } from './MixEngine';
 
@@ -12,6 +13,26 @@ const DECK: Readonly<Record<string, Mix>> = {
   marine: [['impact-body', .44, .90, .30, 2400], ['impact-armor', .20, .62, .20, 3000]],
   carrier: [['impact-flesh', .62, .56, .24, 1500], ['impact-body', .48, .68, .40, 1100], ['mass', .34, 1.16]],
   brute: [['mass', 1.08, .94], ['impact-body', .92, .55, .40, 900], ['plate', .62, 1, undefined, 1400]],
+};
+// Time the second contact to the structure that follows the torso.
+// Each landing fits the same three voices and uses prepared body buffers.
+const BROOD_DECK: Readonly<Record<BroodSpecies, Mix>> = {
+  skate: [['impact-body', .32, 1.52, .11, 2800], ['slap', .52, 1.31, undefined, undefined, .024]],
+  needle: [['chitin', .51, 1.36], ['impact-body', .36, 1.42, .11, 3200, .016]],
+  leech: [['impact-flesh', .53, 1.05, .16, 2000], ['slap', .43, .81, undefined, undefined, .031]],
+  blister: [['impact-flesh', .44, 1.31, .12], ['chitin', .35, .89, undefined, undefined, .034]],
+  reaper: [['impact-body', .54, .86, .23, 2050], ['impact-armor', .36, .86, .15, 3100, .047]],
+  viper: [['impact-flesh', .42, .86, .19, 1700], ['slap', .4, .94], ['slap', .24, .71, undefined, undefined, .054]],
+  harrier: [['impact-body', .39, 1.28, .14, 2400], ['chitin', .29, 1.22, undefined, 5200, .018]],
+  mortar: [['impact-body', .52, .82, .26, 1600], ['plate', .32, 1.54, .26, 2200], ['mass', .24, 1.23]],
+  quillback: [['impact-body', .42, .94, .17], ['chitin', .35, 1.08], ['chitin', .23, .79, undefined, undefined, .043]],
+  siren: [['impact-flesh', .43, .95, .19, 2300], ['plate', .26, 1.91, .21, 1800, .013]],
+  bastion: [['mass', 1.13, .86], ['impact-armor', .66, .52, .29, 1300], ['plate', .72, .89, undefined, 1200, .032]],
+  ram: [['mass', .97, .98], ['impact-body', .85, .58, .38, 980], ['impact-armor', .5, .76, .2, 1750, .043]],
+  mauler: [['mass', .98, .93], ['impact-body', .77, .57, .32, 1300], ['impact-body', .53, .49, .24, 1000, .077]],
+  weaver: [['impact-body', .48, .85, .25, 1800], ['slap', .4, .72], ['chitin', .21, .71, undefined, 3600, .033]],
+  bell: [['impact-flesh', .62, .66, .28, 1200], ['mass', .32, 1.21], ['slap', .47, .54, undefined, 1500, .054]],
+  choir: [['impact-body', .49, .76, .28, 1350], ['impact-flesh', .5, .83, .19, 2100, .019], ['chitin', .23, .55, undefined, 2200, .063]],
 };
 const HEAVIEST: Mix = [['mass', 1.2, .80], ['impact-body', .95, .48, .42, 800], ['plate', .74, .84, undefined, 1200]];
 const PITCH = [1, .962, 1.034, .985, 1.018];
@@ -65,7 +86,8 @@ export class BodyFoley {
     const masked = 1 / (1 + Math.max(0, this.load(now) - slot.weight) * .9) * (weight < loudest * .6 ? .6 : 1);
     const level = force * masked * (impact.landing ? 1 : .48);
     const wall = impact.kind === 'wall', body = impact.kind === 'body';
-    const mix = heft > 1.05 ? HEAVIEST : DECK[impact.family] ?? (heft > .84 ? DECK.brute : heft > .54 ? DECK.carrier : DECK.stalker);
+    const mix = isBroodSpecies(impact.family) ? BROOD_DECK[impact.family] : heft > 1.05 ? HEAVIEST
+      : DECK[impact.family] ?? (heft > .84 ? DECK.brute : heft > .54 ? DECK.carrier : DECK.stalker);
     const priority = 42 + 20 * Math.min(1, heft);
     let voice = 0;
     slot.voices.fill(null);

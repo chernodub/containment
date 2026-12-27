@@ -1,3 +1,4 @@
+import rigs from '../../../src/game/enemies/speciesRigs.json' with {type:'json'};
 import { readFile } from 'node:fs/promises';
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -8,7 +9,13 @@ export async function actorMetrics(radii) {
         constructor(type, options) { super(type); Object.assign(this, options); }
     };
     const result = {};
-    const families = { crawler: ['dretch', 1.75], stalker: ['basilisk', 2.35], spitter: ['marauder', 2.35], carrier: ['dragoon', 3.05], brute: ['tyrant', 3.1], queen: ['tyrant', 6.5] };
+    const families = { crawler: ['dretch', 1.75], stalker: ['basilisk', 2.35], spitter: ['marauder', 2.35], carrier: ['dragoon', 3.05], brute: ['brute', 3.1], queen: ['tyrant', 6.5] };
+    // Use the corresponding skin when the simulation includes this family.
+    // The camera approximation must also work with pre-expansion revisions.
+    for (const family of Object.keys(radii)) {
+        const rig = rigs[family];
+        if (rig) families[family] = [family, families[rig][1]];
+    }
     for (const [family, [name, span]] of Object.entries(families)) {
         const bytes = await readFile(`public/assets/models/${name}.glb`);
         const jsonLength = bytes.readUInt32LE(12), doc = JSON.parse(bytes.subarray(20, 20 + jsonLength).toString());

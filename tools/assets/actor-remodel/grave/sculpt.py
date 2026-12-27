@@ -28,6 +28,8 @@ modules = {
     "brood-pod": "pod",
     "tyrant": "queen",
 }
-import_module(modules[family])
+sculpt = import_module(modules[family])
+if family == "brute":
+    sculpt.build()
 actor = mesh_object([p / unit for p in verts], faces)
 publish(actor, paint, regions, weights, Path(sys.argv[-1]), apply)

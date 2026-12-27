@@ -371,7 +371,15 @@
     border-top: 1px solid color-mix(in srgb, var(--danger) 38%, transparent);
     box-shadow: inset 4px 0 var(--danger);
   }
-  & .fatal-portrait { width: clamp(76px, 7vw, 112px); height: clamp(72px, 10vh, 108px); object-fit: cover; }
+  & .fatal-portrait {
+    flex: none;
+    width: auto;
+    height: clamp(72px, min(10vh, 8vw), 108px);
+    aspect-ratio: 1;
+    object-fit: cover;
+    filter: brightness(1.2) saturate(1.1) drop-shadow(0 3px 4px #100807aa);
+  }
+  & .fatal-portrait.wide { aspect-ratio: 3 / 2; }
   & .defeat-hit .defeat-label { color: color-mix(in srgb, var(--danger) 62%, var(--paper)); }
   & .defeat-hit h3 { margin: 4px 0; font: 700 clamp(24px, 2vw, 34px)/1.08 var(--font-display); }
   & .defeat-hit p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.2vw, 19px); line-height: 1.25; }

@@ -276,6 +276,10 @@ class Light(Creature):
         for k, (name, bones, control, side) in enumerate(specs):
             sel = np.isin(self.dominant, bones)
             pts = stand[sel]
+            # Some Tide skins carry only the fore and hind pairs on the
+            # six-legged armature. An unused joint has no toe to plant.
+            if not len(pts):
+                continue
             threshold = np.percentile(pts[:, 1], 97)
             low = pts[pts[:, 1] >= threshold].mean(0)
             tip = Vector(low)

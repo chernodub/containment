@@ -34,6 +34,22 @@ function profile(windupMs: number, strikeMs: number, recoveryMs: number,
 
 /** Short native strikes; player radius is added once by the intersection function. */
 export const MELEE_ATTACKS: Readonly<Record<StandardEnemyId, MeleeAttackProfile>> = Object.freeze({
+  skate: profile(360, 85, 370, 53, 'arc', 72, 1.22, 0, false, 500, 8),
+  needle: profile(485, 80, 560, 88, 'line', 131, 0, 14, false, 820, 13),
+  leech: profile(330, 95, 235, 44, 'cone', 64, .62, 0, false, 470, 8),
+  blister: profile(625, 85, 400, 76, 'arc', 119, Math.PI, 0, false, 900, 16),
+  reaper: profile(590, 130, 760, 77, 'arc', 119, 1.92, 0, true, 1090, 19),
+  viper: profile(465, 80, 360, 79, 'line', 119, 0, 19, false, 1200, 13),
+  harrier: profile(510, 100, 565, 96, 'cone', 119, .40, 0, false, 1030, 15),
+  mortar: profile(530, 90, 490, 38, 'arc', 58, 1.12, 0, false, 1720, 9),
+  quillback: profile(390, 70, 425, 42, 'line', 67, 0, 23, false, 1450, 10),
+  siren: profile(510, 100, 640, 52, 'cone', 75, .88, 0, false, 1510, 11),
+  bastion: profile(680, 140, 740, 62, 'arc', 101, 1.61, 0, true, 1250, 28),
+  ram: profile(635, 115, 620, 75, 'line', 119, 0, 42, true, 1080, 25),
+  mauler: profile(730, 130, 660, 68, 'cone', 102, 1.06, 0, true, 1130, 31),
+  weaver: profile(565, 95, 515, 78, 'line', 105, 0, 28, false, 1150, 14),
+  bell: profile(675, 105, 590, 52, 'arc', 81, 1.67, 0, true, 1390, 15),
+  choir: profile(615, 115, 580, 48, 'cone', 78, .76, 0, false, 1310, 12),
   crawler: profile(320, 70, 280, 54, 'arc', 78, 50 * Math.PI / 180, 0, false, 350, 10),
   stalker: profile(460, 90, 650, 84, 'line', 130, 0, 24, false, 1000, 22),
   brute: profile(700, 120, 550, 62, 'arc', 92, 65 * Math.PI / 180, 0, true, 1100, 35),
@@ -41,6 +57,9 @@ export const MELEE_ATTACKS: Readonly<Record<StandardEnemyId, MeleeAttackProfile>
   carrier: profile(660, 120, 500, 46, 'cone', 70, 50 * Math.PI / 180, 0, true, 1100, 18),
 });
 
+export const MAULER_ENRAGED_WINDUP_MS = 540;
+export const VIPER_RETRY_MS = 85;
+export const VIPER_FOLLOWUP_MS = 345;
 export const ELITE_MELEE_WINDUP_SCALE = .95;
 export const ELITE_MELEE_RECOVERY_SCALE = .85;
 export const MELEE_START_STAGGER_MS = 200;

@@ -1,11 +1,13 @@
 /** Legal native family packing for the closer hero camera; no hitbox/status edits. */
-export async function stageC6Families(room) {
+export async function stageC6Families(room, families=['crawler','spitter','brute','carrier','stalker'], tier) {
  const d=window.__containmentDebug,g=d.game,r=d.renderer;
- await d.gotoRoom(room,{rig:'breacher'});d.invulnerable(true);g.enemies.reset();
+ await d.gotoRoom(room,{rig:'breacher'});
+ if(tier){r.setQuality(tier);await d.prepare();}
+ d.invulnerable(true);g.enemies.reset();
  d.setInput({x:0,y:0,fire:false,angle:0,autoAim:false});
  // Spawn checks use the catalogue radius, which can exceed the clipped
  // body radius used by camera framing. Keep every search on legal marks.
- const clearance=Math.max(...['crawler','spitter','brute','carrier','stalker'].map(type=>d.spawnClearance(type)));
+ const clearance=Math.max(...families.map(type=>d.spawnClearance(type)));
  const b=g.geometry.bounds,centers=[],probe=r.player.root.position.clone();
  for(let y=b.y+80;y<b.y+b.height-80;y+=64)for(let x=b.x+80;x<b.x+b.width-80;x+=64){
   if(!d.canStand(x,y,g.player.radius))continue;
@@ -47,7 +49,7 @@ export async function stageC6Families(room) {
  // northern mark; all native footprints and76-unit separation remain.
  if(packingMode==='legacy-grid'&&selected.length===15){[selected[3],selected[7]]=[selected[7],selected[3]];const row=selected[5].y,shifted=selected.map(p=>p.y===row?{...p,x:p.x+26}:p);if(shifted.every(p=>d.canStand(p.x,p.y,clearance))&&shifted.every((p,n)=>shifted.every((q,m)=>m===n||Math.hypot(p.x-q.x,p.y-q.y)>=76)))selected=shifted;}
  if(packingMode==='legacy-grid'&&selected.length===15){const p=selected[11],q={...p,x:p.x-52,y:p.y+78};if(d.canStand(q.x,q.y,clearance)&&selected.every((a,n)=>n===11||Math.hypot(a.x-q.x,a.y-q.y)>=76))selected[11]=q;}
- const families=['crawler','spitter','brute','carrier','stalker'],placed=[];
+ const placed=[];
  for(const p of selected){const family=families[placed.length%5],elite=placed.length>=10,id=d.spawn(family,p.x,p.y,elite);
   if(!id)throw Error('C6 legal family spawn rejected');
   if(elite&&family==='brute')g.enemies.promote(id,'warden');if(elite&&family==='carrier')g.enemies.promote(id,'matron');
@@ -86,7 +88,7 @@ export async function stageC6Families(room) {
  // Hex marks are exactly76 apart; matching uses each native actor's complete
  // eight-corner bounds. No simulation tick, status, health or camera override.
  function nativeFamilyFallback(){
-  const families=['crawler','spitter','brute','carrier','stalker'],i=r.hudInsets,box={left:0,right:0,top:0,bottom:0};
+  const i=r.hudInsets,box={left:0,right:0,top:0,bottom:0};
   const trials=[];d.i8FamilyProof={actors:[],requested:15,fullBodyCount:0,presentationOnly:true,invulnerable:true,spacing:76,packingMode:'native-hex-fallback',fallbackTrials:trials,stagingFailed:true};
   // The 720p HUD leaves fewer legal tall-body marks. Every compact fallback
   // searches additional lawful origins and reserves convergence headroom.
@@ -151,6 +153,17 @@ export function registerC6Scenarios(scenarios) {
  // family/spacing/minimum-count check and add actual full-body HUD clearance.
  for(const id of ['i8-families','g5-silhouettes']){const entry=scenarios.find(s=>s.id===id);if(entry)entry.setup=stageC6Families;}
 
+ // Match the native family study with the same five marks per rank.
+ const groups={
+  shoal:['skate','needle','leech','blister','crawler'],
+  hunt:['harrier','viper','reaper','siren','stalker'],
+  volley:['quillback','mortar','bastion','bell','spitter'],
+  siege:['weaver','choir','ram','mauler','stalker'],
+ };
+ for(const [name,actors] of Object.entries(groups))for(const tier of ['high','low']){
+  scenarios.push({id:'brood-'+name+'-'+tier,diagnosticOnly:true,rooms:true,state:'playing',burst:true,stepMs:100,
+   setup:new Function('room',`return (${stageC6Families.toString()})(room,${JSON.stringify(actors)},'${tier}');`)});
+ }
  const source=scenarios.find(s=>s.id==='g6-kiting');
  scenarios.push({...source,id:'c6-kiting',setup:new Function('room',`return (async()=>{
   await (${source.setup.toString()})(room);

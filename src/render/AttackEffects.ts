@@ -8,12 +8,15 @@ import { formPalette } from './vfx/EvolutionArt';
 import { emitSpecializationMuzzle, specMuzzlePalette } from './vfx/logisticsFx';
 import { FULL_COMBAT_VIEWPORT, type CombatViewport } from './camera/HudCombatFraming';
 import { BOSS_BODIES } from '../game/enemies/bossDefinitions';
-import { meleeStrikeContains } from '../game/enemies/meleeAttacks';
-import { ENEMY_ATTACK_SHAPES } from '../game/enemies/attackShapes';
-import { airspace, canTraverseExpedition } from '../game/world/expeditionGeometry';
+import { SPECIES_RIG, isBroodSpecies } from '../game/enemies/species';
+import { meleeStrikeContains, type MeleeStrikeShape } from '../game/enemies/meleeAttacks';
+import { BROOD_PROJECTILES } from './vfx/BroodProjectiles';
+import { MORTAR_DELAY_MS, MORTAR_POOL_SECONDS, MORTAR_WINDUP_MS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_RADIUS, QUILL_SPEED, plated, shoots, swarms, type Shooter } from '../game/enemies/speciesTactics';
+import { chargeReach, ENEMY_ATTACK_SHAPES } from '../game/enemies/attackShapes';
+import { airspace, clipExpeditionLane } from '../game/world/expeditionGeometry';
 import type { Telegraph } from './vfx/TelegraphBatch';
 import type { EnemySnapshot } from '../game/enemies/EnemySystem';
-import type { DepthGame, Bullet, GameEffect } from '../DepthGame';
+import type { DepthGame, Bullet, GameEffect, Pool } from '../DepthGame';
 import * as T from 'three';
 import type { WeaponId } from '../game/combat/types';
 import { EMPTY_LOOK, type BuildLook } from './abilities/BuildLook';
@@ -30,11 +33,14 @@ import type { VfxPaletteId } from './vfx/core/VfxPalette';
 
 const WHITE = new T.Color(0xffffff);
 const WARNING_LIMIT = 57;
+const rackLength = (progress: number, mortar: boolean) => (.22 + .13 * progress) * (mortar ? .36 : 1);
 // In the most spread-out case every hazard has its own quad. Keep the
 // existing space for every spitter, recovery cue and elite on top of that.
 const NATIVE_WARNING_CAPACITY = WARNING_LIMIT + 1 + 64;
 const meleeWarningWeight = (family: string, elite = false) =>
-  family === 'crawler' ? (elite ? .17 : .12) : family === 'stalker' ? .56 : family === 'brute' || family === 'carrier' ? .48 : elite ? .34 : .24;
+  family === 'blister' ? .61 : swarms(family) ? (elite ? .17 : .12) :
+    family === 'reaper' || family === 'stalker' ? .56 : plated(family) || family === 'carrier' || family === 'bell' ? .48 :
+    family === 'viper' || family === 'harrier' ? .44 : elite ? .34 : .24;
 
 export type AttackEffectOptions = Partial<GraphicsOptions> & { reducedMotion?: boolean; tier?: GraphicsTier };
 export type AttackFeedback = {
@@ -64,6 +70,7 @@ void main(){vShape=effectShape;vFrame=effectFrame;vUv=uv;vColor=instanceColor;vA
 
 const fragment = `uniform float flashScale;varying float vFrame;uniform float style;varying vec4 vShape;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;
 ${ELITE_INK}
+${BROOD_PROJECTILES}
 uniform vec4 warningOrigin[${WARNING_LIMIT}];uniform vec4 warningSize[${WARNING_LIMIT}];uniform vec4 warningTime[${WARNING_LIMIT}];
 uniform int primaryWarning;uniform float warningFillScale;varying vec3 warningAt;
 uniform sampler2D warningDeck;
@@ -74,6 +81,15 @@ if(style>6.5){
  if(vFrame<-.5){
   if(d>1.0)discard;
   color=vec3(.008,.012,.007);alpha*=.36*(1.0-smoothstep(.20,1.0,d));
+ }else if(vFrame>2.5){
+  vec4 jet=mortarJet(p,vShape.xyz);
+  color=jet.rgb; alpha*=jet.a;
+ }else if(vFrame>1.5){
+  vec4 pod=mortarGlob(p,vShape.x*7.5,1.);
+  color=pod.rgb; alpha*=pod.a;
+ }else if(vFrame>.5){
+  vec4 shaft=shedSpine(p);
+  color=shaft.rgb; alpha*=shaft.a;
  }else{
   // A liquid charge shears off two satellite drops. Its bright head sits
   // over the projectile and the whole wake stays inside the same quad.
@@ -125,6 +141,10 @@ else if(style>5.5 && vFrame>2.5){
  }
  color=mix(vec3(.64,.30,.055),vec3(1.,.88,.55),heat);
  alpha*=max(heat,.38*dust)*(1.-smoothstep(.84,1.,d));
+}
+else if(style>5.5 && vFrame>1.5){
+ vec4 volley=vShape.y>.5 ? mortarGlob(p,vShape.x*3.,0.) : quillRack(p,vShape.x);
+ color=volley.rgb; alpha*=volley.a;
 }
 else if(style>5.5 && vFrame>.5){
  // Spitters draw a bead of acid forward between two closing mandibles.
@@ -401,13 +421,19 @@ export class AttackEffects {
   private readonly maskedGround: T.ShaderMaterial[] = [];
 
   private nativeCount = 0;
-  private readonly nativeWarnings = Array.from({ length: 32 }, () => ({
+  private readonly nativeWarnings = Array.from({ length: 40 }, () => ({
+    bearingOffset: 0,
     active: false, brooding: false, secondPod: { shape: 'circle', x: 0, z: 0 } as Telegraph,
     id: 0, family: '', melee: false, later: false, striking: false, heavy: false,
     weight: 1, durationMs: 1, remainingMs: 0,
     shape: { shape: 'line', x: 0, z: 0, length: -1, width: 0, angle: 0 } as Telegraph,
   }));
-  private readonly shooters = new Map<number, { x: number; y: number; z: number; angle: number; progress: number; fade: number }>();
+  private readonly shooters = new Map<number, { family: Shooter; x: number; y: number; z: number; angle: number; progress: number; fade: number }>();
+  // Bind once at launch. A later stun, turn, death or ID reuse cannot
+  // tow a round that's already airborne back to the animal.
+  private readonly mortarOrigins = new WeakMap<Pool, T.Vector3>();
+  private readonly shotOrigins = new WeakMap<Bullet, { x: number; y: number; z: number; range: number }>();
+  private readonly clawArc: number[] = [];
   private readonly activeShooters = new Set<number>();
   private readonly warningFrom = { x: 0, y: 0 };
   private readonly warningTo = { x: 0, y: 0 };
@@ -691,14 +717,43 @@ export class AttackEffects {
   event(e: GameEffect, deathCue: DeathCue = 'none', targetFamily?: string, frozenBody?: T.Vector3,
     actor?: { root: T.Object3D; height: number }, lift = 0): void {
     if (this.disposed) return;
+    if (e.type === 'brood-heal') {
+      const x=e.x/32,z=e.y/32;
+      if(e.family==='leech'){
+        // Draw the droplets from the near side of the suit into the crop.
+        // The same wet bead as the acid splash, without its bounce or trail.
+        const dx=((e.fromX??e.x)-e.x)/32, dz=((e.fromY??e.y)-e.y)/32;
+        const height=(actor?.height??1)*.71;
+        for(let i=0;i<6;i++){
+          const a=i*2.4,life=.16+i*.022;
+          const ox=.74*dx+.15*Math.cos(a),oz=.74*dz+.15*Math.sin(a);
+          const y=.86+.19*Math.sin(a*2);
+          this.vfx.particles.spawn({
+            kind:ParticleKind.AcidDrop,palette:'hostileStrike',x:x+ox,y,z:z+oz,
+            vx:-ox/life,vy:(height-y)/life+6*life,vz:-oz/life,
+            gravity:12,drag:0,bounce:0,size:.107+.017*Math.cos(a),life,delay:i*.013,
+            midRgb:[.68,.005,.033],coreRgb:[1,.11,.17],hdr:1.28,
+          });
+        }
+        return;
+      }
+      for(let i=0;i<5;i++){
+        const a=i*2.4, life=.21+i*.032;
+        const ox=.43*Math.cos(a),oz=.43*Math.sin(a);
+        this.vfx.stamps.spawn({kind:StampKind.ElectricBurst, palette:'plasma',
+          x:x+ox,y:.45+.09*i,z:z+oz, vx:-ox/life,vy:.54,vz:-oz/life,
+          scale0:.19,scale1:.41,life,hdr:.96});
+      }
+      return;
+    }
     if ((e.type === 'enemy-warning' || e.type === 'enemy-attack') && e.elitePower && e.elitePower !== 'charge') {
-      if (e.elitePower === 'link' && e.elitePhase === 'break') {
+      if ((e.elitePower === 'link' || e.elitePower === 'mend') && e.elitePhase === 'break') {
         this.elite.snap(e);
         this.vfx.stamps.spawn({
           kind: StampKind.ElectricBurst, palette: 'hostileStrike',
           x: e.x / 32, y: 0.72, z: e.y / 32, scale0: 0.55, scale1: 1.18, life: 0.20, hdr: 1.10,
         });
-      } else if (e.elitePhase === 'active') {
+      } else if (e.elitePhase === 'active' && e.elitePower !== 'mend') {
         this.vfx.stamps.spawn({
           kind: StampKind.ShockRing, palette: 'hostileStrike',
           x: e.x / 32, y: DECK_Y_BURST, z: e.y / 32, scale0: 0.55, scale1: 1.45, life: 0.20, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.86,
@@ -806,6 +861,15 @@ export class AttackEffects {
       const specOwnsImpact = e.spec === 'redline' || e.spec === 'fifth-rail' || e.spec === 'twin-feed' || e.spec === 'deadeye';
       if (blocked) {
         this.vfx.emitArmorDeflect(p.x, p.y, p.z, angle, nx, nz);
+        if (e.shellGuard && !e.plateBroken) {
+          // A shallow return arc hugs the surviving scallop. Use the actual
+          // contact normal so this never flashes on an unguarded flank.
+          this.vfx.stamps.spawn({
+            kind: StampKind.ShockCrescent, palette: 'cryo',
+            x: p.x - nx * .26, y: p.y, z: p.z - nz * .26, rotation: -Math.atan2(nz,nx),
+            scale0: .44, scale1: .86, life: .17, orient: StampOrient.Deck, hdr: .88,
+          });
+        }
       } else {
         if (e.spec && e.spec !== 'fast-fuse') {
           this.boons.recordSpecBurst(e.spec, p.x, p.y, p.z, angle, 0, impactTier === 'heavy' || impactTier === 'blast', e.heatFraction ?? 0.75);
@@ -847,18 +911,25 @@ export class AttackEffects {
       return;
     }
     if (e.type === 'acid' && e.targetId === undefined) {
-      this.acidSplash(p.x, p.y, p.z, angle, e.radius !== undefined ? e.radius / 32 : 1);
+      // The lob's splash is anchored to its native pool, even in slow motion.
+      if(e.family!=='mortar')this.acidSplash(p.x, p.y, p.z, angle, e.radius !== undefined ? e.radius / 32 : 1);
       return;
     }
     if (e.type === 'enemy-warning') {
       if (e.id !== undefined && e.family) {
-        let warning = this.nativeWarnings.find(w => w.active && w.id === e.id);
-        warning ??= this.nativeWarnings.find(w => !w.active);
-        if (warning) {
-          warning.brooding = false; warning.striking = false; warning.active = true; warning.id = e.id;
-          warning.melee = !!e.meleeShape;
-          warning.weight = e.meleeShape ? meleeWarningWeight(e.family ?? 'crawler', e.elite) : e.dangerWeight === 'low' ? .27 : 1;
-          warning.durationMs = e.durationMs ?? 650; warning.remainingMs = warning.durationMs; warning.shape.length = -1;
+        // Reserve one shape per barb. All four share the real owner's
+        // hostile clock, interruption, wall clipping and priority mask.
+        const offsets=e.family==='quillback'&&!e.meleeShape?QUILL_ANGLES:[0];
+        for(const offset of offsets){
+          let warning=this.nativeWarnings.find(w=>w.active&&w.id===e.id&&w.bearingOffset===offset);
+          warning??=this.nativeWarnings.find(w=>!w.active);
+          if(!warning)break;
+          warning.bearingOffset=offset;
+          warning.brooding=false; warning.striking=false; warning.later=false;
+          warning.active=true; warning.id=e.id; warning.melee=!!e.meleeShape;
+          warning.weight=e.meleeShape?meleeWarningWeight(e.family,e.elite):e.dangerWeight==='low'?.27:1;
+          warning.durationMs=e.durationMs??650; warning.remainingMs=warning.durationMs;
+          warning.shape.length=-1;
         }
         return;
       }
@@ -868,12 +939,16 @@ export class AttackEffects {
     }
     if (e.type === 'enemy-attack') {
       const shooter = e.id === undefined ? undefined : this.shooters.get(e.id);
-      if (shooter && e.family === 'spitter' && !e.meleeShape) { shooter.fade = .15; shooter.progress = 1; }
+      if (shooter && e.family && shoots(e.family) && !e.meleeShape) { shooter.fade = .15; shooter.progress = 1; }
       for (const warning of this.nativeWarnings) if (warning.active && warning.id === e.id && !warning.melee) warning.active = false;
-      if (e.meleeShape || e.id === -1) return;
-      if (e.family === 'spitter') {
-        this.acidSplash(p.x, .8, p.z, angle, 0.7);
-      } else {
+      if(e.meleeShape){
+        this.broodStrike(e.family,p,angle,e.meleeShape);
+        return;
+      }
+      if(e.id===-1)return;
+      if(e.family==='spitter'||e.family==='mortar'){
+        this.acidSplash(shooter?.x??p.x,shooter?.y??.8,shooter?.z??p.z,angle,.7);
+      }else if(e.family!=='quillback'){
         this.vfx.stamps.spawn({
           kind: StampKind.ShockCrescent, palette: 'hostileStrike',
           x: p.x, y: .42, z: p.z, scale0: 0.9, scale1: 1.55,
@@ -935,6 +1010,107 @@ export class AttackEffects {
     this.bridgeCount = 0;
   }
 
+  /** A brief follow-through within the already resolved strike. All
+   * dimensions come from the locked native strike, never from the target.
+   * Share the existing ribbons and stamps, with no persistent geometry. */
+  private broodStrike(id:string|undefined,p:T.Vector3,angle:number,shape:MeleeStrikeShape){
+    const reach=shape.range/32,cos=Math.cos(angle),sin=Math.sin(angle);
+    const palette='hostileStrike';
+    if(id==='blister'){
+      this.vfx.stamps.spawn({kind:StampKind.ShockRing,palette,x:p.x,y:DECK_Y_BURST,z:p.z,
+        scale0:.56,scale1:reach*2.08,life:.29,hdr:.90,orient:StampOrient.Deck});
+    }else if(id==='reaper'){
+      // The hook crosses the centre line on the hit tick. Start the
+      // streak partway through its sweep so the edge is already there.
+      const low=this.options.tier==='low', steps=low?24:34;
+      const arc=this.clawArc;
+      arc.length=0;
+      for(let j=0;j<=steps;j++){
+        const t=j/steps, side=2*t-1, a=angle+side*shape.halfAngle;
+        const radius=reach*(.962-(side<0?.69:.52)*side*side);
+        arc.push(p.x+radius*Math.cos(a),.12+.32*(1-t),p.z+radius*Math.sin(a));
+      }
+      this.vfx.ribbons.polyline(arc,palette,.074,.293,.21,{
+        profile:RibbonProfile.HostileStrike,orient:RibbonOrient.DeckAligned,
+        headDurationFrac:.445,tailStartFrac:.147,hdr:.84,delay:-.058,
+      });
+      if(!low){
+        // A short whisker joins the cutting claw to the outer sweep,
+        // curling into it and dying before the follow-through.
+        arc.length=0;
+        for(let j=0;j<=10;j++){
+          const t=j/10, a=angle+(-.03+.16*t)*shape.halfAngle;
+          const radius=reach*(.435+.49*t*(2-t));
+          arc.push(p.x+radius*Math.cos(a),.12+.32*(1-t),p.z+radius*Math.sin(a));
+        }
+        this.vfx.ribbons.polyline(arc,palette,.048,.175,.127,{
+          profile:RibbonProfile.HostileStrike,orient:RibbonOrient.DeckAligned,
+          headDurationFrac:.585,tailStartFrac:.58,hdr:.73,delay:-.072,
+        });
+      }
+    }else if(id==='harrier'){
+      // Fold the wing trails into the point of the dive. Keep the outside
+      // edges clear so the two safe flanks remain readable through release.
+      const arc=this.clawArc, steps=this.options.tier==='low'?5:8;
+      const slope=Math.tan(shape.halfAngle)*.85;
+      for(let side=-1;side<=1;side+=2){
+        arc.length=0;
+        for(let j=0;j<=steps;j++){
+          const t=j/steps, along=reach*(.14+.77*t);
+          const across=side*along*slope*(1-t*t*t);
+          arc.push(p.x+cos*along-sin*across,.13+.35*(1-t)*(1-t),p.z+sin*along+cos*across);
+        }
+        this.vfx.ribbons.polyline(arc,palette,.147,.046,.16,{
+          profile:RibbonProfile.HostileStrike,
+          orient:RibbonOrient.DeckAligned,headDurationFrac:.48,tailStartFrac:.12,hdr:.87,
+        });
+      }
+    }else if(id==='needle'||id==='viper'){
+      const split=id==='viper'?shape.width/32*.29:0;
+      for(let j=0;j<(split?2:1);j++){
+        const offset=j?split:-split;
+        // A single barb or paired tracks from the same locked bite.
+        this.vfx.ribbons.segment({
+          palette,profile:RibbonProfile.HostileStrike,x0:p.x+cos*reach*.19-sin*offset,y0:split?.73:.32,z0:p.z+sin*reach*.19+cos*offset,
+          x1:p.x+cos*reach*.92-sin*offset,y1:.27,z1:p.z+sin*reach*.92+cos*offset,
+          w0:split?.101:.157,w1:.048,life:.149,capStart:true,capEnd:true,hdr:.87,
+        });
+      }
+    }else if(id==='ram'){
+      // The short butt drives forward, then lifts at the neck. Follow
+      // the outer tines through the hook, clear of the straight charge.
+      const arc=this.clawArc;
+      for(let side=-1;side<=1;side+=2){
+        arc.length=0;
+        for(let i=0;i<=6;i++){
+          const t=i/6, along=reach*(.27+.54*t-.24*t*t*t);
+          const across=side*(shape.width/64)*(.49-.22*t);
+          arc.push(p.x+cos*along-sin*across,.32+.97*t*t,p.z+sin*along+cos*across);
+        }
+        this.vfx.ribbons.polyline(arc,palette,.095,.023,.174,{
+          profile:RibbonProfile.HostileStrike,headDurationFrac:.53,tailStartFrac:.12,hdr:.85,
+        });
+      }
+    }else if(id==='mauler'||id==='bastion'){
+      // Both clubs meet on the centre line. The Bastion drives its
+      // closed upper valve straight ahead, then sheds force sideways.
+      const club=id==='mauler',travel=reach*(club?.70:.63);
+      const x=p.x+cos*travel,z=p.z+sin*travel;
+      for(let side=club?-1:0;side<=1;side+=2){
+        this.vfx.stamps.spawn({kind:StampKind.ImpactStar,palette,x:x-sin*side*.17,y:.15,z:z+cos*side*.17,
+          scale0:.39,scale1:club?.91:1.19,life:.175,rotation:-angle+side*.37,hdr:.91,orient:StampOrient.Deck});
+      }
+      for(let j=-1;j<=1;j++){
+        const a=angle+j*(club?.72:1.33),r=(j? .26 : club?.28:.34)*reach;
+        this.vfx.ribbons.segment({
+          palette,profile:RibbonProfile.HostileStrike,
+          x0:x,y0:.12,z0:z,x1:x+Math.cos(a)*r,y1:club?.35:.14,z1:z+Math.sin(a)*r,
+          w0:j?.116:.168,w1:.033,life:j?.136:.172,capEnd:true,hdr:.84,
+        });
+      }
+    }
+  }
+
   private acidSplash(x: number, y: number, z: number, angle: number, r: number): void {
     // Compact translucent core flash so venom clears the marine's silhouette cleanly.
     this.vfx.stamps.spawn({
@@ -975,7 +1151,8 @@ export class AttackEffects {
 
   private death(e: GameEffect, p: T.Vector3, cue: DeathCue, frozenBody?: T.Vector3): void {
     if (cue === 'none') cue = e.elements?.includes('ice') ? 'frost' : e.elements?.includes('fire') ? 'burn' : e.elements?.includes('poison') ? 'acid' : 'none';
-    const family: string = e.guardian ?? e.family ?? 'crawler';
+    const id = e.guardian ?? e.family ?? 'crawler';
+    const family = isBroodSpecies(id) ? SPECIES_RIG[id] : id;
     const heavyBody = family === 'brute' || family === 'carrier' || family === 'warden' || family === 'matron';
     const dx = p.x, dy = heavyBody ? .72 : .46, dz = p.z;
     const x = frozenBody ? frozenBody.x : dx, y = frozenBody ? frozenBody.y : dy, z = frozenBody ? frozenBody.z : dz;
@@ -1138,16 +1315,17 @@ export class AttackEffects {
     this.activeShooters.clear();
     const relayVolley = game?.relayVolley;
     for (const enemy of enemies) {
-      if (enemy.type !== 'spitter' || enemy.pod || enemy.health <= 0 || enemy.pendingAttack !== 'spit' || enemy.windupMs <= 0 || game?.getEscortRetreat(enemy.id)) continue;
+      if (!shoots(enemy.type) || enemy.pod || enemy.health <= 0 || enemy.pendingAttack !== 'spit' || enemy.windupMs <= 0 || game?.getEscortRetreat(enemy.id)) continue;
       const angle = Math.atan2(enemy.lockY - enemy.y, enemy.lockX - enemy.x);
       const distance = enemy.radius / 32 * .55;
-      const cue = this.shooters.get(enemy.id) ?? { x: 0, y: 0, z: 0, angle: 0, progress: 0, fade: -1 };
+      const cue = this.shooters.get(enemy.id) ?? { family: enemy.type, x: 0, y: 0, z: 0, angle: 0, progress: 0, fade: -1 };
       const socket = firingSocket?.(enemy.id);
       cue.x = socket?.x ?? enemy.x / 32 + Math.cos(angle) * distance;
       cue.z = socket?.z ?? enemy.y / 32 + Math.sin(angle) * distance;
       cue.y = socket ? socket.y + .06 : .99;
       cue.angle = angle;
-      cue.progress = 1 - Math.min(1, enemy.windupMs / 650);
+      cue.family = enemy.type;
+      cue.progress = 1 - Math.min(1, enemy.windupMs / enemy.windupDurationMs);
       cue.fade = -1;
       this.activeShooters.add(enemy.id);
       this.shooters.set(enemy.id, cue);
@@ -1158,11 +1336,11 @@ export class AttackEffects {
       if (game?.getEscortRetreat(warning.id)) { warning.active = false; continue; }
       const enemy = enemies.find(c => c.id === warning.id);
       warning.family = enemy?.type ?? '';
-      warning.heavy = !!enemy && (enemy.type === 'brute' || !!enemy.champion);
+      warning.heavy = !!enemy && (plated(enemy.type) || enemy.type==='blister' || enemy.type==='mortar' || !!enemy.champion);
       if (warning.melee) {
         if (!enemy || enemy.health <= 0 || (enemy.meleePhase !== 'windup' && enemy.meleePhase !== 'strike')) { warning.active = false; continue; }
         const w = warning.shape, m = enemy.meleeShape;
-        w.shape = m.kind === 'line' ? 'line' : 'cone';
+        w.shape = m.kind === 'line' ? 'line' : m.halfAngle >= Math.PI ? 'circle' : 'cone';
         w.x = enemy.meleeOriginX / 32; w.z = enemy.meleeOriginY / 32; w.angle = enemy.meleeAngle;
         w.radius = m.range / 32; w.length = m.range / 32; w.width = m.width / 32; w.arc = m.halfAngle * 2;
         warning.later = enemy.meleePhase === 'strike' || (enemy.meleeOrder ?? 1) > 1;
@@ -1193,31 +1371,27 @@ export class AttackEffects {
       }
       if (!enemy || enemy.health <= 0 || enemy.windupMs <= 0 || !enemy.pendingAttack) { warning.active = false; continue; }
       const shape = warning.shape, charge = enemy.pendingAttack === 'charge';
-      const angle = charge ? Math.atan2(enemy.lockY, enemy.lockX) : Math.atan2(enemy.lockY - enemy.y, enemy.lockX - enemy.x);
-      const radius = charge ? enemy.radius : enemy.pod ? enemy.radius : (enemy.broodRemainingMs ?? 0) > 0 ? BOSS_BODIES.matron.hatchRingMax : ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
-      if (!charge && enemy.id !== relayVolley) {
+      const quill=enemy.type==='quillback';
+      const angle = charge ? Math.atan2(enemy.lockY, enemy.lockX) : Math.atan2(enemy.lockY - enemy.y, enemy.lockX - enemy.x)+warning.bearingOffset;
+      const radius = charge ? enemy.radius : quill ? QUILL_RADIUS : enemy.type==='mortar'?MORTAR_RADIUS:ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
+      if (!charge && !quill && enemy.id !== relayVolley) {
         shape.shape = 'circle'; shape.x = enemy.lockX / 32; shape.z = enemy.lockY / 32; shape.radius = radius / 32; shape.width = radius * 2 / 32; shape.length = 0; shape.angle = angle;
-        warning.remainingMs = enemy.windupMs; shape.progress = 1 - enemy.windupMs / warning.durationMs;
+        const flight=enemy.type==='mortar'?MORTAR_DELAY_MS:0;
+        warning.remainingMs=enemy.windupMs+flight;
+        shape.progress=1-warning.remainingMs/(warning.durationMs+flight);
         continue;
       }
       shape.shape = 'line';
-      if (shape.length! < 0 || Math.hypot(shape.x - enemy.x / 32, shape.z - enemy.y / 32) > .03) {
-        const maximum = charge ? (enemy.chargeWarningLength ?? ENEMY_ATTACK_SHAPES.chargeSpeed * ENEMY_ATTACK_SHAPES.chargeDurationMs / 1000) : ENEMY_ATTACK_SHAPES.spitterProjectileSpeed * ENEMY_ATTACK_SHAPES.spitterProjectileLife;
-        const lane = charge ? geometry : airspace(geometry);
+      if (game || !charge || shape.length! < 0 || Math.abs((shape.angle??0)-angle)>.003 || Math.hypot(shape.x - enemy.x / 32, shape.z - enemy.y / 32) > .03) {
+        const maximum = charge ? (enemy.chargeWarningLength ?? chargeReach(enemy.type)) : (quill?QUILL_SPEED:ENEMY_ATTACK_SHAPES.spitterProjectileSpeed) * ENEMY_ATTACK_SHAPES.spitterProjectileLife;
         this.warningFrom.x = enemy.x; this.warningFrom.y = enemy.y;
-        let legal = 0, blocked = maximum;
-        for (let d = 16; d <= maximum + 16; d += 16) {
-          const probe = Math.min(d, maximum);
-          this.warningTo.x = enemy.x + Math.cos(angle) * probe; this.warningTo.y = enemy.y + Math.sin(angle) * probe;
-          if (!canTraverseExpedition(lane, this.warningFrom, this.warningTo, radius)) { blocked = probe; break; }
-          legal = probe; if (probe === maximum) break;
-        }
-        if (legal < maximum) for (let s = 0; s < 6; s++) {
-          const probe = (legal + blocked) / 2;
-          this.warningTo.x = enemy.x + Math.cos(angle) * probe; this.warningTo.y = enemy.y + Math.sin(angle) * probe;
-          if (canTraverseExpedition(lane, this.warningFrom, this.warningTo, radius)) legal = probe; else blocked = probe;
-        }
-        shape.length = legal / 32;
+        this.warningTo.x = enemy.x + Math.cos(angle) * maximum;
+        this.warningTo.y = enemy.y + Math.sin(angle) * maximum;
+        // A barrier can appear or break after a volley locks. The world
+        // overlay and the HUD use the same live collision query.
+        const {point} = game ? game.clipHostileLane(this.warningFrom, this.warningTo, radius, charge) :
+          clipExpeditionLane(charge ? geometry : airspace(geometry), this.warningFrom, this.warningTo, radius);
+        shape.length = Math.hypot(point.x - enemy.x, point.y - enemy.y) / 32;
       }
       shape.x = enemy.x / 32; shape.z = enemy.y / 32; shape.angle = angle; shape.width = radius * 2 / 32;
       warning.remainingMs = enemy.windupMs; shape.progress = 1 - enemy.windupMs / warning.durationMs;
@@ -1228,6 +1402,79 @@ export class AttackEffects {
     if (!visible) { this.bossWarning = null; return; }
     const w = this.bossWarning ?? (this.bossWarning = { x: 0, z: 0, radius: 0, progress: 0 });
     w.x = x; w.z = z; w.radius = radius; w.progress = T.MathUtils.clamp(progress, 0, 1);
+  }
+
+  /** Carry the incoming shell's momentum through a crown of droplets.
+   * Each tongue stretches, then breaks off and falls inside the marked pool.
+   * Only spare projectile slots are used, after every live round has drawn. */
+  private mortarSplash(pool:Pool, camera:T.Camera, index:number):number {
+    // At handoff the independently decremented clocks may differ by an ulp.
+    const age=Math.max(0,MORTAR_POOL_SECONDS-pool.life);
+    if(age>=.41)return index;
+    const mesh=this.hostileMesh,attrs=mesh.geometry.attributes;
+    const x=pool.x/32,z=pool.y/32,radius=pool.radius/32;
+    const bearing=Math.atan2(pool.y-(pool.fromY??pool.y),pool.x-(pool.fromX??pool.x));
+    const calm=this.options.reducedMotion;
+    const count=calm?5:this.options.tier==='low'?8:13;
+    for(let i=0;i<count&&index<mesh.instanceMatrix.count;i++){
+      const seed=pool.id*73+i*5;
+      const t=age/(.18+.23*hash1(seed));
+      if(t>=1)continue;
+      // Golden-angle spacing avoids spokes when Low emits fewer drops.
+      const a=i*2.399963+(hash1(seed+1)-.5)*.49;
+      const reach=radius*(.54+.28*hash1(seed+2))*(.84+.16*Math.cos(a));
+      const travel=reach*(.035+.965*t*(1.79-.79*t));
+      const dx=Math.cos(a+bearing)*travel,dz=Math.sin(a+bearing)*travel;
+      const peak=(calm ? .21 : .59)*(.53+1.12*hash1(seed+3));
+      const dy=4*peak*t*(1-t);
+      const variation=hash1(seed+4);
+      const width=(.065+.113*variation)*(1-.62*t)+.104*(1-T.MathUtils.smoothstep(t,0,.26));
+      const tail=.5*(1-T.MathUtils.smoothstep(t,.19,.52));
+      this.dummy.position.set(x+dx*(1-tail),.145+dy*(1-tail),z+dz*(1-tail));
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.forward.set(dx,dy,dz).applyQuaternion(this.dummy.quaternion.invert());
+      const span=tail*Math.hypot(this.forward.x,this.forward.y);
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
+      this.dummy.scale.set(span+width,width,1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(index,this.dummy.matrix);
+      mesh.setColorAt(index,WHITE);
+      attrs.effectShape.setXYZW(index,span/(span+width),t,variation,0);
+      attrs.effectFrame.setX(index,3);
+      attrs.effectAlpha.setX(index++,1-T.MathUtils.smoothstep(t,.64,1));
+    }
+    return index;
+  }
+
+  // A native shot starts inside the collider. Ease the visible round from
+  // the loaded mouth onto its flight path using the interpolated distance.
+  // Never move the hit, even during time slow or the shooter's recoil.
+  private releaseShot(b: Bullet, p: T.Vector3): number {
+    if (b.hostileOwner === undefined || b.sourceX === undefined || b.sourceY === undefined ||
+        b.life < ENEMY_ATTACK_SHAPES.spitterProjectileLife - .35) return 1;
+    const x = b.sourceX / 32, z = b.sourceY / 32;
+    const d = Math.hypot(p.x - x, p.z - z);
+    let load = this.shotOrigins.get(b);
+    if (!load) {
+      const muzzle = this.shooters.get(b.hostileOwner);
+      if (!muzzle || muzzle.fade < 0 || muzzle.family !== b.hostileFamily) return 1;
+      // Match the spine centre or the bead's bulb in drawShooterCues.
+      // Settle onto the native path before the shortest firing distance.
+      const reach = muzzle.family === 'quillback' ? .34 : .47;
+      const u = muzzle.x + Math.cos(b.request.angle) * reach - x;
+      const v = muzzle.z + Math.sin(b.request.angle) * reach - z;
+      const range = T.MathUtils.clamp(2.65 * Math.hypot(u, v), 1.65, 2.7);
+      load = { x: u, y: muzzle.y - p.y, z: v, range };
+      this.shotOrigins.set(b, load);
+    }
+    if (d >= load.range) return 1;
+    const t = 1 - d / load.range;
+    const bias = t * t;
+    p.x += load.x * bias;
+    p.z += load.z * bias;
+    p.y += load.y * bias * (3 - 2 * t);
+    return 1 - bias * (b.hostileFamily === 'quillback' ? .26 : .5);
   }
 
   private finish(mesh: T.InstancedMesh, count: number): void {
@@ -1252,6 +1499,50 @@ export class AttackEffects {
     this.ichor.update(dt, camera, this.wallProbe, this.world, allowProbe);
 
     let hostile = 0;
+    // A shell stays visible in flight after its shooter dies. Project it
+    // using the same clock as its landing footprint, including time slow.
+    if(game)for(const pool of game.pools){
+      if(!pool.mortarOwner || pool.warning<=0 || hostile>=318)continue;
+      const t=1-pool.warning*1000/MORTAR_DELAY_MS;
+      let origin=this.mortarOrigins.get(pool);
+      if(!origin){
+        const muzzle=this.shooters.get(pool.mortarOwner);
+        const start=rackLength(1,true);
+        origin=muzzle&&muzzle.fade>=0?new T.Vector3(
+          muzzle.x+Math.cos(muzzle.angle)*start,muzzle.y,muzzle.z+Math.sin(muzzle.angle)*start):
+          new T.Vector3((pool.fromX??pool.x)/32,1.2,(pool.fromY??pool.y)/32);
+        this.mortarOrigins.set(pool,origin);
+      }
+      const dx=pool.x/32-origin.x,dz=pool.y/32-origin.z;
+      const x=origin.x+dx*t,z=origin.z+dz*t;
+      const height=T.MathUtils.lerp(origin.y,.11,t)+8.1*t*(1-t);
+      const attrs=this.hostileMesh.geometry.attributes;
+      // The soft patch separates from the rising shell and sharpens as
+      // it approaches the marked deck. Both stay on the native arc.
+      const shade=.28+.065*height;
+      this.dummy.position.set(x,.051,z);
+      this.dummy.rotation.set(-Math.PI/2,0,0);
+      this.dummy.scale.set(shade,shade,1);
+      this.dummy.updateMatrix();
+      this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);
+      this.hostileMesh.setColorAt(hostile,WHITE);
+      attrs.effectFrame.setX(hostile,-1);
+      attrs.effectAlpha.setX(hostile++,1.28-.32*height);
+      this.dummy.position.set(x,height,z);
+      // Tangent of the actual parabolic path, projected into the billboard.
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.forward.set(dx,.11-origin.y+8.1*(1-2*t),dz).applyQuaternion(this.dummy.quaternion.invert());
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
+      const size=.68+.32*T.MathUtils.smoothstep(t,0,.115);
+      this.dummy.scale.set(.55*size,.38*size,1);
+      this.dummy.updateMatrix();
+      this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);
+      this.hostileMesh.setColorAt(hostile,WHITE);
+      attrs.effectShape.setXYZW(hostile,this.options.reducedMotion?0:t,0,0,0);
+      attrs.effectFrame.setX(hostile,2);
+      attrs.effectAlpha.setX(hostile++,1);
+    }
     const overclock = Math.min(1, overclockMs / 450) * (this.options.flashIntensity ?? 1);
     for (const b of bullets) {
       if (b.kind === 'player' && (2 - b.life) * b.request.speed < (b.visualMuzzle?.distance ?? 0)) continue;
@@ -1259,13 +1550,15 @@ export class AttackEffects {
       const position = motion?.projectile(b) ?? b;
       const p = this.bulletPosition.set(position.x / 32, grenade ? grenadeHeight(b.life) : b.visualMuzzle?.y ?? .95, position.y / 32);
       if (hazard && hostile < 318) {
+        const size = this.releaseShot(b, p);
         this.dummy.position.copy(p); this.dummy.quaternion.copy(camera.quaternion);
         this.forward.set(Math.cos(b.request.angle), 0, Math.sin(b.request.angle)).applyQuaternion(this.dummy.quaternion.invert());
         this.dummy.quaternion.copy(camera.quaternion); this.dummy.rotateZ(Math.atan2(this.forward.y, this.forward.x));
-        this.dummy.scale.set(.40, .21, 1); this.dummy.updateMatrix();
+        const quill = b.hostileFamily === 'quillback';
+        this.dummy.scale.set((quill ? .44 : .40) * size, (quill ? .14 : .21) * size, 1); this.dummy.updateMatrix();
         this.hostileMesh.setMatrixAt(hostile, this.dummy.matrix); this.hostileMesh.setColorAt(hostile, WHITE);
         (this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile, this.options.reducedMotion ? 0 : b.life, b.request.angle, 0, 0);
-        (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, 0);
+        (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, quill?1:0);
         (this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++, 1);
         this.dummy.position.set(p.x, .051, p.z); this.dummy.rotation.set(-Math.PI / 2, 0, -b.request.angle);
         this.dummy.scale.set(.23, .12, 1); this.dummy.updateMatrix();
@@ -1387,6 +1680,9 @@ export class AttackEffects {
       }
     }
     this.liveRockets.clear();
+    if(game)for(const pool of game.pools)if(pool.mortarOwner&&pool.warning<=0){
+      hostile=this.mortarSplash(pool,camera,hostile);
+    }
     this.finish(this.hostileMesh, hostile);
     const low = this.options.tier === 'low';
     const calm = !!this.options.reducedMotion;
@@ -1413,6 +1709,12 @@ export class AttackEffects {
       const angle = Math.atan2(marineZ - z, marineX - x), line = shape.kind === 'line';
       const radius = (line ? shape.width / 2 : shape.range) / 32, length = line ? shape.range / 32 : 0;
       if (this.warningVisible(x, z, radius, length, angle)) this.queueWarning(x, z, radius, length, angle, shape.halfAngle, line ? 1 : 2, enemy.feintProgress, 0, false, marineX, marineZ, marineRadius, enemy.type, true);
+    }
+    if(game)for(const pool of game.pools)if(pool.mortarOwner&&pool.warning>0){
+      const x=pool.x/32,z=pool.y/32,r=pool.radius/32;
+      const remaining=pool.warning*1000;
+      if(this.warningVisible(x,z,r))this.queueWarning(x,z,r,0,0,0,0,
+        1-remaining/(MORTAR_DELAY_MS+MORTAR_WINDUP_MS),remaining,true,marineX,marineZ,marineRadius,'mortar',false,pool.mortarOwner);
     }
     for (const native of this.nativeWarnings) {
       if (!native.active) continue;
@@ -1475,7 +1777,7 @@ export class AttackEffects {
     const primary = this.primaryWarning.value;
     const id = primary >= 0 ? this.warningOwners[primary] : this.lastStrikeOwner;
     const first = targets?.find(e => e.id === id);
-    const recoil = first?.type === 'crawler' && first.meleePhase === 'recovery' ? Math.max(0, 1 - first.meleeProgress * first.meleeDurationMs / 120) : 0;
+    const recoil = first && swarms(first.type) && first.meleePhase === 'recovery' ? Math.max(0, 1 - first.meleeProgress * first.meleeDurationMs / 120) : 0;
     this.releaseStrength = recoil || 1;
     if (!first || (primary < 0 && first.meleePhase !== 'strike' && !recoil)) { this.lastStrikeOwner = -1; return count; }
     this.lastStrikeOwner = id;
@@ -1490,9 +1792,35 @@ export class AttackEffects {
     for (const [id, cue] of this.shooters) {
       if (cue.fade >= 0) {
         cue.fade = Math.max(0, cue.fade - dt);
-        if (cue.fade === 0) { this.shooters.delete(id); continue; }
+        if (cue.fade === 0) this.shooters.delete(id);
+        // Keep the socket for the launch light without drawing a second
+        // set of projectiles on the face after the live rounds leave.
+        continue;
       }
       if (count >= NATIVE_WARNING_CAPACITY - 1) continue;
+      // Keep the new loads attached to the animated socket. Edge warnings
+      // already describe an offscreen launcher without a floating copy.
+      if (cue.family !== 'spitter') {
+        const mortar = cue.family === 'mortar';
+        const length = rackLength(cue.progress, mortar);
+        this.dummy.position.set(cue.x + Math.cos(cue.angle) * length, cue.y, cue.z + Math.sin(cue.angle) * length);
+        if (mortar) {
+          this.dummy.quaternion.copy(camera.quaternion);
+          const radius = .112 + .155 * cue.progress;
+          this.dummy.scale.set(radius, radius, 1);
+        } else {
+          this.dummy.rotation.set(-Math.PI / 2, 0, -cue.angle);
+          this.dummy.scale.set(length, length * .98, 1);
+        }
+        this.dummy.updateMatrix();
+        mesh.setMatrixAt(count, this.dummy.matrix);
+        mesh.setColorAt(count, WHITE);
+        frame.setX(count, 2);
+        shape.setXYZW(count, cue.progress, mortar ? 1 : 0, 0, 0);
+        alpha.setX(count, 1);
+        count++;
+        continue;
+      }
       const offset = .64;
       this.dummy.position.set(cue.x + Math.cos(cue.angle) * offset, cue.y, cue.z + Math.sin(cue.angle) * offset);
       const projected = this.shooterRayEnd.copy(this.dummy.position).project(camera);
@@ -1510,7 +1838,7 @@ export class AttackEffects {
       mesh.setColorAt(count, WHITE);
       frame.setX(count, 1);
       shape.setX(count, cue.progress);
-      alpha.setX(count, cue.fade < 0 ? 1 : cue.fade / .15);
+      alpha.setX(count, 1);
       count++;
     }
     return count;

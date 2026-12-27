@@ -34,9 +34,13 @@ export class PincerPresentation {
       this.pinned.delete(model);
     }
     if (enemy.wallStunAngle !== undefined) {
-      this.pinned.set(model, model.body.rotation.x);
       model.root.rotation.y = Math.PI / 2 - enemy.wallStunAngle;
-      model.body.rotation.x += .10;
+      // The Gore ram folds at the shoulders in its wall take. Tilting
+      // its whole body again here would push the planted hooves under.
+      if (enemy.type !== 'ram') {
+        this.pinned.set(model, model.body.rotation.x);
+        model.body.rotation.x += .10;
+      }
     }
     if (enemy.champion === 'matron' && enemy.broodRemainingMs) {
       model.setEmissionRegion?.('matron-vents', .72 + 1.8 * (1 - enemy.broodRemainingMs / 1000));

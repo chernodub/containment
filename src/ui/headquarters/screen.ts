@@ -14,6 +14,9 @@ import {ARMORY,CLEAR_TARGET,canUpgrade,readyWeapon,readyPerk,readyBay,maxUpgrade
   ARCHIVES,BAYS,COSTS,settle,type ReturnTrip,HeadquartersStore,equipped,facilities,issuingBay,launchName,parts,restored,
   type Archive,type Bay,type Headquarters,type Receipt} from './progress';
 import {archives,archiveGoal,collections,newTapes,type Exhibit} from './archives';
+import type { SpecimenView } from '../../render/BroodStudy';
+import { bindStudy, newStudy, selectStudy, specimenStage, specimenShelf } from './specimens';
+import { CREATURES } from './progress';
 import '../styles/headquarters.css';
 
 const stories={
@@ -70,17 +73,21 @@ function bayPanel(h:Headquarters,id:Bay,record:FieldRecord) {
     ${cost&&balance<cost?`<p class="hq-help">Need ${amount(cost-balance)} more. Earn 1 per return, 1 for a discovery and 1 every two sectors or three Infinite levels. Victory adds 2.</p>`:''}`;
 }
 
-function archivePanel(h:Headquarters,id:Archive,items:Exhibit[],item?:Exhibit) {
+function archivePanel(h:Headquarters,id:Archive,items:Exhibit[],item?:Exhibit,study?:SpecimenView) {
   const archive=archives[id],index=item?items.indexOf(item):-1;
   if(!item)return `<span class="hq-kicker">Archive offline</span><h3>${archive.name}</h3><p>${archive.hint}</p>`;
   const pinned=h.displays[id]===item.id;
+  const portrait=id==='specimens'
+    ?`<button id="hq-inspect" class="hq-study" aria-label="Inspect ${escapeHtml(item.name)} in 3D">${item.image}<b>${icon('target')} Inspect in 3D</b></button>`
+    :`<div class="hq-study">${item.image}</div>`;
   return `<div class="hq-pager"><span class="hq-kicker">${archive.name}</span>
     <button id="hq-prev" aria-label="Previous entry" ${items.length===1?'disabled':''}>${icon('arrow')}</button>
     <b>${index+1} / ${items.length}</b>
     <button id="hq-next" aria-label="Next entry" ${items.length===1?'disabled':''}>${icon('arrow')}</button></div>
     <h3>${escapeHtml(item.name)}</h3><strong>${escapeHtml(item.caption)}</strong>
-    <div class="hq-study">${item.image}</div><p class="hq-transcript" id="hq-transcript">${escapeHtml(item.body)}</p>
+    ${study?'':portrait}<p class="hq-transcript" id="hq-transcript">${escapeHtml(item.body)}</p>
     ${id==='voices'?playRecording(item.id):''}
+    ${study?specimenShelf(study,items):''}
     <button class="secondary" id="hq-display" aria-pressed="${pinned}">${pinned?'Show latest instead':'Keep on display'} ${icon(pinned?'check':'save')}</button>
     ${item.bay?`<button class="secondary" id="hq-visit">Visit the ${facilities[item.bay].name} ${icon('arrow')}</button>`:''}
     ${item.pin?`<button class="secondary" id="hq-repeat" data-recipe-next data-recipe-pin="${item.pin}" data-repeat>Repeat next expedition</button>`:''}
@@ -99,12 +106,14 @@ export class HeadquartersScreen {
   private perk:Perk='weld';
   private selected:Bay|Archive='forge';
   private inspecting?:string;
+  study?:SpecimenView;
   private entries:Exhibit[]=[];
   private entry?:Exhibit;
   private message='';
   constructor(readonly store:HeadquartersStore){}
   show() {
     this.open=true;
+    this.study=undefined;
     const h=this.store.data;
     const newGun=this.receipt&&blueprints(this.receipt).reverse().find(id=>!h.unlocked.includes(id));
     const weapon=readyWeapon(h), perk=readyPerk(h), bay=readyBay(h);
@@ -136,6 +145,15 @@ export class HeadquartersScreen {
     const key=this.selected as Archive;
     this.entries=bay?[]:exhibits[key];
     this.entry=bay?undefined:this.entries.find(item=>item.id===this.inspecting)??current(key);
+    let stage='';
+    if(this.study){
+      const creature=CREATURES.find(id=>id===this.entry?.id);
+      if(!creature||this.section!=='bays'||key!=='specimens'||!this.entry)this.study=undefined;
+      else{
+        selectStudy(this.study,creature);
+        stage=specimenStage(this.study,this.entry,this.entries.indexOf(this.entry)+1);
+      }
+    }
     const monitor=(id:Archive)=>{
       const item=current(id);
       return `<button class="hq-monitor" id="hq-${id}" data-terminal="${id}" aria-pressed="${id===this.selected}">
@@ -146,7 +164,11 @@ export class HeadquartersScreen {
     const ready={armory:readyWeapon(h),perks:readyPerk(h),bays:readyBay(h)};
     const next=ARMORY.find(id=>CLEAR_TARGET[id]>h.deepest);
     const goal=next?`Clear sector ${CLEAR_TARGET[next]} to recover the ${SPECIALIZATIONS[next].name} plans.`:'All weapon plans recovered.';
-    const help=this.section==='bays'?'Choose one support option. Select a monitor to browse the archives.':
+    const help=this.study
+      ? this.study.pose==='attack'||this.study.pose==='melee'
+        ? 'Drag to turn. Scroll to zoom. Select a gold mark to freeze the attack.'
+        : 'Drag or use arrow keys to turn. Scroll to zoom.'
+      :this.section==='bays'?'Choose one support option. Select a monitor to browse the archives.':
       this.section==='perks'?'Fight and score a kill to earn parts. Perks apply to new expeditions only.':
       h.recent.length?`Best clear · ${h.deepest} / 20 &nbsp; · &nbsp; ${goal}`:'Your first return earns at least two parts. '+goal;
     const room=`<div class="hq-room" aria-label="Berth 13 bays and archive monitors">${BAYS.map((id,index)=>{
@@ -165,14 +187,14 @@ export class HeadquartersScreen {
         <div class="hq-balance">${partMark}<div><b>${amount(parts(h))}</b><small>${upgrades(h)} / ${maxUpgrades} upgrades</small></div></div></header>
       <div class="hq-middle">
         <div class="hq-stage">
-          ${rack?.stage??room}
+          ${stage||(rack?.stage??room)}
           <div class="hq-feedback" role="status">${this.warning||escapeHtml(checkpointWarning)||this.message||help}</div>
         </div>
-        <section class="hq-aside" aria-live="polite">${rack?.panel??(bay?bayPanel(h,bay,record):archivePanel(h,key,this.entries,this.entry))}</section>
+        <section class="hq-aside" aria-live="polite">${rack?.panel??(bay?bayPanel(h,bay,record):archivePanel(h,key,this.entries,this.entry,this.study))}</section>
       </div>
-      <footer><button class="quiet" id="hq-back"><kbd>Esc</kbd> Back</button>
+      <footer>${this.study?'<button class="quiet" id="hq-leave-study"><kbd>Esc</kbd> Service bays</button>':'<button class="quiet" id="hq-back"><kbd>Esc</kbd> Back</button>'}
         <div><small>Next expedition</small><b>${outfitLabel(h)} · ${launchName(issue)}</b></div>
-        ${issue&&this.section==='bays'?'<button class="quiet" id="hq-clear">Remove support</button>':''}
+        ${issue&&!this.study&&this.section==='bays'?'<button class="quiet" id="hq-clear">Remove support</button>':''}
         ${canContinue&&!planning?'<button id="continue" class="secondary" title="Resume with the original loadout">Continue saved run</button>':''}
         <button id="hq-play" class="primary">${planning?'Return to launch':'New expedition'} ${icon('arrow')}</button></footer>
     </main>`;
@@ -180,11 +202,29 @@ export class HeadquartersScreen {
   bind(root:HTMLElement,record:FieldRecord,update:(focus:string,cue:UiCue,repair?:boolean)=>void) {
     const show=(focus:string,cue:UiCue='select')=>{this.message='';update(focus,cue);};
     for(const button of root.querySelectorAll<HTMLButtonElement>('[data-section],[data-gun],[data-perk]'))button.onclick=()=>{
-      if(button.dataset.section)this.section=button.dataset.section as Section;
+      if(button.dataset.section){
+        this.study=undefined;
+        this.section=button.dataset.section as Section;
+      }
       if(button.dataset.gun)this.gun=button.dataset.gun as WeaponId;
       if(button.dataset.perk)this.perk=button.dataset.perk as Perk;
       show(button.id,button.dataset.section?'tab':'select');
     };
+    const inspect=root.querySelector<HTMLButtonElement>('#hq-inspect');
+    if(inspect)inspect.onclick=()=>{
+      const creature=CREATURES.find(id=>id===this.entry?.id);
+      if(!creature)return;
+      this.study=newStudy(creature);
+      this.inspecting=creature;
+      show('hq-model');
+    };
+    if(this.study){
+      bindStudy(root,this.study,(id,focus)=>{this.inspecting=id;show(focus);},show);
+      root.querySelector<HTMLButtonElement>('#hq-leave-study')!.onclick=()=>{
+        this.study=undefined;
+        show('hq-inspect');
+      };
+    }
     const specialize=root.querySelector<HTMLButtonElement>('#hq-specialize');
     if(specialize)specialize.onclick=()=>{
       const buy=specialize.dataset.buy==='true', focus='hq-gun-'+this.gun;
@@ -234,7 +274,7 @@ export class HeadquartersScreen {
       const i=this.entries.indexOf(this.entry),n=this.entries.length;
       if(button.id==='hq-display'){
         this.store.display(this.selected,this.entry.id);
-        this.inspecting=undefined;
+        if(!this.study)this.inspecting=undefined;
       }else this.inspecting=this.entries[(i+n+(button.id==='hq-prev'?-1:1))%n].id;
       show(button.id,button.id==='hq-display'?'toggle':'tab');
     };

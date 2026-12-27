@@ -2,8 +2,10 @@ import {incomingDamageLabel} from './incomingDamageLabel';
 export {incomingDamageLabel} from './incomingDamageLabel';
 import {formatDamage} from '../../game/formatDamage';
 import {exchangeEnemy, exchangeMarine} from './exchangeGlyphs';
-import {pulseContains} from '../../game/enemies/elitePowers';
-import {ENEMY_ATTACK_SHAPES} from '../../game/enemies/attackShapes';
+import {MORTAR_RADIUS, QUILL_RADIUS, QUILL_SPEED} from '../../game/enemies/speciesTactics';
+import {activePowerMs, lanceWidth, LANCE_RANGE, pulseContains, ringBand} from '../../game/enemies/elitePowers';
+import {guardianMeleeShape, guardianRadius} from '../../game/enemies/bossDefinitions';
+import {chargeReach, ENEMY_ATTACK_SHAPES} from '../../game/enemies/attackShapes';
 import {WEAPONS} from '../../game/combat/catalog';
 import {AREA_ATTACK_RADIUS} from '../../game/enemies/QueenBossSystem';
 import {getCampaign, getDepletedArrival, getRepairDecision, getRoomDamage} from '../gameAdapter';
@@ -20,13 +22,19 @@ import {escapeHtml} from './initialTemplates';
 import {endingTransmission} from './endingTransmission';
 import {studioImage} from '../studioArt';
 import {ABILITY_CATALOG} from '../../game/abilities/catalog';
+import {segmentDistance} from '../../game/abilities/AbilitySystem';
 import {kitOf} from '../../game/roguelike/divisions';
+
+// The studio cutouts share a wide transparent canvas. These six carry
+// claws, fins or a spear beyond its central square.
+const widePortraits = new Set(['crawler', 'skate', 'needle', 'stalker', 'reaper', 'harrier']);
 
 /** The last receipt identifies the hit. The room ledger can explain a different, bigger loss. */
 function fatalSummary(game: DepthGame, last: IncomingDamageReceipt | undefined, leading?: [string, number]) {
-  const family = last?.enemyFamily;
-  const portrait = family && last.source !== 'unknown' && last.source !== 'scripted' && last.source !== 'self-blast'
-    ? studioImage(family === 'queen' ? 'route-legacy-queen' : `route-threat-${family}`, 'fatal-portrait', 1120, 476) : '';
+  const family = last?.guardian ?? last?.enemyFamily;
+  const portrait = last && family && last.source !== 'unknown' && last.source !== 'scripted' && last.source !== 'self-blast'
+    ? studioImage(family === 'queen' ? 'route-legacy-queen' : `route-threat-${family}`,
+        widePortraits.has(family) ? 'fatal-portrait wide' : 'fatal-portrait', 1120, 476) : '';
   const slot = game.deathReadyAbility;
   const ready = slot && kitOf(game.expedition.build)[slot];
   const insight = leading && last && leading[1] > last.amount
@@ -69,7 +77,7 @@ export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot) {
   const sources = new Map<string, number>();
   const {sources: receipts, total} = getRoomDamage(game);
   for (const receipt of receipts) {
-    const label = receipt.guardian ? `${receipt.guardian==='warden'?'Warden':'Matron'} ${receipt.source==='enemy-charge'?'charge':'strike'}` : incomingDamageLabel(receipt);
+    const label = incomingDamageLabel(receipt);
     sources.set(label, (sources.get(label) ?? 0) + receipt.amount);
   }
   const grouped = [...sources].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3);
@@ -103,16 +111,32 @@ function attackGuide(receipt: RunStatsSnapshot['lastDamage']): LastExchange {
   const source = receipt?.source;
   const family = receipt?.enemyFamily ?? (source==='enemy-projectile'?'spitter':source==='enemy-charge'?'brute':'queen');
   const marine = {x:55,y:0,angle:Math.PI,radius:16};
-  const earlier = {...marine,x:65,y:40};
+  if (receipt?.power) {
+    // A delayed death can outlive the recorded impact. Use the native
+    // dimensions and show this as a guide with no invented player history.
+    const id=receipt.power;
+    const ring=id==='ring', band=ringBand(family);
+    const x=ring ? marine.x-(band.innerRadius+band.outerRadius)/2 : -90;
+    const power={id,phase:'active' as const,x,y:0,remainingMs:0,durationMs:activePowerMs(id),
+      ...(ring ? band : {endX:x+LANCE_RANGE,endY:0,width:lanceWidth(family)})};
+    const shape:AttackFootprint['shape']=ring ? {kind:'circle',range:band.outerRadius}
+      : {kind:'line',range:LANCE_RANGE,width:lanceWidth(family),halfAngle:0};
+    return {marine,attacks:[],blockers:[],fatal:{owner:-1,family,x,y:0,angle:0,shape,power,at:0,committed:true}};
+  }
   let shape: AttackFootprint['shape'] = {kind:'circle',range:AREA_ATTACK_RADIUS};
-  if (source==='enemy-contact' && family!=='queen') shape=MELEE_ATTACKS[family].shape;
-  if (source==='enemy-charge') shape={kind:'line',range:ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000,width:2*ENEMIES.brute.radius,halfAngle:0};
+  if (source==='enemy-contact' && family!=='queen') {
+    const melee=MELEE_ATTACKS[family].shape;
+    shape=receipt?.guardian?guardianMeleeShape(receipt.guardian,melee):melee;
+  }
+  if (source==='enemy-charge') shape={kind:'line',range:chargeReach(family),width:2*guardianRadius(receipt?.guardian,ENEMIES[family].radius),halfAngle:0};
   if (source==='enemy-projectile') shape={kind:'line',range:ENEMY_ATTACK_SHAPES.spitterProjectileSpeed*ENEMY_ATTACK_SHAPES.spitterProjectileLife,width:2*ENEMY_ATTACK_SHAPES.spitterProjectileRadius,halfAngle:0};
-  if(source==='acid-pool') shape={kind:'circle',range:AREA_ATTACK_RADIUS*.75};
+  if (source==='enemy-projectile' && family==='quillback')
+    shape={kind:'line',range:QUILL_SPEED*ENEMY_ATTACK_SHAPES.spitterProjectileLife,width:2*QUILL_RADIUS,halfAngle:0};
+  if (source==='acid-pool') shape={kind:'circle',range:family==='mortar'?MORTAR_RADIUS:AREA_ATTACK_RADIUS*.75};
   if(source==='self-blast') shape={kind:'circle',range:WEAPONS.rocket.splashRadius};
   const known=source && source!=='scripted' && source!=='unknown';
   const x=source==='enemy-projectile'?-90:source==='enemy-contact'?marine.x-Math.min(shape.range*.72,75):0;
-  return {marine,earlier,attacks:[],blockers:source==='enemy-projectile'?[{x:-25,y:-90,width:104,height:20}]:[],
+  return {marine,attacks:[],blockers:[],
     fatal:known?{owner:-1,family,x,y:0,angle:0,shape,at:0,committed:true}:undefined};
 }
 
@@ -125,6 +149,11 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
   const exchange = recorded ? game.deathExchange! : attackGuide(receipt);
   const {marine, earlier, fatal, attacks, blockers} = exchange;
   const shapes = fatal ? [...attacks, fatal] : attacks;
+  // A fan traces four shots but has one shooter. Acid patches and blasts
+  // have no body at the center. A pulse does.
+  const casters = shapes.filter((attack,index)=>
+    (attack.shape.kind!=='circle'||attack.power?.id==='ring') &&
+    !shapes.slice(index+1).some(later=>later.owner===attack.owner&&later.at===attack.at));
   const xy = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   const contains = (attack: AttackFootprint, x: number, y: number) => attack.power ? pulseContains(attack.power,{x,y}) : attack.shape.kind === 'circle'
     ? Math.hypot(x-attack.x,y-attack.y) <= attack.shape.range+marine.radius
@@ -132,11 +161,30 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
   // Search outward from the impact. Keep steps traversable from the earlier pose
   // when available, so an obstacle crossed later does not suggest an escape.
   let step: {x:number;y:number} | undefined = fatal ? undefined : {x:marine.x,y:marine.y-45};
-  const away = earlier ? Math.atan2(marine.y-earlier.y,marine.x-earlier.x) : 0;
+  const movement = earlier ? Math.hypot(earlier.x-marine.x,earlier.y-marine.y) : 0;
+  const away = earlier && movement > 1 ? Math.atan2(marine.y-earlier.y,marine.x-earlier.x)
+    : fatal ? Math.atan2(marine.y-fatal.y,marine.x-fatal.x) : 0;
+  // A projectile or charge might keep travelling past this impact if the
+  // marine moves. Prefer a sidestep to backing up in the same lane.
+  const line = fatal?.shape.kind === 'line' ? {
+    x:fatal.x, y:fatal.y, angle:fatal.angle, clearance:fatal.shape.width/2+marine.radius+4,
+  } : undefined;
+  const preferred = line ? line.angle + (Math.sin(away-line.angle)<0?-1:1)*Math.PI/2 : away;
+  const caster = fatal && casters.includes(fatal) ? fatal : undefined;
+  const gap = caster ? Math.hypot(marine.x-caster.x,marine.y-caster.y) : Infinity;
+  const clearance = caster ? guardianRadius(receipt.guardian,ENEMIES[caster.family].radius) + marine.radius : 0;
   for (let distance=52; distance<=240 && !step; distance+=4) {
     for (let direction=0; direction<64; direction++) {
-      const angle = away + Math.ceil(direction/2) * (direction%2 ? 1 : -1) * Math.PI / 32;
+      const angle = preferred + Math.ceil(direction/2) * (direction%2 ? 1 : -1) * Math.PI / 32;
       const point = {x:marine.x+distance*Math.cos(angle),y:marine.y+distance*Math.sin(angle)};
+      if (line) {
+        const lateral=(point.y-line.y)*Math.cos(line.angle)-(point.x-line.x)*Math.sin(line.angle);
+        if (Math.abs(lateral)<line.clearance) continue;
+      }
+      // Passing behind a melee arc is no escape if the path crosses the
+      // attacker. Allow an already touching marine to move out of contact.
+      if (caster && (Math.hypot(point.x-caster.x,point.y-caster.y) < clearance ||
+          segmentDistance(caster,marine,point) + .001 < Math.min(clearance,gap))) continue;
       if (shapes.some(attack => contains(attack,point.x,point.y) ||
         contains(attack,point.x-8*Math.cos(angle),point.y-8*Math.sin(angle)))) continue;
       if (recorded && (!canTraverseExpedition(game.geometry, marine, point, marine.radius)
@@ -147,25 +195,47 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
       break;
     }
   }
-  const focus: {x:number;y:number}[] = [marine, ...(earlier ? [earlier] : []), ...(step ? [step] : [])];
+  const radial = (shape: AttackFootprint['shape']) => shape.kind === 'circle' || shape.halfAngle >= Math.PI;
+  // Frame the source as well as the impact. A long beam may continue out
+  // of view beyond the marine. Its origin and both sides of a charge stay
+  // visible, including the rounded collision cap and the caster silhouette.
+  const nearby = casters.filter(a=>a!==caster && Math.hypot(a.x-marine.x,a.y-marine.y)<160);
+  const focus = [marine, ...nearby, ...(earlier ? [earlier] : []), ...(step ? [step] : [])];
+  let left = Math.min(...focus.map(p=>p.x)), right = Math.max(...focus.map(p=>p.x));
+  let top = Math.min(...focus.map(p=>p.y)), bottom = Math.max(...focus.map(p=>p.y));
+  const include = (x:number,y:number,radius=0) => {
+    left=Math.min(left,x-radius); right=Math.max(right,x+radius);
+    top=Math.min(top,y-radius); bottom=Math.max(bottom,y+radius);
+  };
   if (fatal) {
-    const reach = fatal.shape.range;
-    if (fatal.shape.kind === 'circle') {
-      focus.push({x:fatal.x-reach,y:fatal.y-reach},{x:fatal.x+reach,y:fatal.y+reach});
+    const {x,y,angle,shape} = fatal, reach = shape.range;
+    if (shape.kind === 'circle' || radial(shape)) include(x,y,reach);
+    else if (shape.kind === 'line') {
+      const along = Math.min(reach, gap+30);
+      include(x,y,shape.width/2);
+      include(x+Math.cos(angle)*along,y+Math.sin(angle)*along,shape.width/2);
     } else {
-      const trailing = fatal.shape.kind === 'line' ? Math.min(reach, 120) : reach;
-      focus.push({x:marine.x-Math.cos(fatal.angle)*trailing,y:marine.y-Math.sin(fatal.angle)*trailing});
-      for (const angle of [fatal.angle-fatal.shape.halfAngle,fatal.angle+fatal.shape.halfAngle]) {
-        const length = fatal.shape.kind === 'line' ? Math.min(reach, Math.hypot(marine.x-fatal.x,marine.y-fatal.y)+30) : reach;
-        focus.push({x:fatal.x+Math.cos(angle)*length,y:fatal.y+Math.sin(angle)*length});
+      include(x,y);
+      const edge = (a:number) => include(x+Math.cos(a)*reach,y+Math.sin(a)*reach);
+      edge(angle-shape.halfAngle); edge(angle+shape.halfAngle);
+      for (let i=0;i<4;i++) {
+        const axis=i*Math.PI/2;
+        if (Math.cos(axis-angle) >= Math.cos(shape.halfAngle)) edge(axis);
       }
     }
   }
-  const left = Math.min(...focus.map(p=>p.x))-25;
-  const right = Math.max(...focus.map(p=>p.x))+25;
-  const top = Math.min(...focus.map(p=>p.y))-25;
-  const bottom = Math.max(...focus.map(p=>p.y))+25;
-  const glyphScale = Math.max(1.1,(bottom-top)/217,(right-left)/548);
+  const stride = step ? Math.hypot(step.x-marine.x,step.y-marine.y) : Infinity;
+  const glyphScale = Math.max(1,(bottom-top+50)/202,(right-left+50)/512);
+  const suitScale = Math.max(.74,Math.min(glyphScale,stride/46,gap/46));
+  const enemyScale = Math.max(.74,Math.min(glyphScale,gap/46));
+  const safeRadius = marine.radius*suitScale*1.05;
+  if (caster) include(caster.x,caster.y,31*enemyScale);
+  for (const other of nearby) include(other.x,other.y,31*glyphScale);
+  if (step) include(step.x,step.y,safeRadius);
+  if (earlier) include(earlier.x,earlier.y,17*suitScale);
+  include(marine.x,marine.y,22*suitScale);
+  const border = 9*glyphScale;
+  left-=border; right+=border; top-=border; bottom+=border;
   const mapAttack = (attack: AttackFootprint) => {
     const {shape, x, y, angle} = attack;
     const point = (direction: number) => xy(x + Math.cos(direction) * shape.range, y + Math.sin(direction) * shape.range);
@@ -173,28 +243,26 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
       const inner=attack.power.innerRadius!,outer=shape.range;
       return `<g class="exchange-attack" data-fatal="${attack===fatal}"><circle cx="${x}" cy="${y}" r="${(inner+outer)/2}" style="fill:none" stroke-width="${outer-inner}"/></g>`;
     }
-    const body = shape.kind === 'circle' ? `<circle cx="${x}" cy="${y}" r="${shape.range}"/>`
+    const sector = shape.kind !== 'circle' && `M${xy(x,y)} L${point(angle-shape.halfAngle)} A${shape.range} ${shape.range} 0 ${Number(shape.halfAngle>Math.PI/2)} 1 ${point(angle+shape.halfAngle)} Z`;
+    const body = radial(shape) ? `<circle cx="${x}" cy="${y}" r="${shape.range}"/>`
       : shape.kind === 'line' ? `<path d="M${xy(x,y)} L${point(angle)}" stroke-width="${shape.width}" stroke-linecap="${attack.power?'butt':'round'}"/>`
-      : `<path d="M${xy(x,y)} L${point(angle-shape.halfAngle)} A${shape.range} ${shape.range} 0 0 1 ${point(angle+shape.halfAngle)} Z"/>`;
+      : `<path d="${sector}"/>`;
     // A crisp perimeter keeps the footprint legible over the translucent wash.
-    const edge = shape.kind === 'circle' ? `<circle class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" cx="${x}" cy="${y}" r="${shape.range}"/>`
+    const edge = radial(shape) ? `<circle class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" cx="${x}" cy="${y}" r="${shape.range}"/>`
       : shape.kind === 'line' ? ''
-      : `<path class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" d="M${xy(x,y)} L${point(angle-shape.halfAngle)} A${shape.range} ${shape.range} 0 0 1 ${point(angle+shape.halfAngle)} Z"/>`;
+      : `<path class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" d="${sector}"/>`;
     return `<g class="exchange-attack" data-fatal="${attack === fatal}">${body}${edge}</g>`;
   };
-  const pose = (p: typeof marine, ghost = false) => exchangeMarine(p.x,p.y,p.angle,ghost,glyphScale*(ghost?.76:1));
-  const movement = earlier ? Math.hypot(earlier.x-marine.x,earlier.y-marine.y) : 0;
-  const held = earlier && movement < 29*glyphScale;
+  const pose = (p: typeof marine, ghost = false) => exchangeMarine(p.x,p.y,p.angle,ghost,suitScale*(ghost?.76:1));
+  const held = earlier && movement < 29*suitScale;
   const tracePoint = (distance:number) => xy(
-    marine.x-Math.cos(away)*distance*glyphScale, marine.y-Math.sin(away)*distance*glyphScale);
+    marine.x-Math.cos(away)*distance*suitScale, marine.y-Math.sin(away)*distance*suitScale);
   const path = held
     ? movement > 1 ? `<path class="exchange-trail" d="M${tracePoint(23)} L${tracePoint(14)}"/>` : ''
     : earlier ? `<path class="exchange-trail" d="M${xy(earlier.x,earlier.y)} L${xy(marine.x,marine.y)}"/>${pose(earlier,true)}` : '';
   // The escape vector stops at a hollow landing ring so the arrowhead never hides the safe spot.
-  const safeRadius = marine.radius*glyphScale*1.05;
   const exit = step ? (() => {
-    const length = Math.hypot(step.x-marine.x, step.y-marine.y) || 1;
-    const end = {x: step.x-(step.x-marine.x)/length*(safeRadius+3), y: step.y-(step.y-marine.y)/length*(safeRadius+3)};
+    const end = {x: step.x-(step.x-marine.x)/stride*(safeRadius+3), y: step.y-(step.y-marine.y)/stride*(safeRadius+3)};
     return `<path class="exchange-exit" marker-end="url(#exchange-arrow)" d="M${xy(marine.x,marine.y)} L${xy(end.x,end.y)}"/>`
       + `<circle class="exchange-safe-ring" cx="${step.x.toFixed(1)}" cy="${step.y.toFixed(1)}" r="${safeRadius.toFixed(1)}" fill="rgba(188,255,207,0.08)" stroke="#bcffcf" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`
       + `<circle class="exchange-safe-ring" cx="${step.x.toFixed(1)}" cy="${step.y.toFixed(1)}" r="${(safeRadius*.28).toFixed(1)}" fill="#bcffcf" stroke="none"/>`;
@@ -231,9 +299,11 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
     }).join('');
   };
   const advice = !fatal ? 'Move to clear ground on the danger cue.' : step ? 'Take the marked step before impact.' : 'Reposition before the lanes close.';
-  const family = fatal?.power?.id==='ring'?'Stalker Shock Ring':fatal?.power?.id==='lance'?'Spitter Lance'
+  const family = receipt.guardian || receipt.power ? incomingDamageLabel(receipt)
     : receipt.source === 'self-blast' ? 'Your blast' : fatal ? ENEMIES[fatal.family].label : 'Unrecorded attack';
-  const reachLabel = fatal ? `${recorded&&receipt.source==='enemy-projectile'?'Shot travelled':'Reach'} ${(fatal.shape.range/32).toFixed(1)} m` : '';
+  const measure = recorded && receipt.source==='enemy-charge' ? 'Charge travelled'
+    : recorded && receipt.source==='enemy-projectile' && !receipt.power ? 'Shot travelled' : 'Reach';
+  const reachLabel = fatal ? `${measure} ${(fatal.shape.range/32).toFixed(1)} m` : '';
   return `<figure class="last-exchange" aria-label="Last exchange">
     <div class="exchange-key"><b>${family} · ${recorded?'fatal attack':'attack guide'}</b></div>
     <svg role="img" aria-label="${recorded?'Recorded fatal footprint, nearby attacks, marine poses and clearing step when available.':'Illustrated attack guide and clearing step.'}" viewBox="${left} ${top} ${right-left} ${bottom-top}">
@@ -244,7 +314,9 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
       </defs>
       ${radar}
       ${blockers.map(b=>`<rect class="exchange-cover" style="fill:url(#exchange-cover-hatch)" x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}"/>`).join('')}
-            ${shapes.map(mapAttack).join('')}
-      ${shapes.filter(attack=>attack.shape.kind!=='circle').map(attack=>exchangeEnemy(attack.family,attack.x,attack.y,attack.angle,glyphScale)).join('')}${blockers.map(coverEdge).join('')}${path}${exit}${pose(marine)}
+      ${shapes.map(mapAttack).join('')}
+      ${casters.map(attack=>exchangeEnemy(
+        attack===fatal&&receipt.guardian?receipt.guardian:attack.family,attack.x,attack.y,
+        attack.angle,attack===fatal?enemyScale:glyphScale,attack.power?.id==='ring')).join('')}${blockers.map(coverEdge).join('')}${path}${exit}${pose(marine)}
     </svg><figcaption>${advice} ${reachLabel?`<span class="exchange-reach-label"> · ${reachLabel}</span>`: ''}</figcaption></figure>`;
 }
