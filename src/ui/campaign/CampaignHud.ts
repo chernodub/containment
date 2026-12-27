@@ -1,4 +1,5 @@
 import { replayLine } from './replay';
+import { incidentRecords, rescueSummary } from './incidentRecords';
 import type { DepthGame } from '../../DepthGame';
 import type { DepthRenderer } from '../../render/DepthRenderer';
 import { AI, DISH, PILOT } from '../../game/campaign/screenplay';
@@ -28,8 +29,9 @@ const markup = `
   <section class="scene-interlock" aria-labelledby="turn-title" hidden>
     <small>Reactor control &nbsp; / &nbsp; Local only</small>
     <h2 id="turn-title">Destroy Meridian</h2>
-    <p id="turn-warning">The overload will stop the boarders from reaching New Earth.
+    <p id="turn-warning">${rescueSummary} Overloading the reactor will stop them.
       <strong>You and all 4,111 sleeping passengers will die.</strong> There is no escape. This cannot be undone.</p>
+    ${incidentRecords}
     <button type="button" aria-describedby="turn-warning turn-stop">
       <i aria-hidden="true"></i><span>Hold <kbd>Y</kbd> to turn Key II</span>
     </button>
@@ -133,6 +135,9 @@ export class CampaignHud {
       }
     });
     this.interlock = find('.scene-interlock');
+    this.interlock.querySelectorAll('summary').forEach(summary => {
+      summary.addEventListener('pointerdown', event => event.preventDefault());
+    });
     this.travel = find('.scene-interlock i');
     this.bindKey(find('.scene-interlock button'));
     this.next = find('[data-next]');
@@ -213,6 +218,7 @@ export class CampaignHud {
       set(this.task, action?.verb ?? '');
       set(this.actionLabel, action?.verb ?? '');
       this.interlock.hidden = !action?.turnKey;
+      if (!action?.turnKey) this.interlock.querySelectorAll('details[open]').forEach(record => record.removeAttribute('open'));
       set(this.warning, action?.turnKey ? this.consent : '');
       if (!action?.aimDish && document.activeElement === this.dial) this.renderer.canvas.focus({preventScroll: true});
       this.tuner.hidden = !action?.aimDish;

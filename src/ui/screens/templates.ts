@@ -42,7 +42,8 @@ import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import {contractFor, contractIndex, CONTRACT_ENDS} from '../../game/roguelike/contracts';
 import {junctionConsequence, runHeader} from '../../game/roguelike/shipConditions';
 import {roomBackdrop, routeVignette} from './routeVignettes';
-import {ROOM_STORY_ROUTE, storyRoomFor} from '../../game/roguelike/storyRooms';
+import {storyRoomFor} from '../../game/roguelike/storyRooms';
+import {incidentRecords,rescueSummary} from '../campaign/incidentRecords';
 import {getClosingLessons, fittedCardName, hazardCost, hazardReward, getDamageCredit, getSuitCredit, getWeaponInventory, getAbilities, getRunStats, getRoomOpening, getRouteOpening, getShipCondition} from '../gameAdapter';
 import {icon} from '../icons';
 import {boonIcon} from '../boonPresentation';
@@ -1241,7 +1242,7 @@ export function pauseScreen(game: DepthGame, renderer: DepthRenderer, active: Pa
 
 /** Destruction is only ever dispatched from the visible, explicit consent button. */
 export function destroyScreen(): string {
-  return `<section class="panel result-panel destroy-panel sector-console screen-enter">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">New Earth received the warning. The patrol arrives three days too late. With the helm severed, Meridian will land the boarders in town. Overload kills you and all 4,111 sleeping passengers.</p>${ROOM_STORY_ROUTE.slice(10,12).map(room=>`<details class="incident"><summary>${escapeHtml(room.name)}</summary>${escapeHtml(room.story??'')}</details>`).join('')}<div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
+  return `<section class="panel result-panel destroy-panel sector-console screen-enter">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">${rescueSummary} Overload kills you and all 4,111 sleeping passengers.</p>${incidentRecords}<div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
 }
 
 function resultsRunRecord(game: DepthGame) {

@@ -429,6 +429,9 @@ body[data-state=complete]:has([data-memorial]):not(:has(.result-details[open])) 
 .dish-angles b { position: absolute; left: var(--target); transform: translateX(-50%); color: #98ffcf; }
 .scene-interlock {
   position: absolute;
+  max-height: 88vh;
+  overflow: auto;
+  pointer-events: auto;
   left: 3.2vw;
   top: 50%;
   transform: translateY(-50%);
@@ -448,7 +451,11 @@ body[data-state=complete]:has([data-memorial]):not(:has(.result-details[open])) 
   letter-spacing: .12em;
 }
 .scene-interlock h2 { margin: .2em 0; font: 700 2.2em/1 var(--font-display); text-transform: uppercase; }
-.scene-interlock p { margin: .72em 0 1.1em; text-wrap: balance; }
+.scene-interlock p { margin: .72em 0; text-wrap: pretty; }
+.scene-interlock .incident { font-size: .9em; margin: .32em 0; }
+.scene-interlock summary { cursor: pointer; color: #ffcf91; }
+.scene-interlock summary:focus-visible { outline: 2px solid ivory; outline-offset: 2px; }
+.scene-interlock .incident:last-of-type { margin-bottom: 1em; }
 .scene-interlock strong { display: block; color: #ffba97; margin-block: .42em; }
 #meridian .scene-interlock button {
   position: relative;
