@@ -324,7 +324,7 @@ export class EvolutionRuntime {
   }
   impact(t: Target, shot: ProjectileRequest, volley: Volley) {
     if (t.arrivalProtected) return;
-    if (!shot.form && !this.nodes.length && !this.has('second-sun')) return;
+    if (!shot.form && !this.thunderPrimed && !this.nodes.length && !this.has('second-sun')) return;
     const hits = (volley.hits ??= new Set<number>());
     if (hits.has(t.id)) return;
     hits.add(t.id);
