@@ -488,12 +488,28 @@ body[data-state=complete]:has([data-memorial]):not(:has(.result-details[open])) 
 
 [data-scene=uplink-send] .scene-instrument {
   left: auto;
-  right: 3vw;
+  right: max(6vw, 80px);
   top: 5vh;
-  width: min(33vw, 390px);
+  width: min(40vw, 22em);
+}
+[data-scene=uplink-send] .scene-instrument label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5em;
+}
+[data-scene=uplink-send] .scene-instrument span:not(:empty) { margin-top: .5em; }
+[data-scene=uplink-send] .scene-save[data-warning] {
+  top: auto;
+  bottom: 28%;
+  right: max(6vw, 80px);
+  max-width: 40vw;
 }
 .scene-instrument select {
   pointer-events: auto;
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
   font: inherit;
   color: #ffcf91;
   background: #10191c;

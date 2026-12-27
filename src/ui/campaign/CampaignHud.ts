@@ -106,6 +106,9 @@ export class CampaignHud {
     this.speaker = find('.scene-speaker');
     this.speech = find('.scene-subtitles p');
     this.instrument = find('.scene-instrument');
+    this.instrument.addEventListener('pointerdown', event => {
+      if ((event.target as Element).closest('summary')) event.preventDefault();
+    });
     // Keep arrow navigation within the selector. X still uses the console after
     // choosing a tape or comparing readings, including when outside its radius.
     this.instrument.addEventListener('keydown', event => {
@@ -232,9 +235,13 @@ export class CampaignHud {
         const text = this.instrument.querySelector('span')!;
         menu.value = frame.message ?? '';
         set(text, passenger?.[3] ?? '');
+        let pointer = false;
+        menu.onpointerdown = () => { pointer = true; };
+        menu.onkeydown = () => { pointer = false; };
         menu.onchange = () => {
           const message = isPassengerMessage(menu.value) ? menu.value : undefined;
           if (game.attachMessage(message)) set(text, message ? passengerMessages[message][3] : '');
+          if (pointer) this.renderer.canvas.focus({preventScroll: true});
         };
       } else if (passenger && ['uplink-ack','brake-cold','names'].includes(beat)) {
         const [,name, pod] = passenger;
