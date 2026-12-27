@@ -63,10 +63,15 @@ export function collections(h:Headquarters,record:FieldRecord):Record<Archive,Ex
       if(link)technology.push({id,name:link.name,caption:'Station link',body:link.action,image:icon(link.id),pin:id});
     }
   }
-  const voices=tapes.filter(([depth])=>record.runs>0&&depth<=h.deepest).map(([depth,name,caption,body])=>({
-    id:'log-'+depth,name,caption:`${caption} · ${depth===20?'Final transmission':ROOM_STORY_ROUTE[Math.max(0,depth-1)].name}`,
-    body:'“'+body+'”',image:studioImage('route-'+ROOM_STORY_ROUTE[Math.max(0,depth-1)].templateId),
-  }));
+  const voices=tapes.filter(([depth])=>record.runs>0&&depth<=h.deepest).map(([depth,name,caption,body])=> {
+    // Recovery follows manifest order. Lin and Tala play in different sectors.
+    const sector=depth===8?7:depth===16?18:Math.max(1,depth);
+    const room=ROOM_STORY_ROUTE[sector-1];
+    const recovery=depth===16?'Preview · Recovered after sector 16':
+      depth?`Recovered after sector ${depth}`:'Recovered on first return';
+    return {id:'log-'+depth,name,caption:`${caption} · ${depth===20?'Final transmission':room.name}`,
+      body:`“${body}” · ${recovery}`,image:studioImage('route-'+room.templateId)};
+  });
   return {specimens,technology,voices};
 }
 export function archiveGoal(key:Archive,count:number) {
