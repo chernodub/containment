@@ -199,6 +199,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         const recipePin=goal?.recipe;
         if (resume) {
             if (!game.continueRun()) {playUiCue(audio,'denied');screens.continueFailed();syncHud();return;}
+            screens.resumeFieldRun();
             playUiCue(audio,'confirm');
         } else {
             const seed=debugRunSeed(location.search)??crypto.getRandomValues(new Uint32Array(1))[0];

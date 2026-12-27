@@ -93,6 +93,8 @@ export function createScreens(context: ScreenContext) {
   };
   const claimFieldCard=(id:string|undefined)=>{
     if(isInfiniteGame(game))return;
+    game.refreshCheckpoint();
+    if(game.checkpointStatus==='superseded')return;
     refreshField();
     const updated=recordClaim(fieldRecord,id,fieldRunId());
     if(updated!==fieldRecord){fieldRecord=updated;saveField();}
@@ -637,13 +639,19 @@ export function createScreens(context: ScreenContext) {
       // A terminal snapshot is redrawn for focus, recovery and storage events.
       // Settle once per actual play session, including retries of one arena seed.
       recordedSession=game.sessionCards;
-      refreshField();
-      const trip=returnTrip(), {id}=trip;
-      headquarters.receipt=fieldRecord.lastRun===id?undefined:headquarters.store.finish(trip);
-      if(!infinite&&headquarters.receipt){
-        fieldChange=recordRunEnd(fieldRecord,{id,won:trip.won,sector:game.node.depth+1,owned:game.expedition.build.mutations,triggers:game.combat.protocolTriggers});
-        fieldRecord=fieldChange.record;
-        saveField();
+      if(!infinite&&game.checkpointStatus==='superseded'){
+        // A replaced tab must not take the active expedition's return or first reward.
+        headquarters.receipt=undefined;
+        fieldChange=undefined;
+      }else{
+        refreshField();
+        const trip=returnTrip(), {id}=trip;
+        headquarters.receipt=fieldRecord.lastRun===id?undefined:headquarters.store.finish(trip);
+        if(!infinite&&headquarters.receipt){
+          fieldChange=recordRunEnd(fieldRecord,{id,won:trip.won,sector:game.node.depth+1,owned:game.expedition.build.mutations,triggers:game.combat.protocolTriggers});
+          fieldRecord=fieldChange.record;
+          saveField();
+        }
       }
     }else if(status!=='menu'&&!terminal){
       fieldChange=undefined;
@@ -739,7 +747,7 @@ export function createScreens(context: ScreenContext) {
     else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersStatus(headquarters.store.data));
     else if(status==='paused') html=secondary.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
     else if(status==='reward') {
-      const payout=!infinite&&run.outfit&&run.phase==='reward'?headquarters.returnPreview(returnTrip()):'';
+      const payout=!infinite&&game.checkpointStatus!=='superseded'&&run.outfit&&run.phase==='reward'?headquarters.returnPreview(returnTrip()):'';
       html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')
         ?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord,payout)
         :secondary.shopScreen(game,payout);
@@ -1077,6 +1085,12 @@ export function createScreens(context: ScreenContext) {
     syncScreen,reviewDialogue,
     get launch(){return launch();},
     get outfit(){const {weapon,ranks}=headquarters.store.data;return {weapon,ranks};},
+    resumeFieldRun() {
+      // Continue adopts the saved attempt, even if a different tab reused this seed.
+      if(!fieldSeeded&&!headquarters.fieldUnsaved)fieldRecord=loadFieldRecord(storage);
+      headquarters.receipt=undefined;
+      fieldChange=undefined;
+    },
     beginFieldRun() {
       const seed=fieldSeed(), id=`${seed}:${makeId()}`;
       refreshField();

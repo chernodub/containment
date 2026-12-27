@@ -885,7 +885,10 @@ export class DepthGame {
   const tokens=reroll&&this.futureRerollAvailable?Math.min(3,(run.rerollTokens??0)+1):run.rerollTokens;
   this.writeContract({progress:0,earned:contract.earned+Number(earned),lastPayout:earned},tokens);
  }
- private rememberExpedition(){try{this.storage?.setItem(CONTRACT_PROFILE_KEY,'1');}catch{}}
+ private rememberExpedition(){
+  if(!this.checkpoint.current())return;
+  try{this.storage?.setItem(CONTRACT_PROFILE_KEY,'1');}catch{}
+ }
  private siegeBeat=-1;private siegeRemainingMs=SIEGE_DURATION_MS;private siegePoint={x:0,y:0};
  private prepareSiegePoint(){
   this.navigation.prepare(this.geometry.playerSpawn,1);
