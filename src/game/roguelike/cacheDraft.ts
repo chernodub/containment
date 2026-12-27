@@ -840,6 +840,32 @@ function dealFeaturedCard(build: BuildState, context: CacheContext, offers: Draf
 }
 
 /** Three cards (fewer only when the whole game has nothing left to offer). */
+function offerMidpointChoice(build: BuildState, context: CacheContext, offers: DraftOffer[], lead?: string) {
+  if ((context.dealerEdition ?? context.stationEdition ?? 0) < ACTION_EDITION ||
+      (context.depth !== 8 && context.depth !== 9) || context.bonus || context.elite || context.reward ||
+      context.part || context.exclude?.length || isStationId(context.source) || context.source === 'overclock') return;
+  // Leave the signal, held recipes, featured weapons and rare choices intact.
+  // A level is an alternative to new gear, never a compulsory three-Module hand.
+  const supplier = statusSupplier(build) === context.source ? offers.find(o => canApply(applyOffer(build, o), 'burn')) : undefined;
+  const fromSignal = (o: DraftOffer) => o.division === context.source || o.partner === context.source;
+  const stock = offers.filter(fromSignal).length;
+  const spare = offers.map((card, index) => ({card, index})).reverse().find(({card}) =>
+    card !== supplier && card.key !== lead && !card.station && !card.handlingHold && !isCapstone(card) &&
+    !trulyEmpty(build, card) && !isWeaponCard(card.key) && !isLegend(card.key) &&
+    (!fromSignal(card) || stock > DRAFT_TUNING.signalMinCards));
+  if (!spare) return;
+  if (context.depth === 9) {
+    if (offers.some(o => o.kind === 'overclock')) return;
+    const module = overclockPreview(build, context.depth);
+    if (module) offers[spare.index] = module;
+    return;
+  }
+  if (offers.some(o => o.ability && trulyEmpty(build, o))) return;
+  const cores = CORE_DIVISION_IDS.flatMap(id => coreCandidates(build, id))
+    .filter(({offer}) => offer.ability && trulyEmpty(build, offer));
+  if (cores.length) offers[spare.index] = {...cores[context.seed % cores.length].offer, tier: 0};
+}
+
 export function draftCache(build: BuildState, context: CacheContext): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(context.seed)) throw new Error('Invalid cache draft');
   const random = rng(context.seed);
@@ -908,6 +934,7 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
   }
   if (!context.legacyLateSpread) holdLateMove(build, context, offers, lead);
   dealFeaturedCard(build, context, offers, lead);
+  offerMidpointChoice(build, context, offers, lead);
   offers.sort((a, b) => Number(b.key === lead) - Number(a.key === lead) || CLASS_ORDER.indexOf(a.class) - CLASS_ORDER.indexOf(b.class));
   return Object.freeze(!context.bonus&&(context.reward==='hits'||context.reward==='brood'&&!missing||context.reward==='lockout'&&!lockoutModuleAvailable(build,offers))?offers.map(offer=>offer.kind!=='overclock'&&scalable(offer)?{...offer,tier:Math.min(3,offer.tier+DRAFT_TUNING.hazard.tierBonus) as RarityTier}:offer):offers);
 }
@@ -1219,12 +1246,6 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
       if (!stationKey || draftCache(build, { seed, depth, source, stationEdition, stationKey, recipePin }).length !== 3) continue;
     } else if (!all.some(entry => entry.id === source)) continue;
     return { options: Object.freeze([source]), followUp };
-  }
-  // The midpoint offers one earned level choice. Keep due recipe steps and
-  // station tools intact, and require a full spread of eligible upgrades.
-  if (dealEdition >= ACTION_EDITION && depth === 9 && !isStationId(dealt) &&
-      pool.some(entry => entry.id === 'overclock')) {
-    return { options: Object.freeze(['overclock'] as const) };
   }
   return { options };
 }
