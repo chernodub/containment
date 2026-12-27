@@ -7,7 +7,7 @@ import {getInfinite, autoCasting, isInfiniteGame, survivalTime, fittedCardName} 
 import {emptySlotCues} from './emptySlotCues';
 import {conditionChip} from '../conditionChip';
 import {WEAPON_JOBS} from '../../game/combat/catalog';
-import {debtSeconds, evolutions, getElitePowerHint, getWeaponSituation} from '../gameAdapter';
+import {debtKills, debtSeconds, evolutions, getElitePowerHint, getWeaponSituation} from '../gameAdapter';
 import type {ElitePowerId} from '../../game/enemies/elitePowers';
 import type {WeaponId} from '../../game/combat/types';
 import {captureWeaponPointer} from './weaponInput';
@@ -492,7 +492,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         }
         const debt = debtSeconds(game);
         nodes.hud.classList.toggle('time-debt', debt > 0);
-        text('vital-state', debt ? `KILL · ${debt}s` : s.health <= 25 ? 'CRITICAL' : s.health <= 50 ? 'DAMAGED' : 'NOMINAL');
+        text('vital-state', debt ? `${debtKills(game)}/2 KILLS · ${debt.toFixed(1)}s` : s.health <= 25 ? 'CRITICAL' : s.health <= 50 ? 'DAMAGED' : 'NOMINAL');
         if (previous?.weaponId !== s.weaponId || armedBuild !== game.combat.build) {
             armedBuild = game.combat.build;
             const forms = evolutions(armedBuild).weapons;

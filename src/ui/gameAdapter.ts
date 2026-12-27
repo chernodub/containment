@@ -868,7 +868,8 @@ export function getWeaponSituation(game: DepthGame, platedId?: number) {
 }
 
 export {evolutions} from '../game/roguelike/evolutions';
-export const debtSeconds = (game:DepthGame)=>Math.ceil(game.timeDebtMs/1000);
+export const debtKills = (game:DepthGame)=>game.timeDebtKills;
+export const debtSeconds = (game:DepthGame)=>Math.ceil(game.timeDebtMs/100)/10;
 export function getWeaponInventory(game: DepthGame) {
   const build = game.combat.build;
   const card = 'piercing-rounds';

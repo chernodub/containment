@@ -1324,7 +1324,7 @@ export class DepthGame {
  this.counterattackKills=0;
  this.fodderKills=0;
  this.siphonArmor=0;
- this.blockedCombatRemovals=0;this.guardianReserve=undefined;this.guardianGroundUntil=0;this.guardianIngressClosure=undefined;this.escortInterceptUntil=0;this.spitterCrossing=undefined;this.consoleRelease=0;this.recoveryGrilleState=undefined;this.consoleExchange=undefined;this.broodStarted.clear();this.protectedStatuses.clear();this.protectedDamage.clear();this.exchangeHistory.clear();this.finalExchange=undefined;this.featuredVolleyUsed=false;this.earlyPressureAt=undefined;this.earlyPressureFollow=undefined;this.earlyHatchReversed=undefined;this.residentialLane=undefined;this.broodSupply=undefined;this.broodChoiceUsed=false;this.broodMarksShownAt=undefined;this.coverPreview=undefined;this.rackShutter=undefined;this.shaftApproach=undefined;this.shaftIngress=undefined;this.relayHeavyRecovered=this.relayHeavyRecovering=false;this.plateRifleHits=0;this.relayCrossfire=false;this.relayVolleyId=undefined;this.hiddenEnemiesMs=0;this.roomStartCredits=this.combat.snapshot.credits;this.usedContractMedkit=false;this.dodgeDrill=null;this.rigDrill=null;this.departures.clear();this.coverLesson=undefined;this.lastAbilityReady={};this.abilitySampleAt=-Infinity;this.deathReadySlot=undefined;this.platedLessonTarget=undefined;this.promptedWeapons=0;this.weaponLesson=undefined;this.stagedCover.clear();this.breakAnnounced=false;this.lastPriorityPoint=undefined;this.broodPodsDestroyed=0;this.broodCollapse=undefined;this.siegeBeat=-1;this.siegeRemainingMs=SIEGE_DURATION_MS;this.relayBank=undefined;this.roomDamageLedger.clear();this.presentation.flush();this.presentation.reset();this.abilityPulseDamage=0;this.storySkipped=false;this.aimPoint=null;this.debtMs=0;this.debtKills=0;this.debtSpent=false;this.returnPadSpeedUntil=-1;this.mutations.reset();this.support.reset();this.stations.reset();this.markStrikes=[];this.abilities.resetRoom();this.combat.setOverclock(false);this.node=this.findNode();this.runStats.enterRoom(this.expedition.run.currentNodeId,preserveCredit);this.geometry=this.survival?.world.geometry??createExpeditionGeometry(this.node);
+ this.blockedCombatRemovals=0;this.guardianReserve=undefined;this.guardianGroundUntil=0;this.guardianIngressClosure=undefined;this.escortInterceptUntil=0;this.spitterCrossing=undefined;this.consoleRelease=0;this.recoveryGrilleState=undefined;this.consoleExchange=undefined;this.broodStarted.clear();this.protectedStatuses.clear();this.protectedDamage.clear();this.exchangeHistory.clear();this.finalExchange=undefined;this.featuredVolleyUsed=false;this.earlyPressureAt=undefined;this.earlyPressureFollow=undefined;this.earlyHatchReversed=undefined;this.residentialLane=undefined;this.broodSupply=undefined;this.broodChoiceUsed=false;this.broodMarksShownAt=undefined;this.coverPreview=undefined;this.rackShutter=undefined;this.shaftApproach=undefined;this.shaftIngress=undefined;this.relayHeavyRecovered=this.relayHeavyRecovering=false;this.plateRifleHits=0;this.relayCrossfire=false;this.relayVolleyId=undefined;this.hiddenEnemiesMs=0;this.roomStartCredits=this.combat.snapshot.credits;this.usedContractMedkit=false;this.dodgeDrill=null;this.rigDrill=null;this.departures.clear();this.coverLesson=undefined;this.lastAbilityReady={};this.abilitySampleAt=-Infinity;this.deathReadySlot=undefined;this.platedLessonTarget=undefined;this.promptedWeapons=0;this.weaponLesson=undefined;this.stagedCover.clear();this.breakAnnounced=false;this.lastPriorityPoint=undefined;this.broodPodsDestroyed=0;this.broodCollapse=undefined;this.siegeBeat=-1;this.siegeRemainingMs=SIEGE_DURATION_MS;this.relayBank=undefined;this.roomDamageLedger.clear();this.presentation.flush();this.presentation.reset();this.abilityPulseDamage=0;this.storySkipped=false;this.aimPoint=null;this.debtHit=undefined;this.debtMs=0;this.debtKills=0;this.debtSpent=false;this.returnPadSpeedUntil=-1;this.mutations.reset();this.support.reset();this.stations.reset();this.markStrikes=[];this.abilities.resetRoom();this.combat.setOverclock(false);this.node=this.findNode();this.runStats.enterRoom(this.expedition.run.currentNodeId,preserveCredit);this.geometry=this.survival?.world.geometry??createExpeditionGeometry(this.node);
  this.navigation=new FacilityNavigation(this.geometry);
  if(!this.survival)this.prepareSiegePoint();
  else this.navigation.prepare(this.geometry.playerSpawn,1);
@@ -3002,11 +3002,14 @@ export class DepthGame {
  }
  private debtSpent=false;
  private debtKills=0;
- private debtHit?:{owner?:number;source:IncomingDamageOrigin;origin?:DamageOrigin};
+ private debtHit?:{exchange?:LastExchange};
+ get timeDebtKills(){return this.debtKills;}
+ get timeDebtExpired(){return this.status==='dead'&&!!this.debtHit;}
  private debtMs=0;
  get timeDebtMs(){return this.debtMs;}
  private payDebt(){
   if(!this.debtMs)return;
+  this.debtHit=undefined;
   this.debtMs=0;
   this.debtKills=0;
   const amount=this.combat.restoreHealth(30);
@@ -3038,7 +3041,7 @@ export class DepthGame {
   }
   const received=this.combat.applyDamage(incoming*this.abilities.incomingDamageMultiplier,limit*hazard,
     !this.debtSpent&&!(this.node.depth===19&&this.expedition.run.finaleRevive)&&this.combat.hasMutation('time-debt')?()=>{
-      this.debtHit={owner:fatalOwner,source,origin};this.debtSpent=true;this.debtKills=0;this.debtMs=3200;this.mutations.timeDebtFreeze(this.player,120,1000);}:undefined);
+      this.debtHit={exchange:this.exchangeHistory.snapshot(this.player,this.geometry.blockers,this.elapsed,fatalOwner,source,origin)};this.debtSpent=true;this.debtKills=0;this.debtMs=3200;this.mutations.timeDebtFreeze(this.player,120,1000);}:undefined);
   this.updateHitGrace(received.absorbedByArmor+received.healthDamage);
   const firstSelfBlast=source.source==='self-blast'&&!this.stats.selfBlastDamage;
   const roomDamage=armorBefore+healthBefore-this.combat.snapshot.armor-this.combat.snapshot.health;
@@ -3067,6 +3070,7 @@ export class DepthGame {
   const health=PERKS.pulse.values[outfit.ranks.pulse];
   if(this.combat.revive(health)){
    this.runStats.recordRescue(this.node.depth+1);
+   this.debtHit=undefined;
    this.expedition=Object.freeze({...this.expedition,run:Object.freeze({
     ...run,outfit:Object.freeze({...outfit,pulseSpent:true as const}),
    })});
@@ -3075,7 +3079,7 @@ export class DepthGame {
    return;
   }
  }
- this.finalExchange=this.exchangeHistory.snapshot(this.player,this.geometry.blockers,this.elapsed,fatalOwner,source,origin);
+ this.finalExchange=this.debtHit?this.debtHit.exchange:this.exchangeHistory.snapshot(this.player,this.geometry.blockers,this.elapsed,fatalOwner,source,origin);
  this.sampleAbilityReadiness();
  this.deathReadySlot=(['dash','tactical','power','overdrive'] as const)
   .find(slot=>this.elapsed-(this.lastAbilityReady[slot]??-Infinity)<=1);
@@ -4169,7 +4173,7 @@ export class DepthGame {
 
  private updateStep(deltaMs:number,input:GameInput){if(this.status!=='playing'||this.inScene)return;if(!Number.isFinite(deltaMs))return;const ms=Math.min(50,Math.max(0,deltaMs)),dt=ms/1000;const weaponOverclock=this.abilities.overclocked,hostileMs=this.abilities.hostileDelta(ms),hostileScale=ms?hostileMs/ms:1;if(this.debtMs>0){
     this.debtMs=Math.max(0,this.debtMs-ms);
-    if(!this.debtMs){this.combat.applyDamage(1e6);this.finishDeath(this.debtHit?.owner,this.debtHit?.source??{source:'unknown'},this.debtHit?.origin);return;}
+    if(!this.debtMs){this.combat.applyDamage(1e6);this.finishDeath(undefined,{source:'unknown'});return;}
   }
   if(this.combat.hasMutation('red-giant')&&(this.combat.snapshot.health<=65||this.combat.snapshot.armor===0))this.abilities.gainCharge(dt*.08);
   this.presentation.update(ms);this.runStats.update(ms,this.survival?undefined:this.expedition.run.currentNodeId);this.elapsed+=dt;if(this.hasExpansionStation())this.stations.advance(this.elapsed*1000,this.stationHost);this.support.update(ms);this.exchangeHistory.sample(this.player,this.elapsed);if(this.elapsed-this.abilitySampleAt>=.1)this.sampleAbilityReadiness();this.heavyHitGrace=Math.max(0,this.heavyHitGrace-dt);this.hurtCooldown=Math.max(0,this.hurtCooldown-dt);const length=Math.max(1,Math.hypot(input.x,input.y));const speed=this.roomCondition?.marineStagger?0:220;this.roomCondition?.advance(ms);if(input.aimPoint!==undefined)this.aimPoint=input.aimPoint;this.abilities.setIntent(input.x,input.y,this.aimPoint);const frameX=this.player.x,frameY=this.player.y;const surge=this.support.surge();const nativeMul=this.abilities.moveSpeedMultiplier*this.mutations.surgeMultiplier()*(this.elapsed<this.returnPadSpeedUntil?1.35:1);const speedMul=nativeMul*surge;const baseline=surge>1&&!this.abilities.dashing?this.conditionWalk(input.x/length*speed*nativeMul,input.y/length*speed*nativeMul,dt):undefined;const moved=this.conditionWalk(input.x/length*speed*speedMul,input.y/length*speed*speedMul,dt);this.player.vx=dt?(moved.x-this.player.x)/dt:0;this.player.vy=dt?(moved.y-this.player.y)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.player.x=moved.x;this.player.y=moved.y;if(!this.abilities.dashing){this.support.movement({x:frameX,y:frameY},moved,input.x||input.y?'walk':'idle',baseline);if(frameX!==moved.x||frameY!==moved.y)this.stationEvent({kind:'foot-path',from:{x:frameX,y:frameY},to:moved});}this.tickFloorObjectives(ms);
