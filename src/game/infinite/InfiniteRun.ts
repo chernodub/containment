@@ -33,6 +33,7 @@ export class InfiniteRun {
   xp = 0;
   private elites = 0;
   private autoCooldown = 0;
+  private laneLeaks = 0;
   private leakTimer = 14_000;
   private warning?: { points: Point[]; radius: number };
   private newBest = false;
@@ -103,7 +104,14 @@ export class InfiniteRun {
       return distance > 500 && distance < 900;
     });
     if (!candidates.length) return;
-    const point = candidates[openingRoll(this.seed, wave, 0x535550) % candidates.length];
+    const lane = this.director.laneHeading;
+    const detours = lane === undefined ? [] : candidates.filter(p => {
+      const dx = p.x - player.x, dy = p.y - player.y;
+      return dx * Math.cos(lane) + dy * Math.sin(lane) > 300
+        && Math.abs(dx * Math.sin(lane) - dy * Math.cos(lane)) > 150;
+    });
+    const sites = detours.length ? detours : candidates;
+    const point = sites[openingRoll(this.seed, wave, 0x535550) % sites.length];
     const drop = pickups.spawn('grenade', 1, point.x, point.y, { lifetimeMs: 18_000, anchored: true });
     if (drop.spawned) this.cache = {id:drop.pickup.id, x:point.x, y:point.y, remainingMs:drop.pickup.lifetimeMs};
   }
@@ -140,10 +148,10 @@ export class InfiniteRun {
     if (!this.warning) {
       this.leakTimer = 1350;
       const points: Point[] = [{ x: player.x, y: player.y }];
-      // After five minutes a second warning cuts across the current route.
+      // Alternate forecast and trailing leaks on sustained runs until late pressure.
       // Both positions lock in now, leaving time to cut back or dash sideways.
       const speed = Math.hypot(player.vx, player.vy);
-      if (elapsed >= 300 && speed > 120) {
+      if (speed > 120 && (elapsed >= 300 || (this.director.laneHeading !== undefined && this.laneLeaks++ % 2 === 0))) {
         const distance = Math.min(325, speed * 1.15);
         const ahead = { x: player.x + player.vx / speed * distance, y: player.y + player.vy / speed * distance };
         if (hasClearExpeditionShot(geometry, player, ahead)) points.push(ahead);
