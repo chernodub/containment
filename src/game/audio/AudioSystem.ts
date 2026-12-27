@@ -555,7 +555,7 @@ export class AudioSystem implements GameAudioDirector {
       this.playAlert(effect.encounterCue, pan, distance);
       return;
     }
-    if (effect.encounterCue) this.playAlert('resolved', pan, distance);
+    if (effect.encounterCue) this.playAlert(effect.type === 'enemy-warning' ? 'elite' : 'resolved', pan, distance);
     if (effect.type === 'ability' && effect.ability) {
       const event = effect.ability;
       const tx = (event.targetX ?? effect.x) - listener.x, ty = (event.targetY ?? effect.y) - listener.y;
