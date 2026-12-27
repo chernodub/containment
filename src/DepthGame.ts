@@ -343,6 +343,8 @@ export class DepthGame {
  ):boolean=>!this.abilities?.blocksMovement(from,to,radius);
  status:'menu'|'playing'|'paused'|'reward'|'route'|'dead'|'complete'='menu';kills=0;elapsed=0;roomRevision=0;
  private difficultyMode:DifficultyId='standard';
+ // Keep the protections already in force for a live Veteran encounter.
+ private keepVeteranRelief=false;
  get difficulty(){return this.survival?'standard':this.difficultyMode;}
  setDifficulty(value:DifficultyId){
   if(this.survival)return false;
@@ -351,6 +353,7 @@ export class DepthGame {
   if(!fresh&&(this.status!=='paused'||rank[id]>rank[this.difficultyMode]))return false;
   if(!fresh&&!this.checkpoint.current())return false;
   const changed=id!==this.difficultyMode;
+  if(changed)this.keepVeteranRelief=!fresh&&this.difficultyMode==='veteran'&&id==='standard'&&this.meridian?.stage!=='before';
   this.difficultyMode=id;
   if(!fresh){
    // Lowering difficulty while setting up the transmitter must apply to
@@ -1288,6 +1291,7 @@ export class DepthGame {
   try{this.newRun(seed,options);return true;}catch{return false;}
  }
  private enterRoom(start=true,preserveCredit=false,arrival?:{x:number;y:number;angle:number}){
+ this.keepVeteranRelief=false;
  this.combat.setSpecialization(this.expedition.run.outfit?.weapon??undefined);
  this.counterattackKills=0;
  this.fodderKills=0;
@@ -2910,7 +2914,7 @@ export class DepthGame {
  }
  /** Native attacks carry typed sources; direct unattributed damage also serves opt-in UI fixtures. */
  private updateHitGrace(damage:number){
-  const graceDuration=this.node.depth>=5&&this.difficulty==='standard'?1:2;
+  const graceDuration=this.node.depth>=5&&this.difficulty==='standard'&&!this.keepVeteranRelief?1:2;
   if(damage>20+1e-7){this.heavyHitGrace=graceDuration;this.recentHits=[];return;}
   if(this.difficulty==='veteran'||this.heavyHitGrace>0||damage<=0)return;
   this.recentHits=this.recentHits.filter(hit=>this.elapsed-hit.at<=1.5);
@@ -2931,7 +2935,25 @@ export class DepthGame {
   this.cardPaid('boon:time-debt',this.player.x,this.player.y,credit==='first','Debt paid');
   this.presentation.push({type:'boon',signature:'paid',x:this.player.x,y:this.player.y,radius:66,durationMs:500,meta:buildBoonMeta(this.combat.build,'time-debt',{tier:4})});
  }
- hurt(amount:number,origin?:{x:number;y:number;radius?:number},source:IncomingDamageOrigin={source:'unknown'},guardian?:'warden'|'matron',fatalOwner?:number){if(this.status!=='playing'||this.inScene||this.debtMs>0||this.abilities.invulnerable||this.hurtCooldown>0||!Number.isFinite(amount)||amount<=0)return;this.hurtCooldown=.30;const armorBefore=this.combat.snapshot.armor,healthBefore=this.combat.snapshot.health;const limit=source.source==='unknown'||source.source==='scripted'||source.source==='self-blast'?Infinity:incomingDamageLimit(this.difficulty,source.enemyFamily??'unknown',this.node.depth);const hazard=this.activeHazard==='hits'&&Number.isFinite(limit)?DRAFT_TUNING.hazard.incomingDamage:1;let incoming=Math.min(amount*DIFFICULTIES[this.difficulty].damage,limit)*hazard*(Number.isFinite(limit)&&(source.enemyFamily||guardian)?onePickRelief(this.node.depth,!!this.survival,this.difficulty,!!this.expedition.run.outfit):1);if(this.heavyHitGrace>0&&source.source==='enemy-contact'&&['crawler','stalker','spitter'].includes(source.enemyFamily??''))incoming*=(this.node.depth>=5&&this.difficulty==='standard'?.5:.25);const received=this.combat.applyDamage(incoming*this.abilities.incomingDamageMultiplier,limit*hazard,
+ hurt(amount:number,origin?:{x:number;y:number;radius?:number},source:IncomingDamageOrigin={source:'unknown'},guardian?:'warden'|'matron',fatalOwner?:number){if(this.status!=='playing'||this.inScene||this.debtMs>0||this.abilities.invulnerable||this.hurtCooldown>0||!Number.isFinite(amount)||amount<=0)return;this.hurtCooldown=.30;const armorBefore=this.combat.snapshot.armor,healthBefore=this.combat.snapshot.health;
+  const capped=source.source!=='unknown'&&source.source!=='scripted'&&source.source!=='self-blast';
+  const family=source.enemyFamily??'unknown',depth=this.node.depth;
+  const hazard=this.activeHazard==='hits'&&capped?DRAFT_TUNING.hazard.incomingDamage:1;
+  const grace=this.heavyHitGrace>0&&source.source==='enemy-contact'&&['crawler','stalker','spitter'].includes(family);
+  const contact=(mode:DifficultyId)=>{
+   const limit=capped?incomingDamageLimit(mode,family,depth):Infinity;
+   const relief=capped&&(source.enemyFamily||guardian)?onePickRelief(depth,!!this.survival,mode,!!this.expedition.run.outfit):1;
+   let incoming=Math.min(amount*DIFFICULTIES[mode].damage,limit)*hazard*relief;
+   if(grace)incoming*=depth>=5&&mode==='standard'?.5:.25;
+   return {incoming,limit};
+  };
+  let {incoming,limit}=contact(this.difficulty);
+  if(this.keepVeteranRelief){
+   const previous=contact('veteran');
+   incoming=Math.min(incoming,previous.incoming);
+   limit=Math.min(limit,previous.limit);
+  }
+  const received=this.combat.applyDamage(incoming*this.abilities.incomingDamageMultiplier,limit*hazard,
     !this.debtSpent&&!(this.node.depth===19&&this.expedition.run.finaleRevive)&&this.combat.hasMutation('time-debt')?()=>{
       this.debtHit={owner:fatalOwner,source,origin};this.debtSpent=true;this.debtKills=0;this.debtMs=3200;this.mutations.timeDebtFreeze(this.player,120,1000);}:undefined);this.updateHitGrace(received.absorbedByArmor+received.healthDamage);const firstSelfBlast=source.source==='self-blast'&&!this.stats.selfBlastDamage;this.runStats.recordDamageTaken(armorBefore+healthBefore-this.combat.snapshot.armor-this.combat.snapshot.health,source);const roomDamage=armorBefore+healthBefore-this.combat.snapshot.armor-this.combat.snapshot.health,key=source.source+':'+(guardian??source.enemyFamily??'');if(roomDamage>0){const prior=this.roomDamageLedger.get(key);this.roomDamageLedger.set(key,{...source,guardian,amount:(prior?.amount??0)+roomDamage});}if(!this.combat.snapshot.dead)this.mutations.hurt(armorBefore,this.combat.snapshot.armor,this.player);this.presentation.push({type:'hurt',x:this.player.x,y:this.player.y,damage:roomDamage,absorbedByArmor:received.absorbedByArmor,healthDamage:received.healthDamage,incomingSource:source.source,...(firstSelfBlast&&roomDamage>0&&origin?.radius?{selfBlast:{distance:Math.hypot(this.player.x-origin.x,this.player.y-origin.y),radius:origin.radius}}:{}),...(origin&&Number.isFinite(origin.x)&&Number.isFinite(origin.y)?{sourceX:origin.x,sourceY:origin.y}:{})});if(this.combat.snapshot.dead&&this.node.depth===19&&this.expedition.run.finaleRevive){
   const {finaleRevive:revive,...run}=this.expedition.run;

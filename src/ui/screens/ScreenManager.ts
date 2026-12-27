@@ -134,7 +134,7 @@ export function createScreens(context: ScreenContext) {
   };
   const difficultySummary = (mode: typeof modes[number]) => {
     if (mode === 'story') return 'Gentler attacks and more healing. Boons stack at full damage.';
-    const pressure = mode === 'veteran' ? 'Faster enemies and less armor.' : 'Limited supplies. Improve your kit between runs.';
+    const pressure = mode === 'veteran' ? 'More simultaneous attacks. Same starting armor as Standard.' : 'Limited supplies. Improve your kit between runs.';
     const percent = Math.round(EXPEDITION_BOONS[mode].overlapDamage * 100);
     return `${pressure} Extra hits from overlapping boons deal ${percent}% damage.`;
   };
@@ -749,7 +749,7 @@ export function createScreens(context: ScreenContext) {
       game.campaign ? context.settings?.renderPlayback?.() : undefined);
     if (!infinite && !terminal && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
       const index=modes.indexOf(game.difficulty);
-      const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty==='story'?'Relaxed':game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Relaxed':'Standard'}? You cannot raise difficulty during this expedition.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Relaxed':'Standard'}</button>`).join('')}</aside>`;
+      const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty==='story'?'Relaxed':game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Relaxed':'Standard'}? Enemies already in the room stay. You cannot raise difficulty this run.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Relaxed':'Standard'}</button>`).join('')}</aside>`;
       html=html.replace('<footer class="pause-footer">',controls+'<footer class="pause-footer">');
     }
     if (!headquarters.open && !infinite && dismissedRecord !== `${run.seed}:${game.roomRevision}` && !graphicsBlocked) {
