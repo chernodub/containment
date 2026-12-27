@@ -1,7 +1,7 @@
 import { swarms } from '../enemies/speciesTactics';
 import { BROOD_SPECIES, isBroodSpecies, SPECIES_RIG } from '../enemies/species';
 import { enemyMassProfile } from '../enemies/massProfiles';
-import { blendBroodVoice, BROOD_CUES, broodCall, LEECH_FEED } from './broodCues';
+import { blendBroodVoice, BROOD_CASTS, BROOD_CUES, broodCall, broodCast, LEECH_FEED } from './broodCues';
 import { ARC_STEP_SECONDS } from '../roguelike/elementalImpact';
 import type { GameEffect } from '../../DepthGame';
 import type { CombatSnapshot } from '../combat/CombatSystem';
@@ -89,7 +89,7 @@ const SUPPLIES = {
 } as const satisfies Record<NonNullable<GameEffect['pickupKind']>, string>;
 const SHARD_PITCH = [1, 1.125, 1.25, 1.5, 1.667];
 export const AUDIO_RECIPES: readonly CueRecipe[] = [
-  ...COMBAT_RECIPES, ...BROOD_CUES, LEECH_FEED, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
+  ...COMBAT_RECIPES, ...BROOD_CUES, ...BROOD_CASTS, LEECH_FEED, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
   ...Object.values(CAMPAIGN_CUES), PURSER_CUE,
 ];
 type Loop = { voice: MixVoice; frame: number; pan: number };
@@ -582,9 +582,10 @@ export class AudioSystem implements GameAudioDirector {
       // Charge keeps the brute warning below and the native chargeMs edge in syncAudioDirector.
       const {elitePower, elitePhase} = effect;
       if (elitePower && elitePower !== 'charge' && elitePhase) {
+        const cast = warning && isBroodSpecies(family) ? broodCast(family, elitePower) : undefined;
         const recipe = elitePhase === 'break'
           ? (elitePower === 'link' || elitePower === 'mend') && ELITE_CUES[elitePower].break
-          : ELITE_CUES[elitePower][elitePhase];
+          : cast ?? ELITE_CUES[elitePower][elitePhase];
         voice = recipe ? this.cue(recipe, {pan: side, distance, minDistanceGain: .58,
           rate: warning ? this.hostileTimeScale : Math.sqrt(this.hostileTimeScale)}) : null;
       } else {

@@ -1,4 +1,7 @@
-import type { BroodSpecies } from '../enemies/species';
+import { BROOD_SPECIES, type BroodSpecies } from '../enemies/species';
+import { SPECIES_POWER, type ElitePowerId } from '../enemies/elitePowers';
+import { MELEE_ATTACKS } from '../enemies/meleeAttacks';
+import { ELITE_CUES } from './combatCues';
 import { resolveEnemySfx } from './catalogs/creatureAndAlertSfx';
 import type { CueRecipe, SynthLayer } from './synthesis';
 
@@ -116,7 +119,67 @@ const release: Partial<Record<BroodSpecies, Call>> = {
   ], true),
 };
 
-export const BROOD_CUES = [...Object.values(winding), ...Object.values(release)];
+// The same head can strike up close. Clamp the valves, fold the spines or
+// brace the horn instead of cueing a shell launch, a volley or a long charge.
+function clench(id: BroodSpecies, layers: SynthLayer[]): Call {
+  return {...call(id, MELEE_ATTACKS[id].windupMs/1000, layers), id: 'brood:' + id + ':clench'};
+}
+const close: Partial<Record<BroodSpecies, Call>> = {
+  mortar: clench('mortar', [
+    click(472, .01), click(192, .115, .81),
+    cavity(176, 89, .412, {delay: .115, attack: .13, fm: 1.75, decay: .93}),
+    rasp(1580, .303, {delay: .193, pulse: 8, am: .72}),
+  ]),
+  quillback: clench('quillback', [
+    rasp(2870, .304, {pulse: 44, am: .86, highpass: true, decay: 1.1}),
+    cavity(491, 231, .304, {delay: .078, fm: 2.7, modRate: .65, decay: .93}),
+  ]),
+  ram: clench('ram', [
+    click(257, .014, .82), rasp(529, .455, {attack: .09, drive: 1.49, decay: 1.3}),
+    cavity(107, 47, .552, {delay: .073, attack: .194, drive: 1.6, fm: 1.8, decay: .76}),
+  ]),
+};
+
+export const BROOD_CUES = [...Object.values(winding), ...Object.values(release), ...Object.values(close)];
+
+// Keep each established power cue intact at the end of the windup. Fill
+// the lead-in with the movement of this animal's own breathing apparatus.
+// A single buffer follows the hostile clock right through an interruption.
+const preparation: Partial<Record<BroodSpecies,SynthLayer[]>> = {
+  siren: [
+    cavity(148, 489, .464, {fm: 1.38, modRate: .72, am: .66, pulse: 12, decay: .63}),
+    rasp(1230, .56, {gain: .46, attack: .189, decay: 1.3}),
+  ],
+  bell: [
+    cavity(226, 81, .573, {fm: .75, am: .84, pulse: 5.3, decay: .88}),
+    rasp(456, .61, {attack: .05, pulse: 6, am: .71, decay: 1.28}),
+  ],
+  weaver: [
+    {wave: 'pluck', frequency: 354, duration: .215, gain: .48, decay: 2.4},
+    rasp(3220, .25, {gain: .93, attack: .05, pulse: 27, am: .76, decay: .72}),
+    click(863, .143, .24),
+  ],
+  choir: [
+    cavity(273, 182, .285, {fm: 1.16, pulse: 7, am: .38, attack: .017, decay: 1.1}),
+    cavity(283, 163, .32, {fm: 1.12, delay: .024, attack: .043, decay: 1.6}),
+    cavity(147, 318, .397, {gain: .23, fm: 1.84, delay: .213, attack: .182, decay: .7}),
+  ],
+};
+const casts: Partial<Record<BroodSpecies,CueRecipe>> = {};
+for (const id of BROOD_SPECIES) {
+  const opening = preparation[id], power = SPECIES_POWER[id];
+  if (!opening || !power || power.id === 'charge') continue;
+  const cue = ELITE_CUES[power.id].warning, duration = power.windupMs / 1000;
+  const lead = Math.max(0, duration - cue.duration);
+  casts[id] = {...cue, id: 'brood:' + id + ':cast', duration, layers: [
+    ...opening,
+    ...cue.layers.map(layer => ({...layer, delay: lead + (layer.delay ?? 0)})),
+  ]};
+}
+export const BROOD_CASTS = Object.values(casts);
+export function broodCast(id: BroodSpecies, power: ElitePowerId) {
+  return SPECIES_POWER[id]?.id === power ? casts[id] : undefined;
+}
 
 // Follow the bite transient with two wet contractions. This belongs to
 // actual transfer, so a missed or fully armoured hit only plays the teeth.
@@ -131,8 +194,7 @@ export const LEECH_FEED: CueRecipe = {
 };
 
 export function broodCall(id: BroodSpecies, phase: 'warning' | 'attack', melee: boolean) {
-  // At close range the two launchers bite, without loading a projectile.
-  if (melee && (id === 'quillback' || id === 'mortar')) return;
+  if (melee && close[id]) return phase === 'warning' ? close[id] : undefined;
   return phase === 'warning' ? winding[id] : release[id];
 }
 
