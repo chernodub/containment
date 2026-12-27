@@ -203,6 +203,11 @@ export class HitConfirmation {
         this.point(this.pointerX, this.pointerY);
     }
 
+    clearPoint(): void {
+        this.hasPointer = this.active = false;
+        this.setHidden(true);
+    }
+
     point(x: number, y: number): void {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         this.active = true;
