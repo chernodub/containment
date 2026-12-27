@@ -56,7 +56,7 @@ import {EncounterDirector,type EncounterEvent} from './game/waves/EncounterDirec
 import {armoryGuardian} from './game/roguelike/economy';
 import {FacilityNavigation,type IngressNavigation} from './game/world/FacilityNavigation';
 import {airspace,hatchLanding,ingressCandidate,createExpeditionGeometry,canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot,clipExpeditionLane} from './game/world/expeditionGeometry';
-import {expeditionDealerEdition,expeditionDealtSignal,holdExpeditionChoice,expeditionSaveFields,rerollExpedition,createExpedition,completeExpeditionRoom,claimExpeditionOffer,claimExpeditionResources,chooseExpeditionRoute,defeatExpedition,restoreExpedition,expeditionClaimPending,expeditionRewardOffers,expeditionRewardSource,expeditionSalvageValue,expeditionSignalOptions,expeditionFollowUp,expeditionPartPreview,expeditionCacheStep,expeditionActiveHazard,expeditionActiveReward,expeditionHazardWager,expeditionBroodPiece,expeditionHazardKind,expeditionHazardLock,expeditionHazardOptions,type Expedition,type ExpeditionStartOptions} from './game/roguelike/expedition';
+import {laterCacheRooms,expeditionDealerEdition,expeditionDealtSignal,holdExpeditionChoice,expeditionSaveFields,rerollExpedition,createExpedition,completeExpeditionRoom,claimExpeditionOffer,claimExpeditionResources,chooseExpeditionRoute,defeatExpedition,restoreExpedition,expeditionClaimPending,expeditionRewardOffers,expeditionRewardSource,expeditionSalvageValue,expeditionSignalOptions,expeditionFollowUp,expeditionPartPreview,expeditionCacheStep,expeditionActiveHazard,expeditionActiveReward,expeditionHazardWager,expeditionBroodPiece,expeditionHazardKind,expeditionHazardLock,expeditionHazardOptions,type Expedition,type ExpeditionStartOptions} from './game/roguelike/expedition';
 import {abilityDivision,abilityKey,BOON_META,dominantDivision,equippedAbilities,kitOf,ownedWeaponCore,requirementsMet,type RewardSourceId} from './game/roguelike/divisions';
 import {DRAFT_TUNING,changesPlay,isNewHandling,moduleHandlingFor,finalFittingChoice,legalTransformativeAugments as legalAugments,type DraftOffer} from './game/roguelike/cacheDraft';
 import {progressionFor} from './game/roguelike/progression';
@@ -867,6 +867,10 @@ export class DepthGame {
  private writeContract(contract:NonNullable<import('./game/roguelike/types').RunState['contract']>, rerollTokens=this.expedition.run.rerollTokens){
   this.expedition=Object.freeze({...this.expedition,run:Object.freeze({...this.expedition.run,contract:Object.freeze(contract),...(rerollTokens===undefined?{}:{rerollTokens})})});
  }
+ get futureRerollAvailable(){
+  const {run}=this.expedition;
+  return run.version!==1&&(!!this.survival||laterCacheRooms(run,this.node.depth)>0);
+ }
  private settleContract(){
   const run=this.expedition.run, contract=run.contract, depth=this.node.depth;
   if(!contract||depth<3||depth>18)return;
@@ -878,7 +882,9 @@ export class DepthGame {
   const earned=progress<=(goal===1?60:0);
   if(earned&&goal===1)this.combat.restoreArmor(25);
   if(earned&&goal===2)this.abilities.addCharge(6000);
-  const tokens=earned&&goal===0?Math.min(3,(run.rerollTokens??0)+1):run.rerollTokens;
+  const reroll=earned&&goal===0;
+  if(reroll&&!this.futureRerollAvailable)this.awardCredits(serviceCost('reroll',depth));
+  const tokens=reroll&&this.futureRerollAvailable?Math.min(3,(run.rerollTokens??0)+1):run.rerollTokens;
   this.writeContract({progress:0,earned:contract.earned+Number(earned),lastPayout:earned},tokens);
  }
  private rememberExpedition(){try{this.storage?.setItem(CONTRACT_PROFILE_KEY,'1');}catch{}}
@@ -1624,7 +1630,7 @@ export class DepthGame {
   if(purchase==='armor')return preview.restoreArmor(serviceRepairAmounts(this.difficulty).armor)>0;
   if(purchase==='medkit')return preview.snapshot.medkits<6;
   if(purchase==='grenade')return preview.snapshot.grenades<6;
-  if(purchase==='reroll')return this.expedition.run.version!==1&&(this.expedition.run.rerollTokens??0)<3;
+  if(purchase==='reroll')return this.futureRerollAvailable&&(this.expedition.run.rerollTokens??0)<3;
   if(purchase==='upgrade')return availableAugmentUpgrades(this.expedition.build).some(id=>augment===undefined||id===augment);
   if(purchase==='revive')return !this.expedition.run.finaleRevive;
   if(purchase==='route-ammo'){

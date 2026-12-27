@@ -94,7 +94,8 @@ function contractPayout(game: DepthGame) {
   const run=game.expedition.run;
   if(!run.contract||!CONTRACT_ENDS.some(depth=>depth===game.node.depth))return '';
   const contract=contractFor(run.seed);
-  const detail=run.contract.lastPayout?contract.reward:'Objective missed this act';
+  const reward=contract.name==='Field discipline'&&!game.futureRerollAvailable?`${serviceCost('reroll',game.node.depth)} CR`:contract.reward;
+  const detail=run.contract.lastPayout?reward:'Objective missed this act';
   return `<p class="panel-intro">${escapeHtml(contract.name)} · ${escapeHtml(detail)}</p>`;
 }
 
@@ -755,6 +756,7 @@ export function shopScreen(game: DepthGame, payout=''): string {
 
   const offerRevive=!infinite&&depth===18&&run.version===3;
   const consumables=SERVICE_IDS.map(id=>{
+    if(id==='reroll'&&!game.futureRerollAvailable)return '';
     if(id==='reroll')return stockButton(id,SERVICE_CATALOG[id].name,'+1 reroll',`Rerolls ${tokens} → ${tokens+1}`);
     if(id==='revive')return offerRevive?stockButton(id,SERVICE_CATALOG[id].name,'Revive with 45 HP','Finale revives 0 → 1'):'';
     if(id==='upgrade'||id==='route-ammo'||id==='rig-return'||id==='final-fitting'||(infinite&&id==='ammo'))return '';
@@ -902,7 +904,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
       ${run.contract?`<span>${escapeHtml(contractFor(run.seed).name)} · ${run.contract.earned}/3 payouts</span>`:''}
     </div>
     ${firstJunction?guardianPayouts():''}
-    ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
+    ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.${contract.name==='Field discipline'?` The last pays ${serviceCost('reroll',18)} CR instead.`:''}</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
     ${branching?`<div class="branch-console">${deckMap(game,selected)}`:''}
     <div class="route-briefing-grid">
       ${options.map(({destination,detour,title,risk,reward:deal,vignette,augment,disabled,cost},index)=>{
