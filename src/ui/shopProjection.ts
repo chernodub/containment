@@ -18,6 +18,7 @@ export function getShopProjection(game: DepthGame): ShopProjection {
   const claimed = service?.nodeId === game.node.id && service.allocationClaimed;
   const repair = serviceRepairAmounts(game.difficulty);
   const free = preview.getRunResources();
+  const freeRockets = preview.nextRoomRockets();
   // Each preview starts after the same allocation, just like purchaseService.
   const apply = (action: () => void) => {
     preview.restoreRunResources(free);
@@ -28,14 +29,12 @@ export function getShopProjection(game: DepthGame): ShopProjection {
   const armor = apply(() => preview.restoreArmor(repair.armor));
   const ammo = apply(() => preview.refillShopAmmo());
   const grenade = apply(() => preview.addGrenades(2));
-  // Grenades leave the included rocket allocation unchanged.
-  const freeRockets=preview.nextRoomRockets();
   const routeAmmo = apply(() => {
     if (!guardianRoute) return;
     const supply = GUARDIAN_SUPPLIES[guardianRoute];
     preview.grantRouteAmmo(supply.weapon, supply.rounds);
   });
-  const paidRockets=preview.nextRoomRockets();
+  const paidRockets = preview.nextRoomRockets();
   const medkit = {...free, medkits:Math.min(6, free.medkits + 1)};
   const row = (id: string, label: string, maximum: number, read: (r: RunResources)=>number): ShopResource => ({
     id, label, maximum, current:read(source), free:read(free),

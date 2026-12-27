@@ -36,7 +36,7 @@ import {buildAfterPick, expeditionDealerEdition, laterCacheRooms, expeditionRewa
 import {progressionFor} from '../../game/roguelike/progression';
 import {generateRun, ROOM_KIND_LABELS, ROOM_REWARD_LABELS, runLength} from '../../game/roguelike/run';
 import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
-import {contractFor, CONTRACT_ENDS} from '../../game/roguelike/contracts';
+import {contractFor, contractIndex, CONTRACT_ENDS} from '../../game/roguelike/contracts';
 import {junctionConsequence, runHeader} from '../../game/roguelike/shipConditions';
 import {roomBackdrop, routeVignette} from './routeVignettes';
 import {storyRoomFor} from '../../game/roguelike/storyRooms';
@@ -94,7 +94,7 @@ function contractPayout(game: DepthGame) {
   const run=game.expedition.run;
   if(!run.contract||!CONTRACT_ENDS.some(depth=>depth===game.node.depth))return '';
   const contract=contractFor(run.seed);
-  const reward=contract.name==='Field discipline'&&!game.futureRerollAvailable?`${serviceCost('reroll',game.node.depth)} CR`:contract.reward;
+  const reward=contractIndex(run.seed)===0&&!game.futureRerollAvailable?`${serviceCost('reroll',game.node.depth)} CR`:contract.reward;
   const detail=run.contract.lastPayout?reward:'Objective missed this act';
   return `<p class="panel-intro">${escapeHtml(contract.name)} · ${escapeHtml(detail)}</p>`;
 }
@@ -908,7 +908,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
       ${run.contract?`<span>${escapeHtml(contractFor(run.seed).name)} · ${run.contract.earned}/3 payouts</span>`:''}
     </div>
     ${firstJunction?guardianPayouts():''}
-    ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.${contract.name==='Field discipline'?` The last pays ${serviceCost('reroll',18)} CR instead.`:''}</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
+    ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.${contractIndex(run.seed)===0?` The last pays ${serviceCost('reroll',CONTRACT_ENDS[2])} CR instead.`:''}</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
     ${branching?`<div class="branch-console">${deckMap(game,selected)}`:''}
     <div class="route-briefing-grid">
       ${options.map(({destination,detour,title,risk,reward:deal,vignette,augment,disabled,cost},index)=>{
