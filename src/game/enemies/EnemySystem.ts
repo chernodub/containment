@@ -1508,7 +1508,7 @@ export class EnemySystem {
       const leader=this.#blackboard.beatSummary(enemy.beat)?.priorityLeader;
       if(leader&&distanceToPlayer>170){const toward=normalized(player.x-leader.x,player.y-leader.y);targetX=leader.x+toward.x*100;targetY=leader.y+toward.y*100;}
     }
-    const engagementGoal=staging||ranged(enemy.type)||enemy.type==='stalker'&&distanceToPlayer>145||enemy.champion==='matron'||enemy.role==='anchor'&&distanceToPlayer>170||enemy.role==='screen'&&distanceToPlayer>190?undefined:this.#engagement.goalInto(enemy,player,this.#goalScratch,player.reloading&&!drillsActive&&!enemy.lesson ? .84 : 1)?this.#goalScratch:undefined;
+    const engagementGoal=staging||ranged(enemy.type)||enemy.type==='stalker'&&distanceToPlayer>STALKER_FLANK_DISTANCE+enemy.radius||enemy.champion==='matron'||enemy.role==='anchor'&&distanceToPlayer>170||enemy.role==='screen'&&distanceToPlayer>190?undefined:this.#engagement.goalInto(enemy,player,this.#goalScratch,player.reloading&&!drillsActive&&!enemy.lesson ? .84 : 1)?this.#goalScratch:undefined;
     if(engagementGoal){targetX=engagementGoal.x;targetY=engagementGoal.y;}
 
     const attackKind=ranged(enemy.type)?'ranged':'melee';
