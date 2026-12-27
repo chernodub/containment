@@ -79,6 +79,8 @@ import {storyOpening} from './game/waves/authoredEncounters';
 import type {WeaponId} from './game/combat/types';
 type RearHit={kind:'plasma'|'carry'|'rounds'|'modifier';scale:number;native:number};
 export type GameEffect={
+ /** A body can die before the renderer sees its first live snapshot. */
+ fodder?:true;
  /** Presentation-only boon escalation & identity metadata; never affects simulation. */
  meta?:BoonVisualMeta;
  /** Presentation-only Berth 13 specialization firing/impacting on this shot/hit/explosion. */
@@ -2676,7 +2678,7 @@ export class DepthGame {
   }
   if(!retreating)this.pickups.rollEnemyDrop(e.enemyType,e.x,e.y,e.dropChance/(ENEMIES[e.enemyType].dropChance||1));
  }
- this.presentation.push({type:'corpse',guardian:e.guardian,pod:e.pod,encounterCue:e.priority?'priority':undefined,id:e.enemyId,x:e.x,y:e.y,vx:e.impulse?.x??0,vy:e.impulse?.y??0,family:e.enemyType,elite:e.elite});}else if(e.type==='contact-attack'&&this.dodgeDrill?.id===e.enemyId){const drill=this.dodgeDrill;drill.caught=(drill.caught??0)+1;if(drill.caught>=3)this.finishAwakeningDrill(false);}else if(e.type==='contact-attack'){
+ this.presentation.push({type:'corpse',guardian:e.guardian,pod:e.pod,fodder:e.fodder,encounterCue:e.priority?'priority':undefined,id:e.enemyId,x:e.x,y:e.y,vx:e.impulse?.x??0,vy:e.impulse?.y??0,family:e.enemyType,elite:e.elite});}else if(e.type==='contact-attack'&&this.dodgeDrill?.id===e.enemyId){const drill=this.dodgeDrill;drill.caught=(drill.caught??0)+1;if(drill.caught>=3)this.finishAwakeningDrill(false);}else if(e.type==='contact-attack'){
   const attacker=this.enemies.getSnapshot(e.enemyId);
   const taken=this.hurt(e.damage,attacker??e.origin,{source:e.attack==='charge'?'enemy-charge':'enemy-contact',enemyFamily:e.enemyType},attacker?.champion,e.enemyId);
   if(e.enemyType==='leech'&&attacker&&taken?.healthDamage&&this.enemies.feedLeech(e.enemyId,taken.healthDamage)>0){

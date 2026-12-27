@@ -48,7 +48,7 @@ export class Tumble {
       this.previousTurn.copy(this.turn);
       this.previousLift=this.lift;
       this.flight=f;
-      const kg=bodyClass(model.root.name.replace('alien-','')).kg;
+      const kg=(model.bodyClass??bodyClass(model.root.name.replace('alien-',''))).kg;
       this.pace=Math.cbrt(70/kg);
       if(f){
         // The feet leave first. Head, limbs and sacs are still where they were.
@@ -111,7 +111,7 @@ export class Tumble {
       if(this.lift>0||this.climb>0){
         this.climb-=BODY_GRAVITY*dt;
         this.lift=Math.max(0,this.lift+this.climb*dt);
-        if(!this.lift)this.land(model,springs,bodyClass(model.root.name.replace('alien-','')).kg,reduced,0,0);
+        if(!this.lift)this.land(model,springs,(model.bodyClass??bodyClass(model.root.name.replace('alien-',''))).kg,reduced,0,0);
       }
       // Wall contact can cut a launch short. Right the body at its own pace.
       const settle=this.down*17*this.pace,left=(1+settle)*Math.exp(-settle);

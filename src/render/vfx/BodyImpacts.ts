@@ -22,7 +22,7 @@ const heftOf=(kg:number)=>clamp(Math.log(kg/35)/Math.log(12),0,1.2);
 
 type Slot={id:number;family:string;kind:BodyContactKind;core:boolean;landing:boolean;x:number;y:number;z:number;
   nx:number;nz:number;speed:number;slide:number;heft:number;rank:number};
-type Body={family:string;root?:T.Object3D;x:number;z:number;angle:number;clock:number;age:number;
+type Body={family:string;kg:number;root?:T.Object3D;x:number;z:number;angle:number;clock:number;age:number;
   grace:number;speed:number;down:boolean;lastCore:number;
   /** When the fallback spoke for this body. */
   guessed:number};
@@ -62,20 +62,21 @@ export class BodyImpacts {
   private body(id:number,family:string,x:number,z:number,angle=0){
     let body=this.bodies.get(id);
     if(!body){
-      body={family,x,z,angle,clock:0,age:0,grace:Infinity,speed:0,down:false,lastCore:-1,guessed:-Infinity};
+      body={family,kg:bodyClass(family).kg,x,z,angle,clock:0,age:0,grace:Infinity,speed:0,down:false,lastCore:-1,guessed:-Infinity};
       this.bodies.set(id,body);
     }
     return body;
   }
 
   /** A corpse will fall. Its thud waits for the first real contact. */
-  expect(id:number,family:string,root:T.Object3D,x:number,z:number,vx:number,vz:number){
+  expect(id:number,family:string,root:T.Object3D,x:number,z:number,vx:number,vz:number,kg=bodyClass(family).kg){
     const body=this.body(id,family,x,z,Math.atan2(vz,vx));
     body.root=root;
+    body.kg=kg;
   }
 
   /** Native landing. A living body answers now; a dead one still owes its contact. */
-  landing(id:number,living:string|undefined,x:number,z:number,impulse:number){
+  landing(id:number,living:string|undefined,x:number,z:number,impulse:number,kg?:number){
     const launch=Math.min(1,impulse/1650), speed=2+3.2*launch;
     const body=this.bodies.get(id);
     if(body){
@@ -84,7 +85,7 @@ export class BodyImpacts {
     }
     if(!living)return;
     // It keeps its feet, so it lands softer than a dead weight.
-    this.push(id,living,'deck',true,true,x,0,z,0,0,speed*.86,launch*6,heftOf(bodyClass(living).kg));
+    this.push(id,living,'deck',true,true,x,0,z,0,0,speed*.86,launch*6,heftOf(kg??bodyClass(living).kg));
   }
 
   /** The native slam keeps its own sound and fan. Mute the solved echo. */
@@ -106,7 +107,8 @@ export class BodyImpacts {
   }
 
   /** Throttled low deck skid for live knocked-back/sliding actors. Zero new shaders. */
-  skid(id:number,family:string,x:number,z:number,dirX:number,dirZ:number,speed:number,heft=heftOf(bodyClass(family).kg)){
+  skid(id:number,family:string,x:number,z:number,dirX:number,dirZ:number,speed:number,kg=bodyClass(family).kg){
+    const heft=heftOf(kg);
     if(speed<.9||this.skidBudget<=0)return;
     const last=this.skids.get(id);
     if(last!==undefined&&this.time-last<SKID_INTERVAL)return;
@@ -135,7 +137,8 @@ export class BodyImpacts {
   }
 
   /** Heavy Brute/Warden/boss footstep deck thud + subtle camera micro-dip. */
-  footstep(family:string,x:number,z:number,heft=heftOf(bodyClass(family).kg)){
+  footstep(family:string,x:number,z:number,kg=bodyClass(family).kg){
+    const heft=heftOf(kg);
     if(heft<CAMERA_HEFT)return;
     const calm=this.reduced?.4:1,light=this.low||this.reduced;
     const puffs=light?2:3;
@@ -210,7 +213,7 @@ export class BodyImpacts {
       if(!found||place.below||body.age>5){this.bodies.delete(id);continue;}
       body.grace-=dt;
       if(!place.airborne)body.clock+=dt;
-      const heft=heftOf(bodyClass(body.family).kg);
+      const heft=heftOf(body.kg);
       if(body.grace>0&&body.clock<lerp(.36,.88,Math.min(1,heft))+(place.solved?SOLVER_GRACE:0))continue;
       body.down=true;body.lastCore=body.guessed=this.time;
       this.push(id,body.family,'deck',true,true,body.x,0,body.z,0,0,body.speed||lerp(2.8,4.2,heft),0,heft);

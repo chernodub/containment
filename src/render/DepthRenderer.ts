@@ -10,7 +10,7 @@ import {SupportSetupMarkers} from './markers/SupportSetupMarkers';
 import {StationMarkers} from './markers/StationMarkers';
 import {SettlementMarks} from './markers/SettlementMarks';
 import {arenaAperture} from './lighting/ArenaAperture';
-import {FODDER_VISUAL_SCALE,OVERLAP_ALIVE,swarmAct} from '../game/waves/swarmTuning';
+import {OVERLAP_ALIVE,swarmAct} from '../game/waves/swarmTuning';
 import {ARENA_APERTURE} from './lighting/RoomValueStandard';
 import {rigAccent} from './ActorIdentity';
 import {FloorChoiceMarkers} from './markers/FloorChoiceMarkers';
@@ -171,7 +171,7 @@ export class DepthRenderer {
  private nextImpactKick=0;
  private nextMicroHitKick=0;
  private readonly residualKick={x:0,z:0};
- private readonly heavyFootstep=(worldPos:T.Vector3,_foot:'L'|'R',boss:boolean)=>this.bodyImpacts.footstep(boss?'warden':'brute',worldPos.x,worldPos.z);
+ private readonly heavyFootstep=(worldPos:T.Vector3,_foot:'L'|'R',family:string,kg?:number)=>this.bodyImpacts.footstep(family,worldPos.x,worldPos.z,kg);
  private readonly tumbles=new Map<number,Tumble>();
  private readonly chargeTracks=new Map<number,{x:number;y:number;dirX:number;dirZ:number;peakSpeed:number;active:boolean;slammed:boolean;hitMarine:boolean}>();
  private readonly chargeTrackPool:Array<{x:number;y:number;dirX:number;dirZ:number;peakSpeed:number;active:boolean;slammed:boolean;hitMarine:boolean}>=[];
@@ -1021,12 +1021,25 @@ export class DepthRenderer {
  }
  private arrivalWoundTimes=new Map<number,number>();
  private arrivalReleases=new Map<number,{effect:GameEffect;at:number}>();
- private currentEnemyModel(id:number,kind:string,elite=false,champion?:string){
+ /** Kills between draws need the same fitted skin and motion seed as a
+  * visible spawn. Configure a pooled actor once, whichever path runs first. */
+ private borrowEnemyModel(id:number,kind:string,elite=false,champion?:string,fodder=false){
+  const model=this.actorPool.take(kind,elite,champion,fodder);
+  if(!champion)model.applyCombatFinish?.();
+  useActorContactShadows(model.root,true);
+  model.setMotionSeed?.(id);
+  model.setFlashIntensity?.(this.options.flashIntensity);
+  registerGeometry(model.root,champion?GEOMETRY_CLASSES.boss:GEOMETRY_CLASSES.enemy);
+  this.scene.add(model.root);
+  this.contextResources?.track(model.root);
+  return model;
+ }
+ private currentEnemyModel(id:number,kind:string,elite=false,champion?:string,fodder=false){
   const model=this.actors.get(id);
   if(!model)return;
   // A lethal hit can arrive between a hatch or family change and the
   // next drawn frame. Never hand a prior occupant's pose to a new body.
-  if(this.actorPool.matches(model,kind,elite,champion))return model;
+  if(this.actorPool.matches(model,kind,elite,champion,fodder))return model;
   this.tumbles.delete(id);
   this.releaseChargeTrack(id);
   this.pincerPresentation.releaseActor(model);
@@ -1148,13 +1161,10 @@ export class DepthRenderer {
   if(effect.type==='corpse'){
    if(effect.id===undefined)return;
    this.corpseIds??=new Set();if(this.corpseIds.has(effect.id))return;this.corpseIds.add(effect.id);
-   let existing=effect.family?this.currentEnemyModel(effect.id,effect.pod?'brood-pod':effect.family,effect.elite,effect.guardian):this.actors.get(effect.id);
-   if(!existing&&effect.family){existing=this.actorPool.take(effect.pod?'brood-pod':effect.family,effect.elite,effect.guardian);
+   let existing=effect.family?this.currentEnemyModel(effect.id,effect.pod?'brood-pod':effect.family,effect.elite,effect.guardian,effect.fodder):this.actors.get(effect.id);
+   if(!existing&&effect.family){
+    existing=this.borrowEnemyModel(effect.id,effect.pod?'brood-pod':effect.family,effect.elite,effect.guardian,effect.fodder);
     if(effect.guardian)existing.setThreat?.(0,null,effect.guardian,1);
-    else existing.applyCombatFinish?.();
-    existing.root.position.set(x,0,z);
-    registerGeometry(existing.root,effect.guardian?GEOMETRY_CLASSES.boss:GEOMETRY_CLASSES.enemy);
-    this.scene.add(existing.root);this.contextResources?.track(existing.root);
    }
    if(existing){
     this.pincerPresentation.releaseActor(existing);
@@ -1168,7 +1178,7 @@ export class DepthRenderer {
     this.actors.delete(effect.id);this.releaseChargeTrack(effect.id);
     corpseEffectOwned=true;
     this.corpses.push({startDeath,pendingEffect:effect,model:existing,id:effect.id,x,y:z,age:0});
-    this.bodyImpacts.expect(effect.id,effect.pod?'crawler':effect.guardian??effect.family??existing.root.name.replace('alien-',''),existing.root,x,z,effect.vx??0,effect.vy??0);
+    this.bodyImpacts.expect(effect.id,effect.pod?'crawler':effect.guardian??effect.family??existing.root.name.replace('alien-',''),existing.root,x,z,effect.vx??0,effect.vy??0,existing.bodyClass?.kg);
     this.trimCorpses(true);
    }
   }
@@ -1192,7 +1202,7 @@ export class DepthRenderer {
    if(effect.targetId!==undefined){
     const living=this.actors.get(effect.targetId);
     const landingFamily=effect.pod?'crawler':effect.guardian??effect.family??living?.root.name.replace('alien-','');
-    this.bodyImpacts.landing(effect.targetId,landingFamily,x,z,effect.impulse??0);
+    this.bodyImpacts.landing(effect.targetId,landingFamily,x,z,effect.impulse??0,living?.bodyClass?.kg);
    }
    return;
   }
@@ -1397,24 +1407,24 @@ export class DepthRenderer {
  private resolveStriker(effect:GameEffect,out:{id:number;family:string;kg:number}){
   const sx=effect.sourceX,sy=effect.sourceY;
   if(sx!==undefined&&sy!==undefined){
-   let bestDist=Infinity,bestId=-1,bestFamily='';
+   let bestDist=Infinity,bestId=-1,bestFamily='',bestKg:number|undefined;
    const live=this.liveGame?.enemies.snapshot.enemies;
    if(live)for(let i=0;i<live.length;i++){
     const e=live[i],d=Math.hypot(e.x-sx,e.y-sy);
-    if(d<bestDist&&d<=e.radius+72){bestDist=d;bestId=e.id;bestFamily=e.champion??e.type;}
+    if(d<bestDist&&d<=e.radius+72){bestDist=d;bestId=e.id;bestFamily=e.champion??e.type;bestKg=bodyClass(bestFamily,e.elite,e.fodder).kg;}
    }
    if(!bestFamily){
     const mx=sx/UNIT,mz=sy/UNIT;
     for(const [id,model] of this.actors){
      const d=Math.hypot(model.root.position.x-mx,model.root.position.z-mz);
-     if(d<bestDist&&d<=3){bestDist=d;bestId=id;bestFamily=model.root.name.replace('alien-','');}
+     if(d<bestDist&&d<=3){bestDist=d;bestId=id;bestFamily=model.root.name.replace('alien-','');bestKg=model.bodyClass?.kg;}
     }
    }
    if(!bestFamily&&effect.incomingSource==='boss-attack'&&this.queen){
     bestId=-1;bestFamily='queen';
    }
    if(bestFamily){
-    out.id=bestId;out.family=bestFamily;out.kg=bodyClass(bestFamily).kg;
+    out.id=bestId;out.family=bestFamily;out.kg=bestKg??bodyClass(bestFamily).kg;
     return;
    }
   }
@@ -1491,7 +1501,7 @@ export class DepthRenderer {
   e:ReturnType<DepthGame['enemies']['snapshot']['enemies']['at']>&object,
   model:ActorModel,dirX:number,dirZ:number,speed:number,
  ){
-  const family=e.champion??e.type,kg=bodyClass(family).kg;
+  const family=e.champion??e.type,kg=model.bodyClass?.kg??bodyClass(family).kg;
   if(e.champion!=='warden'&&e.type!=='ram'){
    const jolt=T.MathUtils.clamp(speed*.52,3.4,5.5);
    model.springs?.brace(dirX*jolt,-2.4,dirZ*jolt);
@@ -1513,7 +1523,7 @@ export class DepthRenderer {
    if(speed>=.9){
     const dirX=flight?Math.cos(flight.angle):pose.exit.x;
     const dirZ=flight?Math.sin(flight.angle):pose.exit.z;
-    this.bodyImpacts.skid(id,family,model.root.position.x,model.root.position.z,dirX,dirZ,speed);
+    this.bodyImpacts.skid(id,family,model.root.position.x,model.root.position.z,dirX,dirZ,speed,model.bodyClass?.kg);
    }
   }
   if(!active)this.tumbles.delete(id);
@@ -1781,17 +1791,10 @@ export class DepthRenderer {
   this.player.root.userData.struckBy=undefined;
   for(let index=0;index<enemies.length;index++){
    const e=enemies[index];
-   let model=this.currentEnemyModel(e.id,e.pod?'brood-pod':e.type,e.elite,e.champion);
+   let model=this.currentEnemyModel(e.id,e.pod?'brood-pod':e.type,e.elite,e.champion,e.fodder);
    if(!model){
-    model=this.actorPool.take(e.pod?'brood-pod':e.type,e.elite,e.champion);
-    if(!e.champion)model.applyCombatFinish?.();
-    useActorContactShadows(model.root,true);
-    model.setMotionSeed?.(e.id);
-    model.setFlashIntensity?.(this.options.flashIntensity);
+    model=this.borrowEnemyModel(e.id,e.pod?'brood-pod':e.type,e.elite,e.champion,e.fodder);
     this.actors.set(e.id,model);
-    registerGeometry(model.root,e.champion?GEOMETRY_CLASSES.boss:GEOMETRY_CLASSES.enemy);
-    this.scene.add(model.root);
-    this.contextResources?.track(model.root);
    }
    if(!e.pod&&(plated(e.type)||e.champion==='warden'||e.champion==='matron')){
     model.onFootstep=this.heavyFootstep;
@@ -1800,7 +1803,7 @@ export class DepthRenderer {
    }
    this.tumbles.get(e.id)?.restore(model);
    const position=this.motion.enemy(e);
-   model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}
+   model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);
    const distanceToSuit=blackout?Math.hypot(e.x-p.x,e.y-p.y):0;
    model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(distanceToSuit,170,260):1);
    // Catch the edges of overlapping shells in the suit lamp. Keep the falloff

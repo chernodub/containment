@@ -374,8 +374,11 @@ export class HitSprings {
   }
 
   /** A ranked body keeps its skeleton but not its mass. */
-  setClass(family: string) {
-    const kg = bodyClass(family).kg;
+  setClass(family: string, elite = false) {
+    this.setMass(bodyClass(family,elite).kg);
+  }
+
+  setMass(kg: number) {
     if (kg === this.kg) return;
     this.kg = kg;
     this.pace = Math.cbrt(70 / kg);

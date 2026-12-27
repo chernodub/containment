@@ -79,6 +79,7 @@ export type ActorModel={
  setWaitingState?:(waiting:boolean,feintProgress?:number,ordinary?:boolean,paceSide?:number,planted?:boolean)=>void;
  setDeathAge?:(seconds:number)=>void;
  readonly groundedDeath?:boolean|'authored';
+ bodyClass?:import('./physics/bodyTypes').BodyClass;
  setPodCountdown?:(remainingMs:number,stage?:import('../game/enemies/EnemySystem').PodStage,remainingFraction?:number)=>void;
  setPlateOpen?:(open:number)=>void;
  setBossState?:(stunMs:number,broodMs:number,chargeMs:number,specialCooldownMs?:number,marineBearing?:number,wallHit?:boolean)=>void;
@@ -96,7 +97,7 @@ export type ActorModel={
  setAttackState?:(phase:EnemyAttackPhase,progress:number,lockedAngle:number,shape?:EnemyStrikeShape|null,power?:CastClock)=>void;
  setCrowdRim?:(strength:number)=>void;setRig?:(rig:string|null,suit?:SuitLook|null,charge?:number)=>void;prepareRigVariants?:()=>()=>void;setAimPitch?:(radians:number)=>void;setStageLight?:(strength:number)=>void;setThreat?:(windupMs:number,pendingAttack:'spit'|'charge'|null,champion?:string,alpha?:number,durationMs?:number)=>void;equip?:(id:WeaponId,form?:Form)=>void;muzzleWorld?:(target:T.Vector3)=>T.Vector3;ejectionWorld?:(target:T.Vector3)=>T.Vector3|null;
  /** Optional heel-strike callback for heavy actors (brute/warden/matron) at walk phases 0.0 and 0.5. */
- onFootstep?:(worldPos:T.Vector3,foot:'L'|'R',boss:boolean)=>void;
+ onFootstep?:(worldPos:T.Vector3,foot:'L'|'R',family:string,kg?:number)=>void;
  reset?:()=>void;prepare?:()=>void;setAffliction?:(status:AfflictionStatus)=>void;freeze?:()=>void;attack?:(power?:import('../game/enemies/elitePowers').ElitePowerId,shot?:boolean)=>void;hit?:(strength?:number,direction?:number,heavy?:boolean,weapon?:WeaponId,blow?:Readonly<Blow>)=>void;
  /** Secondary body motion: thrown limbs, landings and blows that connect. */
  readonly springs?:HitSprings;connectBlow?:()=>void;setMotionOptions?:(strength:number,reducedMotion:boolean)=>void;setMotionSeed?:(seed:number)=>void;setAction?:(id:string,progress:number)=>void;setDead?:(dead:boolean)=>void;motionEvent?:(event:GameEffect)=>void;setExposed?:(exposed:boolean)=>void;stop?:()=>void;
@@ -526,7 +527,7 @@ export function alien(id:string,elite=false):ActorModel{
    if(!motion.authored)r.brace();
   }
   threatKind=attack;windup=remaining;
-  if(champion!==rank)motion.springs.setClass(rank??kind);if(champion!==rank)surface.identity(rank||elite?0xc1d8e5:FAMILY_IDENTITY[kind as keyof typeof FAMILY_IDENTITY]??FAMILY_IDENTITY.crawler,!!rank||elite,kind==='queen'?.48:undefined);champion=rank;authored.warden=rank==='warden';surface.warden(rank==='warden');surface.matron(rank==='matron');if(halo)halo.mesh.visible=!rank&&!dead;fitFootprint(rank);alpha=camouflage;surface.camouflage(kind==='stalker'?alpha:1);},setExposed(v){exposed=v;if(kind!=="queen")surface.expose(v?1:0);},setAffliction(v){
+  if(champion!==rank)motion.springs.setClass(rank??id,elite);if(champion!==rank)surface.identity(rank||elite?0xc1d8e5:FAMILY_IDENTITY[kind as keyof typeof FAMILY_IDENTITY]??FAMILY_IDENTITY.crawler,!!rank||elite,kind==='queen'?.48:undefined);champion=rank;authored.warden=rank==='warden';surface.warden(rank==='warden');surface.matron(rank==='matron');if(halo)halo.mesh.visible=!rank&&!dead;fitFootprint(rank);alpha=camouflage;surface.camouflage(kind==='stalker'?alpha:1);},setExposed(v){exposed=v;if(kind!=="queen")surface.expose(v?1:0);},setAffliction(v){
   if(dead)return;
   if((v.burning&&!status.burning)||(v.chilled&&!status.chilled)||(v.frozen&&!status.frozen)||(v.shocked&&!status.shocked))statusAge=0;
   status=v;surface.cold(!!v.frozen,v.chilled);identity.mesh.material.uniforms.identityStatus.value=v.frozen||v.chilled?1:v.burning?2:v.poisoned?3:0;
@@ -694,7 +695,7 @@ export function alien(id:string,elite=false):ActorModel{
       r.root.position.y,
       r.root.position.z-sin*footOffset+cos*along,
      );
-     model.onFootstep(footstepPos,foot,!!champion);
+     model.onFootstep(footstepPos,foot,champion??id,model.bodyClass?.kg);
     }
     lastStepHalf=stepHalf;
    }else lastStepHalf=-1;

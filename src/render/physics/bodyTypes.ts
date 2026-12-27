@@ -1,4 +1,5 @@
 import {BROOD_SPECIES, SPECIES_RIG} from '../../game/enemies/species';
+import {STANDARD_ENEMY_IDS} from '../../game/enemies/catalog';
 import {enemyMassProfile} from '../../game/enemies/massProfiles';
 
 /** Shared vocabulary for heavy bodies. Presentation only: nothing here may
@@ -36,8 +37,17 @@ export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
   ])),
 };
 
-export function bodyClass(family: string): BodyClass {
-  return BODY_CLASS[family] ?? BODY_CLASS.crawler;
+function rankedBodies(elite: boolean): Readonly<Record<string, BodyClass>> {
+  return Object.fromEntries(STANDARD_ENEMY_IDS.map(family => {
+    const base=BODY_CLASS[family],kg=enemyMassProfile(family,{elite,fodder:!elite}).kg;
+    return [family, kg===base.kg ? base : {...base,kg}];
+  }));
+}
+const ELITE = rankedBodies(true), FODDER = rankedBodies(false);
+
+export function bodyClass(family: string, elite=false, fodder=false): BodyClass {
+  const ranks = fodder ? FODDER : elite ? ELITE : BODY_CLASS;
+  return ranks[family] ?? BODY_CLASS[family] ?? BODY_CLASS.crawler;
 }
 
 /** Momentum delivered to the struck part, in kg m/s. Shotgun is per pellet. */

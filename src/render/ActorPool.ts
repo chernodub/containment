@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {BROOD_SPECIES, SPECIES_RIG} from '../game/enemies/species';
 import {DIFFICULTIES} from '../game/difficulty';
-import {SWARM_CONCURRENT_CAP} from '../game/waves/swarmTuning';
+import {bodyClass} from './physics/bodyTypes';
+import {FODDER_VISUAL_SCALE,SWARM_CONCURRENT_CAP} from '../game/waves/swarmTuning';
 import {matronModel} from './MatronModel';
 import {broodPodModel} from './BroodPodModel';
 import {setActorLOD} from './ActorLOD';
@@ -34,7 +35,7 @@ export const WAVE_RESERVES = {
 /** Retain prepared rigs/materials after death instead of rebuilding and releasing GPU programs. */
 export class ActorPool {
  private free=new Map<string,ActorModel[]>();
- private keys=new WeakMap<ActorModel,{key:string;kind:string;elite:boolean;champion?:string}>();
+ private keys=new WeakMap<ActorModel,{key:string;kind:string;elite:boolean;champion?:string;fodder:boolean}>();
  private baselines=new WeakMap<ActorModel,Baseline>();
  private sanitize(model:ActorModel){
   const baseline=this.baselines.get(model);
@@ -55,11 +56,11 @@ export class ActorPool {
  }
  /** An ID can survive a hatch, promotion or local encounter reset. Match
   * the actual model that was borrowed, without building keys every frame. */
- matches(model:ActorModel,kind:string,elite=false,champion?:string){
+ matches(model:ActorModel,kind:string,elite=false,champion?:string,fodder=false){
   const skin=this.keys.get(model);
-  return !!skin&&skin.kind===kind&&skin.elite===elite&&skin.champion===champion;
+  return !!skin&&skin.kind===kind&&skin.elite===elite&&skin.champion===champion&&skin.fodder===fodder;
  }
- take(kind:string,elite=false,champion?:string){
+ take(kind:string,elite=false,champion?:string,fodder=false){
   const matron=kind==='carrier' && champion==='matron';
   const key=matron?'matron':`${kind}:${elite}`;
   let model=this.free.get(key)?.pop();
@@ -68,7 +69,7 @@ export class ActorPool {
    // The final camera sets root visibility before the scene walk. Death
    // handoff and preparation force a full update even when off screen.
    skipHiddenTransforms(model.root);
-   this.keys.set(model,{key,kind,elite,champion});
+   this.keys.set(model,{key,kind,elite,champion,fodder});
    this.baselines.set(model,{
     rootScale:model.root.scale.clone(),
     bodyPosition:model.body.position.clone(),
@@ -79,16 +80,22 @@ export class ActorPool {
    // Warden and Brute borrow the same armature. The rank determines the
    // visible mesh, stance and finish for this particular borrow.
    const skin=this.keys.get(model)!;
-   skin.elite=elite;skin.champion=champion;
+   skin.elite=elite;skin.champion=champion;skin.fodder=fodder;
   }
-  this.sanitize(model);return model;
+  this.sanitize(model);
+  // Size and inertia belong to this borrow. A lethal hit can arrive before
+  // a live frame, and the next borrower can be a different size.
+  if(fodder)model.root.scale.multiplyScalar(FODDER_VISUAL_SCALE);
+  model.bodyClass=bodyClass(champion??kind,elite,fodder);
+  model.springs?.setMass(model.bodyClass.kg);
+  return model;
  }
  release(model:ActorModel){
   model.root.removeFromParent();const key=this.keys.get(model)?.key;if(!key){disposeModel(model.root);return;}
   const list=this.free.get(key)??[];if(list.includes(model))return;
   const capacity=key==='crawler:false'?crawlerReserve:key.endsWith(':true')?8:24;
   if(list.length>=capacity){model.stop?.();disposeModel(model.root);return;}
-  setActorLOD(model.root,false);model.reset?.();this.sanitize(model);list.push(model);this.free.set(key,list);
+  setActorLOD(model.root,false);model.reset?.();this.sanitize(model);model.bodyClass=undefined;list.push(model);this.free.set(key,list);
  }
  dispose(){for(const list of this.free.values())for(const model of list){model.stop?.();disposeModel(model.root);}this.free.clear();}
 }

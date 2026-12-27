@@ -1,5 +1,4 @@
 import {isBroodSpecies, SPECIES_RIG} from '../../game/enemies/species';
-import {bodyClass} from './bodyTypes';
 
 /** What a simulated part is for. Density, shape and joint stiffness follow it. */
 export type PartRole = 'core' | 'spine' | 'sac' | 'head' | 'upper' | 'lower';
@@ -157,10 +156,10 @@ export const DENSITY: Readonly<Record<PartRole, number>> = {
 
 /** Density times volume, scaled so the whole animal weighs its class mass. No
  * part drops below a share the solver can hold on the end of a chain. */
-export function distributeMass(family: string, roles: readonly PartRole[], volumes: readonly number[]): number[] {
+export function distributeMass(kg: number, roles: readonly PartRole[], volumes: readonly number[]): number[] {
   const raw = volumes.map((volume, i) => Math.max(1e-6, volume) * DENSITY[roles[i]]);
   const total = raw.reduce((sum, value) => sum + value, 0);
   const shares = raw.map(value => Math.max(.016, value / total));
-  const scale = bodyClass(family).kg / shares.reduce((sum, value) => sum + value, 0);
+  const scale = kg / shares.reduce((sum, value) => sum + value, 0);
   return shares.map(share => share * scale);
 }

@@ -317,7 +317,7 @@ export class DeathRagdolls {
   return poses;
  }
  private blank(id:number,model:ActorModel,family:string,cue:DeathCue,poses:BonePose[],rootPosition:T.Vector3):RagdollRecord{
-  const kind=bodyClass(family);
+  const kind=model.bodyClass??bodyClass(family);
   return {id,family,model,cue,plan:bodyPlan(family),kind,kg:kind.kg,parts:[],hierarchy:[],joints:[],supports:[],poses,age:0,clock:0,pulse:0,energy:0,landed:-1,sink:0,held:0,damping:0,still:0,first:false,welded:false,whole:cue!=='frost',sunk:0,quiet:0,woken:0,peak:0,bounced:false,rise:0,lean:new T.Vector2(),
    settled:false,falling:false,piled:false,fallSpeed:0,coreHeight:0,support:new T.Vector3(),supportLift:.25,rootPosition,anchor:rootPosition.clone(),anchorOffset:new T.Vector2()};
  }
@@ -360,7 +360,7 @@ export class DeathRagdolls {
    origin.y+=lift;entries.push({bone,spec,shape:shape??stubShape(),origin,turn});
   }
   if(entries.length<2)return false;
-  const masses=distributeMass(family,entries.map(e=>e.spec.role),entries.map(e=>e.shape.volume));
+  const masses=distributeMass(r.kg,entries.map(e=>e.spec.role),entries.map(e=>e.shape.volume));
   const byName=new Map<string,Part>(),{kind}=r;
   let core=0;entries.forEach((e,i)=>{if((e.spec.role==='core'||e.spec.role==='spine')&&masses[i]>masses[core])core=i;});
   entries.forEach(({bone,spec,shape,origin},i)=>{
@@ -1071,6 +1071,13 @@ export class DeathRagdolls {
   }
   let quadRise=0;
   if(r.kg>150&&core){
+   // Tip a heavy body balancing on its legs. Once it is falling or rolling,
+   // pushing each step can turn a rifle hit into a second launch.
+   const travel=Math.hypot(core.vx,core.vy,core.vz)/r.plan.maxSpeed;
+   const roll=Math.hypot(core.wx,core.wy,core.wz)/r.plan.maxSpin;
+   const gain=1-T.MathUtils.smoothstep(Math.max(travel,.45*roll),.09,.3);
+   if(!gain){r.rise=0;return;}
+   dt*=gain;
    const clearance=core.low-r.rootPosition.y,coreHigh=core.at.y-r.rootPosition.y;
    const upY=1-2*(core.turn.x*core.turn.x+core.turn.z*core.turn.z);
    const clearRise=r.kg>300?T.MathUtils.clamp((clearance-.04)*5,0,1):T.MathUtils.clamp((clearance-.05)*4.5,0,1);

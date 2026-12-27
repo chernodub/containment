@@ -129,14 +129,27 @@ const massKg: Record<BroodSpecies, number> = {
   weaver: 128, bell: 162, choir: 143,
 };
 
-const BASE_PROFILES = Object.freeze(BROOD_SPECIES.reduce((profiles, family) => {
-  const anatomy = RIG_PROFILES[SPECIES_RIG[family]];
-  const ratio = Math.sqrt(massKg[family] / anatomy.kg);
-  profiles[family] = freeze({...anatomy, family, kg: massKg[family], accel: anatomy.accel / ratio,
+function scaleProfile(family: BroodSpecies, anatomy: EnemyMassProfile, kg: number) {
+  const ratio = Math.sqrt(kg / anatomy.kg);
+  return freeze({...anatomy, family, kg, accel: anatomy.accel / ratio,
     knockbackResist: anatomy.knockbackResist / ratio, staggerThreshold: anatomy.staggerThreshold * ratio,
     airborneMinSpeed: anatomy.airborneMinSpeed * ratio});
+}
+
+const BASE_PROFILES = Object.freeze(BROOD_SPECIES.reduce((profiles, family) => {
+  profiles[family] = scaleProfile(family, RIG_PROFILES[SPECIES_RIG[family]], massKg[family]);
   return profiles;
 }, {...RIG_PROFILES} as Record<EnemyMassFamily, EnemyMassProfile>));
+
+// Keep the Crawler's existing small-to-full ratio for every light body.
+// A small Leech still carries more weight than a small Skate.
+const FODDER_PROFILES = Object.freeze(BROOD_SPECIES.reduce((profiles, family) => {
+  if (SPECIES_RIG[family] === 'crawler') {
+    const kg = massKg[family] * RIG_PROFILES.fodder.kg / RIG_PROFILES.crawler.kg;
+    profiles[family] = scaleProfile(family, RIG_PROFILES.fodder, kg);
+  }
+  return profiles;
+}, {crawler:RIG_PROFILES.fodder} as Partial<Record<StandardEnemyId, EnemyMassProfile>>));
 
 const ELITE_PROFILES: Readonly<Record<StandardEnemyId, EnemyMassProfile>> = Object.freeze(
   STANDARD_ENEMY_IDS.reduce(
@@ -163,7 +176,7 @@ export function enemyMassProfile(
   options?: EnemyMassOptions,
 ): EnemyMassProfile {
   if (options?.champion) return BASE_PROFILES[options.champion];
-  if (options?.fodder && family === 'crawler') return BASE_PROFILES.fodder;
+  if (options?.fodder) return FODDER_PROFILES[family] ?? BASE_PROFILES[family];
   if (options?.elite) return ELITE_PROFILES[family];
   return BASE_PROFILES[family];
 }
