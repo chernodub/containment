@@ -842,14 +842,14 @@ function dealFeaturedCard(build: BuildState, context: CacheContext, offers: Draf
 function offerMidpointChoice(build: BuildState, context: CacheContext, offers: DraftOffer[], lead?: string) {
   if ((context.dealerEdition ?? context.stationEdition ?? 0) < ACTION_EDITION ||
       (context.depth !== 8 && context.depth !== 9) || context.bonus || context.elite || context.reward ||
-      context.part || context.exclude?.length || isStationId(context.source) || context.source === 'overclock') return;
+      context.part || context.exclude?.length || context.source === 'overclock') return;
   // Leave the signal, held recipes, featured weapons and rare choices intact.
   // A level is an alternative to new gear, never a compulsory three-Module hand.
   const supplier = statusSupplier(build) === context.source ? offers.find(o => canApply(applyOffer(build, o), 'burn')) : undefined;
   const fromSignal = (o: DraftOffer) => o.division === context.source || o.partner === context.source;
   const stock = offers.filter(fromSignal).length;
-  const spare = offers.map((card, index) => ({card, index})).reverse().find(({card}) =>
-    card !== supplier && card.key !== lead && !card.station && !card.handlingHold && !isCapstone(card) &&
+  const spare = offers.map((card, index) => ({card, index})).reverse().find(({card, index}) =>
+    (!isStationId(context.source) || index === 2) && card !== supplier && card.key !== lead && !card.station && !card.handlingHold && !isCapstone(card) &&
     !trulyEmpty(build, card) && !isWeaponCard(card.key) && !isLegend(card.key) &&
     (!fromSignal(card) || stock > DRAFT_TUNING.signalMinCards));
   if (!spare) return;
