@@ -25,11 +25,16 @@ import {ABILITY_CATALOG} from '../../game/abilities/catalog';
 import {segmentDistance} from '../../game/abilities/AbilitySystem';
 import {kitOf} from '../../game/roguelike/divisions';
 
+// The studio cutouts share a wide transparent canvas. These six carry
+// claws, fins or a spear beyond its central square.
+const widePortraits = new Set(['crawler', 'skate', 'needle', 'stalker', 'reaper', 'harrier']);
+
 /** The last receipt identifies the hit. The room ledger can explain a different, bigger loss. */
 function fatalSummary(game: DepthGame, last: IncomingDamageReceipt | undefined, leading?: [string, number]) {
   const family = last?.guardian ?? last?.enemyFamily;
   const portrait = last && family && last.source !== 'unknown' && last.source !== 'scripted' && last.source !== 'self-blast'
-    ? studioImage(family === 'queen' ? 'route-legacy-queen' : `route-threat-${family}`, 'fatal-portrait', 1120, 476) : '';
+    ? studioImage(family === 'queen' ? 'route-legacy-queen' : `route-threat-${family}`,
+        widePortraits.has(family) ? 'fatal-portrait wide' : 'fatal-portrait', 1120, 476) : '';
   const slot = game.deathReadyAbility;
   const ready = slot && kitOf(game.expedition.build)[slot];
   const insight = leading && last && leading[1] > last.amount
