@@ -14,8 +14,9 @@ export const isRecall = (id:unknown):id is AbilityId =>
 export const isLaunch = (id:unknown):id is Launch =>
   typeof id==='string' && (Object.hasOwn(SUPPLIES,id) || isRecall(id));
 
-// Only 'random' is issued now. Previous values reproduce an open Cache on Continue.
-const STARTER_GROUPS = ['random', 'suggested', 'weapon', 'dash', 'tactical', 'power', 'overdrive', 'recovery', 'utility'] as const;
+// Record the first expedition's teaching deal until the player takes a card.
+// The groups after 'intro' reproduce older open Caches on Continue.
+const STARTER_GROUPS = ['random', 'intro', 'suggested', 'weapon', 'dash', 'tactical', 'power', 'overdrive', 'recovery', 'utility'] as const;
 export type StarterGroup = typeof STARTER_GROUPS[number];
 export const starterGroups = (launch?: Launch) => isRecall(launch)
   ? STARTER_GROUPS.filter(group => group !== ABILITY_CATALOG[launch].slot)

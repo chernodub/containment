@@ -1090,6 +1090,7 @@ export function createScreens(context: ScreenContext) {
     syncScreen,reviewDialogue,
     get specimen(){return headquarters.open?headquarters.study:undefined;},
     get launch(){return launch();},
+    get firstExpedition(){return !fieldRecord.runs;},
     get outfit(){const {weapon,ranks}=headquarters.store.data;return {weapon,ranks};},
     resumeFieldRun() {
       // Continue adopts the saved attempt, even if a different tab reused this seed.

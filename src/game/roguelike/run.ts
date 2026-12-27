@@ -1,6 +1,6 @@
 import {validOutfit} from './outfit';
 import {isLaunch,starterGroups,type Launch} from './launch';
-import { STATIONS, REBALANCE_EDITION, isStationId, isDealerEdition, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
+import { STATIONS, ACTION_EDITION, REBALANCE_EDITION, isStationId, isDealerEdition, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
 import {isHandlingId,isModuleDecision,isHandlingForm} from './handlingVariants';
 import {possibleHazardWager} from './hazardWagers';
 import {HAZARD_KINDS,signalReward} from './types';
@@ -192,14 +192,16 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
   const keys = Object.keys(record);
   if (!STATE_KEYS.every(key => Object.hasOwn(record,key)) || keys.some(key=>!STATE_KEYS.includes(key)&&!['runStructure','roomOrder','guardianRoute','weaponLessons','contract','junctions','draftRoll','bonusDraft','bonusDraftReason','bonusDraftCost','wagerRule','hazardPayout','installPrototypeSeen','startingForm','pendingChoice','pendingChoiceForm','pendingModuleDecision','supportDraftFromRoll','moduleDraftFromRoll','handlingDraftFromRoll','service','detour','rerollTokens','finaleRevive','signal','luck','swapped','liaison','stationClaims','recipePin','dealerEdition','followUps','openingCore','launch','starterGroup','outfit'].includes(key)))return false;
   if(Object.hasOwn(record,'liaison')&&(record.version!==3||!CORE_DIVISION_IDS.some(id=>id===record.liaison)))return false;
+  const seededStart=record.starterGroup==='random'||record.starterGroup==='intro';
+  if(record.starterGroup==='intro'&&(!isDealerEdition(record.dealerEdition)||record.dealerEdition<ACTION_EDITION))return false;
   if(Object.hasOwn(record,'outfit')&&(record.version!==3||record.phase==='rig-select'||
-    record.phase==='starting-boon'&&record.starterGroup!=='random'||!validOutfit(record.outfit,record.phase==='starting-boon')))return false;
+    record.phase==='starting-boon'&&!seededStart||!validOutfit(record.outfit,record.phase==='starting-boon')))return false;
   if(Object.hasOwn(record,'launch')&&(record.version!==3||record.phase!=='starting-boon'||!isLaunch(record.launch)))return false;
   // Ungrouped saves replay the original three-card deal, including any paid rerolls.
   if(Object.hasOwn(record,'starterGroup')&&(record.version!==3||record.phase!=='starting-boon'||record.draftRoll!==0||
     record.supportDraftFromRoll!==0||!starterGroups(record.launch as Launch|undefined).some(group=>group===record.starterGroup)))return false;
   // Only older deals could reserve a repeated Core.
-  if(Object.hasOwn(record,'openingCore')&&(record.starterGroup==='random'||record.version!==3||record.phase!=='starting-boon'||!openingDivision(record.openingCore)))return false;
+  if(Object.hasOwn(record,'openingCore')&&(seededStart||record.version!==3||record.phase!=='starting-boon'||!openingDivision(record.openingCore)))return false;
   if(record.swapped!==undefined){const out=record.swapped;if(record.version!==3||!Array.isArray(out)||!out.length||out.length>32||new Set(out).size!==out.length||!out.every(isDraftableAbility))return false;}
   if(Object.hasOwn(record,'pendingChoiceForm')&&(!isHandlingForm(record.pendingChoiceForm)||
     typeof record.pendingChoice!=='string'||!isHandlingId(record.pendingChoice)))return false;

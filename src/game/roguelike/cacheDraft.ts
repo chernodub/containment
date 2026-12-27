@@ -953,7 +953,7 @@ export function draftStartingCache(seed: number, build: BuildState, group: Start
     ...CORE_DIVISION_IDS.flatMap(id => coreCandidates(build, id)),
     ...boonCandidates(build, 'logistics', 0),
   ].map(({offer}) => offer).filter(card => !card.ability || card.slot !== reserved);
-  if (group === 'random') {
+  if (group === 'random' || group === 'intro') {
     // Equal odds for each eligible perk. Draw without replacement using only the run seed.
     const random = rng(seed), picks: DraftOffer[] = [];
     while (picks.length < 3 && pool.length) {
@@ -962,7 +962,7 @@ export function draftStartingCache(seed: number, build: BuildState, group: Start
     }
     // Keep the original three draws whenever one already teaches a new control.
     const action = (card: OfferBase) => card.ability && card.slot !== 'dash';
-    if (edition >= ACTION_EDITION && !picks.some(action)) {
+    if (group === 'intro' && edition >= ACTION_EDITION && !picks.some(action)) {
       const choices = pool.filter(action);
       if (choices.length) picks[2] = {...choices[Math.floor(random() * choices.length)], tier: 0};
     }
