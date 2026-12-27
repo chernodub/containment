@@ -32,7 +32,7 @@ export type {ContinueSummary} from './initialTemplates';
 import type {DepthGame} from '../../DepthGame';
 import {ABILITY_CATALOG, ABILITY_KEYS, ABILITY_SLOTS} from '../../game/abilities/catalog';
 import {MUTATION_CATALOG, type MutationDefinition} from '../../game/roguelike/mutationCatalog';
-import {buildAfterPick, expeditionDealerEdition, laterCacheRooms, rerollCost} from '../../game/roguelike/expedition';
+import {buildAfterPick, expeditionDealerEdition, laterCacheRooms, expeditionRewardOffers, rerollExpedition, rerollCost} from '../../game/roguelike/expedition';
 import {progressionFor} from '../../game/roguelike/progression';
 import {generateRun, ROOM_KIND_LABELS, ROOM_REWARD_LABELS, runLength} from '../../game/roguelike/run';
 import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
@@ -112,7 +112,7 @@ function recipeNext(id: StationLinkId, build: BuildState, depth: number, offered
   const missing=stationLinkChecklist(id,build,depth,build.stationCards??[],edition).find(row=>!row.met);
   if(missing?.label==='Frost Trail dash')return 'Dash with Frost Trail from a Cryogenics Cache. Its trail chills the lane Cold Crossing freezes.';
   if(!missing&&offered!==undefined)return offered||'Ready. No offered Cache names this recipe.';
-  if(!missing)return `Ready. A later ${station} Cache offers ${link.name}.`;
+  if(!missing)return `Ready. A later ${station} Cache may offer ${link.name}.`;
   if(missing.label==='Survey Post')return 'Take Survey Post from a Fieldworks Cache.';
   if(missing.label==='Power equipped')return 'Equip a Power. Any Division Cache can offer one.';
   if(missing.label==='Incendiary shots or Afterburn dash')return 'Take Incendiary shots or the Afterburn dash from a Thermal Cache.';
@@ -207,6 +207,15 @@ function repeatNext(game:DepthGame,goal:StationLinkId,build:BuildState,depth:num
 }
 // Infinite loops the later sectors. A recipe never runs out of future Caches there.
 const availableCaches=(game:DepthGame,depth:number)=>isInfiniteGame(game)?Infinity:1+laterCacheRooms(game.expedition.run,depth);
+function lastCacheHint(game:DepthGame,id:StationLinkId){
+  let deal=game.expedition;
+  if(expeditionRewardOffers(deal).some(card=>card.station===id))return 'Ready in this Cache.';
+  while(!deal.run.starterGroup&&deal.run.version!==1&&(deal.run.draftRoll??0)<2&&deal.resources.credits>=rerollCost(deal)&&expeditionRewardOffers(deal).length){
+    deal=rerollExpedition(deal);
+    if(expeditionRewardOffers(deal).some(card=>card.station===id))return 'Ready. A reroll of this final Cache can offer it.';
+  }
+  return 'Ready, but unavailable. No later Cache remains.';
+}
 function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id:StationLinkId)=>string,spread:readonly DraftOffer[]=[],step?:NextStep,signals:readonly RewardSourceId[]=[]){
   if(game.expedition.run.version!==3)return '';
   if(game.repeatCore)return repeatCorePanel(game.repeatCore,build,spread,signals,game.expedition.run);
@@ -215,6 +224,7 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   const repeated=game.repeatRecipe;
   const caches=availableCaches(game,depth),edition=expeditionDealerEdition(game.expedition);
   // The pin explanation belongs where a reward is being chosen; the paused Loadout stays a map.
+  const hint=(id:StationLinkId)=>caches===1&&spread.length?lastCacheHint(game,id):offered?.(id);
   const choosing=!!offered||spread.length>0;
   const inTime=(id:string)=>recipeInTime(build,id as StationLinkId,caches,edition);
   const padIndex=inTime('cold-crossing')?spread.findIndex(offer=>offer.station==='return-pad'):-1;
@@ -228,7 +238,7 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   if(repeated){
     const held=build.stationCards?.includes(repeated);
     const over=!held&&!inTime(repeated)&&!spread.some(offer=>offer.station===repeated);
-    const {next,index,sides=''}:ReturnType<typeof repeatNext>=held?{next:'Yours after this pick.',index:-1}:over?{next:outOfTime(repeated),index:-1}:repeatNext(game,repeated,build,depth,spread,offered?.(repeated));
+    const {next,index,sides=''}:ReturnType<typeof repeatNext>=held?{next:'Yours after this pick.',index:-1}:over?{next:outOfTime(repeated),index:-1}:repeatNext(game,repeated,build,depth,spread,hint(repeated));
     const fit=game.repeatReturnFit??build.handlingVariants?.['piercing-rounds'];
     const note=choosing&&!held&&!over&&index<0&&!offered?.(repeated)?pinNote(game,repeated,build):'';
     return `<aside class="recipe-pursuit" data-repeat-goal data-pin-offered="${index>=0}"${step?.link===repeated?' data-next-step':''}><b>Your Repeat · ${linkName(repeated)}</b><p data-repeat-question>${escapeHtml(recipeQuestion(repeated,fit))}</p><p>${next}</p>${sides}${note}${held?'':choose}</aside>`;
@@ -244,7 +254,7 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   const next=promised?escapeHtml(promised):trade?`${escapeHtml(trade.sentence)} <kbd>${supplier+1}</kbd>`
     :supplier>=0?`Take ${escapeHtml(rewardCardModel(build,spread[supplier],depth).name)} from this Cache. <kbd>${supplier+1}</kbd> It supplies ${escapeHtml(partPhrase(missingPart(link.id as StationLinkId,build,edition)).replace(/,$/,''))}.`
     :over?outOfTime(link.id as StationLinkId)
-    :link.id==='cold-crossing'&&padIndex>=0?`Take Return Pad from this Cache. <kbd>${padIndex+1}</kbd>`:index>=0?`Take ${escapeHtml(link.name)} from this Cache. <kbd>${index+1}</kbd>`:escapeHtml(recipeNext(link.id as StationLinkId,build,depth,offered?.(link.id as StationLinkId),edition));
+    :link.id==='cold-crossing'&&padIndex>=0?`Take Return Pad from this Cache. <kbd>${padIndex+1}</kbd>`:index>=0?`Take ${escapeHtml(link.name)} from this Cache. <kbd>${index+1}</kbd>`:escapeHtml(recipeNext(link.id as StationLinkId,build,depth,hint(link.id as StationLinkId),edition));
   // A pinned Cold Crossing opens its run on the question, including saves made before a Repeat was saved on its own.
   const asked=game.expedition.run.phase==='starting-boon'&&pin===link.id&&link.id==='cold-crossing'?`<p data-repeat-question>${recipeQuestion('cold-crossing')}</p>`:'';
   const note=choosing&&pin===link.id&&!over&&index<0&&supplier<0&&padIndex<0&&!offered?.(link.id as StationLinkId)?pinNote(game,link.id as StationLinkId,build):'';
@@ -253,14 +263,14 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
 const outOfTime=(id:StationLinkId)=>`Too few Caches left to finish ${linkName(id)} this run.`;
 /** What a pin does and does not do, and where the pinned recipe's next piece can honestly come from. */
 function pinNote(game:DepthGame,id:StationLinkId,build:BuildState):string{
-  if(build.rig)return '';
+  if(build.rig||availableCaches(game,game.node.depth)===1)return '';
   const {run}=game.expedition, link=linkOf(id);
   const tool=toolOf(id), toolName=stationCard(tool)!.definition.name;
   const stage=!build.stationCards?.includes(tool)?'tool':stationLinkChecklist(id,build,Infinity,build.stationCards??[],expeditionDealerEdition(game.expedition)).some(row=>!row.met)?'part':'link';
   const where=stage==='tool'?`${toolName} comes from ${stationChance(id)}.`
-    :run.followUps?.[`${id}:${stage}`]===undefined?`A later Cache names ${stage==='part'?'the missing part':link.name} once.`
+    :run.followUps?.[`${id}:${stage}`]===undefined?`A later Cache may name ${stage==='part'?'the missing part':link.name} once.`
       :`The named offer has passed; a Cache can still draw ${stage==='part'?'the part':link.name} by chance.`;
-  return `<p class="pin-note" data-pin-note>A pin marks this recipe; it does not change which Cache comes next. ${escapeHtml(where)}</p>`;
+  return `<p class="pin-note" data-pin-note>Pinning can prioritise a future Cache. This deal stays fixed. ${escapeHtml(where)}</p>`;
 }
 
 const uncapitalised = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -1070,7 +1080,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
     const other=link.sources.find(id=>id!==issuing)!;
     const partner=isStationId(other)?stationSource(other):DIVISIONS[other];
     const pair=`${owner.short} × ${partner.short}`;
-    const detail=`<span class="capstone-effect">${escapeHtml(stationMove(link.id,build))}</span>${checklistRows([...rows])}${owned?'':`<span>${escapeHtml(recipeNext(link.id,build,game.node.depth,undefined,expeditionDealerEdition(game.expedition)))}</span>${pinRecipeButton(link.id,link.name,game.expedition.run.recipePin===link.id)}` }`;
+    const detail=`<span class="capstone-effect">${escapeHtml(stationMove(link.id,build))}</span>${checklistRows([...rows])}${owned?'':`<span>${escapeHtml(recipeNext(link.id,build,game.node.depth,availableCaches(game,game.node.depth)===1?lastCacheHint(game,link.id):undefined,expeditionDealerEdition(game.expedition)))}</span>${pinRecipeButton(link.id,link.name,game.expedition.run.recipePin===link.id)}` }`;
     return {id:link.id,link,owner,partner,pair,detail,owned,needs,away,order:capstoneIds.length+index,fired,picks,blocked:false};
   });
   const recipes=[...capstoneIds.map((id,order)=>{

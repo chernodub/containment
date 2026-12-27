@@ -728,11 +728,11 @@ export const partOpen = (build: BuildState, link: StationLinkId, depth: number, 
 
 /**
  * Whether `caches` ordinary Cache rooms (counting the one in front of the player) are enough to finish this link:
- * one for the tool if it is not held, one for a missing part, one for the link itself.
+ * one for the tool if it is not held, one for each missing part, one for the link itself.
  */
 export function recipeInTime(build: BuildState, link: StationLinkId, caches: number, edition: StationEdition): boolean {
   if (build.stationCards?.includes(link)) return true;
-  return caches >= 1 + Number(!build.stationCards?.includes(linkTool(link))) + Number(missingParts(build, link, edition).length > 0);
+  return caches >= 1 + Number(!build.stationCards?.includes(linkTool(link))) + missingParts(build, link, edition).length;
 }
 
 /** True when taking this card would leave the link with no missing part. */
@@ -756,7 +756,7 @@ function dueFollowUps(build: BuildState, depth: number, edition: StationEdition,
     if (!owned.includes(STATIONS[station].tool)) {
       // The tool only helps while there is room left to finish the pair after it.
       if (!pinned || stationStock(station, build, depth, edition, pin) !== STATIONS[station].tool ||
-          pursuit.laterRooms < (missingParts(build, id, edition).length ? 2 : 1)) return false;
+          pursuit.laterRooms < 1 + missingParts(build, id, edition).length) return false;
       stage = 'tool'; source = station;
     } else if (ready.some(item => item.id === id)) {
       if (stationStock(station, build, depth, edition, pin) !== id) return false;
