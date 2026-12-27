@@ -130,7 +130,10 @@ type Corpse={
 };
 const dissolveStart = (c:Corpse) => c.model.groundedDeath ? 2.5 : 18;
 const DISSOLVE_DURATION = 2;
-// Negative contact indices select soft brood spill. Positive values belong to Blackout warnings.
+function corpseFade(c:Corpse) {
+ const eviction=c.evictAge===undefined?0:(c.age-c.evictAge)/.45;
+ return Math.max(0,(c.age-dissolveStart(c))/DISSOLVE_DURATION,eviction);
+}
 
 export class DepthRenderer {
  readonly motion = new CombatMotion();
@@ -297,6 +300,9 @@ export class DepthRenderer {
   this.hudScene.add(this.healthBars.root);this.scene.add(this.afflictions.root);
   this.scene.background=new T.Color(0x081014);this.scene.fog=new T.FogExp2(0x102027,.014);
   this.reflection=new RoomReflectionCapture(this.renderer,this.scene);this.canvas.addEventListener('webglcontextlost',this.loseGraphics);this.canvas.addEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.addEventListener('change',this.motionChanged);
+  // Use this frame's joint matrices after the scene update and before
+  // Three uploads the shared contact batch, including during recovery.
+  this.scene.onBeforeRender=()=>this.contacts.end(this.keyLightDir,this.tier==='high'&&this.options.ambientOcclusion);
   this.scene.add(this.lighting.root,this.contacts.mesh,this.floorChoiceMarkers.root,this.siegeBoundary.root,this.conditionVisuals.root,this.pincerPresentation.root);
   // Shared pickup/nest finishes can appear after a kill in a different room.
   // Match their future shaders to the retained generic material family before preparation.
@@ -878,7 +884,7 @@ export class DepthRenderer {
   this.player.resetMotion();
   const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
   this.arrivalWoundTimes.clear();this.arrivalReleases.clear();this.hitPips.clear();this.healthBars.clearImpacts();this.overdriveReactions.reset();this.corpseIds?.clear();
-  this.muzzle.intensity=0;this.contacts.begin();this.contacts.end();
+  this.muzzle.intensity=0;this.contacts.begin();
   const act=Math.min(2,Math.floor(node.depth/4));this.surfaces.theme(act);if(environment)this.surfaces.shipTheme(environment);
   this.focus.set(t.spawn.x/UNIT,0,t.spawn.y/UNIT);this.cameraRig.reset(t.spawn.x/UNIT,t.spawn.y/UNIT);this.roomCombatFraming.reset();
   if(!cached){
@@ -1562,8 +1568,7 @@ export class DepthRenderer {
      T.MathUtils.clamp(c.model.height*.64,.52,1.06));
    }
    if(c.pendingEffect&&(c.model.corpseEffectReady?.(c.age)??true))this.flushCorpseEffect(c);
-   const eviction=c.evictAge===undefined?0:(c.age-c.evictAge)/.45;
-   c.model.dissolve?.(Math.max(0,(c.age-dissolveStart(c))/DISSOLVE_DURATION,eviction));
+   c.model.dissolve?.(corpseFade(c));
   }
   for(let i=this.corpses.length-1;i>=0;i--){
    const c=this.corpses[i];
@@ -1905,6 +1910,7 @@ export class DepthRenderer {
    for(const n of q.nests)this.contacts.add(n.x/UNIT,n.y/UNIT,.7);
    for(let index=0;index<enemies.length;index++){
     const e=enemies[index];
+    if(!blackout&&!e.pod&&this.contacts.brood.add(this.actors.get(e.id),e.alpha))continue;
     const attacking=e.elitePower?.phase==='warning'||e.elitePower?.phase==='active'||e.windupMs>0||(e.broodRemainingMs??0)>0||e.meleePhase==='windup'||e.meleePhase==='strike'||e.chargeMs>0;
     const contact=blackout&&e.health>0&&(attacking||Math.hypot(e.x-p.x,e.y-p.y)<=6*UNIT);
     const shooter=shoots(e.type)&&!e.pod&&e.windupMs>0&&e.pendingAttack==='spit';
@@ -1917,18 +1923,22 @@ export class DepthRenderer {
     const position=this.motion.projectile(b);
     this.contacts.add(position.x/UNIT,position.y/UNIT,.21+.045*grenadeHeight(b.life));
    }
-   for(const c of this.corpses)this.contacts.add(c.x,c.y,.45);
+   for(const c of this.corpses){
+    if(!blackout&&this.contacts.brood.add(c.model,.92*(1-corpseFade(c))))continue;
+    this.contacts.add(c.x,c.y,.45);
+   }
    // Append small palm shadows after all body and threat indicators.
    if(!blackout)for(let index=0;index<enemies.length;index++){
     const e=enemies[index];
     if(!plated(e.type))continue;
-    const palms=this.actors.get(e.id)?.root.userData.heavyPalmContacts;
+    const actor=this.actors.get(e.id);
+    if(actor?.damage)continue;
+    const palms=actor?.root.userData.heavyPalmContacts;
     if(palms)for(const palm of palms)if(palm.held)
      this.contacts.add(palm.anchor.x,palm.anchor.z,e.radius/UNIT*.24,4);
    }
   }
   if(!menu&&!blackout)this.remains.contacts(this.contacts);
-  this.contacts.end();
   this.contacts.mesh.visible=this.graphicsAblation!=='contacts';
   const exitOpen=game.escortExitOpen||intermission||!!scene?.current?.opensDoor;
   this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,reducedMotion);

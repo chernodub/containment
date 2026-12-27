@@ -1,6 +1,7 @@
 import {cutGeometry, prepareAnatomy, linkFrostAnatomy} from './damage/BroodAnatomy';
 import * as T from 'three';
 import {fitSkinBounds, prepareSkinBounds} from './ActorSkeletonScheduling';
+import {bindBroodContact} from './lighting/BroodContact';
 import {wardenMawSpill} from './WardenMawSpill';
 import {AnatomicalFrost} from './motion/AnatomicalFrost';
 
@@ -169,7 +170,9 @@ function select(skin: CreatureSkin, rank: Rank, force = false): void {
   const resolved = skin.variants[rank] ? rank : rank === 'boss' && skin.variants.elite ? 'elite' : 'base';
   if (!force && resolved === skin.rank) return;
   skin.rank = resolved;
-  skin.mesh.geometry = cutGeometry(skin.mesh, skin.variants[resolved]!);
+  const full = skin.variants[resolved]!;
+  bindBroodContact(skin.mesh, full);
+  skin.mesh.geometry = cutGeometry(skin.mesh, full);
   skin.root.updateMatrixWorld(true);
   // Use the same deformed vertices and accumulation as Three. Rank changes
   // and pool resets reuse each bone transform across the full skin.
@@ -357,6 +360,7 @@ export function prepareHealthContour(object:T.SkinnedMesh){
 
 /** The Matron owns a single mesh and never goes through rank consolidation. */
 export function registerMatronSkin(root:T.Object3D,mesh:T.SkinnedMesh,height:number){
+  bindBroodContact(mesh, mesh.geometry, 1);
   skins.set(root,{mesh,variants:{boss:mesh.geometry},rank:'boss',height,root});
 }
 

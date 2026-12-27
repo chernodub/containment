@@ -1,3 +1,5 @@
+import {MAX_ACTIVE_ENEMIES} from '../game/constants';
+import {BroodContact, CONTACT_HEIGHT, PATCH_LIMIT} from './lighting/BroodContact';
 import {deckWindow} from './lighting/DeckWindows';
 import {publishBakedRoomPracticals} from './lighting/BakedRoomPracticals';
 import {actorArenaKey,arenaKeySource,arenaReceiver,arenaReceiverColor,arenaDeckResponse} from './lighting/ArenaKey';
@@ -386,11 +388,16 @@ export class SceneLighting {
  }
 }
 
+// The first slots remain available to warnings, pickups and debris.
+const GROUND_SLOTS=MAX_ACTIVE_ENEMIES+64;
+const CONTACT_SLOTS=GROUND_SLOTS*(PATCH_LIMIT+1);
+
 /** Soft grounding survives the performance tier without another shadow render. */
 export class ContactShadows {
  readonly mesh:T.InstancedMesh;
  private dummy=new T.Object3D();private count=0;
- private readonly contactInk=new T.InstancedBufferAttribute(new Float32Array(64),1).setUsage(T.DynamicDrawUsage);
+ readonly brood=new BroodContact();
+ private readonly contactInk=new T.InstancedBufferAttribute(new Float32Array(CONTACT_SLOTS),1).setUsage(T.DynamicDrawUsage);
  constructor(){
   const geometry=new T.PlaneGeometry(2,2);geometry.rotateX(-Math.PI/2);
   const material=groundIndicatorMaterial('contact',new T.Color(.12,.15,.15));
@@ -404,7 +411,7 @@ export class ContactShadows {
     if(ink < -3.5)color=vec3(.32,.14,.66);
     alpha=(ink < -1.5 && ink > -2.5 ? .32 : .19)*(1.-smoothstep(.16,.98,radius));
   }
-  if(ink>.5){
+  if(ink>.5 && ink<3.5){
     color=vec3(.20,.29,.35);
     alpha=.16*(1.0-smoothstep(.04,.99,radius));
     if(ink>2.5){
@@ -415,24 +422,30 @@ export class ContactShadows {
       alpha=total;
     }
   }
-  if(ink>3.5){color=vec3(.012,.009,.015);alpha=.65*(1.-smoothstep(.35,1.,radius));}
+  if(ink>4.5){
+    float shade=max(0.,1.-radius*radius);
+    color=vec3(.003,.005,.009);
+    alpha=(ink-5.)*shade*shade;
+  }else if(ink>3.5){color=vec3(.012,.009,.015);alpha=.65*(1.-smoothstep(.35,1.,radius));}
   gl_FragColor`);
-  this.mesh=new T.InstancedMesh(geometry,material,64);this.mesh.name='actor-contact-shadows';this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.mesh.frustumCulled=false;this.mesh.count=0;
+  this.mesh=new T.InstancedMesh(geometry,material,CONTACT_SLOTS);this.mesh.name='actor-contact-shadows';this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.mesh.frustumCulled=false;this.mesh.count=0;
  }
- begin(){this.count=0;}
+ begin(){this.count=this.mesh.count=0;this.brood.begin();}
  add(x:number,z:number,radius:number,ink=0,angle=0){
-  if(this.count===64)return;
-  this.dummy.position.set(x,.025,z);
+  if(this.count===GROUND_SLOTS)return;
+  this.dummy.position.set(x,CONTACT_HEIGHT,z);
   this.dummy.rotation.y=-angle;
   this.dummy.scale.set(radius*1.04,1,radius*.88);
   this.dummy.updateMatrix();
   this.contactInk.setX(this.count,ink);
   this.mesh.setMatrixAt(this.count++,this.dummy.matrix);
  }
- end(){
-  this.mesh.count=this.count;
-  uploadPrefix(this.mesh.instanceMatrix,this.count);
-  uploadPrefix(this.contactInk,this.count);
+ end(light:T.Vector3, screenShadows:boolean){
+  // The AO composite already casts a short screen-space shadow along the key.
+  const count=this.brood.project(this.mesh,this.contactInk,this.count,light,screenShadows?.23:.41);
+  this.mesh.count=count;
+  uploadPrefix(this.mesh.instanceMatrix,count);
+  uploadPrefix(this.contactInk,count);
  }
- dispose(){this.mesh.dispose();this.mesh.geometry.dispose();(this.mesh.material as T.Material).dispose();this.mesh.removeFromParent();}
+ dispose(){this.brood.begin();this.mesh.dispose();this.mesh.geometry.dispose();(this.mesh.material as T.Material).dispose();this.mesh.removeFromParent();}
 }
