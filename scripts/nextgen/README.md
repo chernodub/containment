@@ -62,6 +62,7 @@ npm run playtest:sim -- --label=weapons --rigs=mixed --policy=weapons --seed=172
 
 - `--rig=breacher|cryo|pyro|arc|mixed` selects a preferred Division, not an equipped preset. The sim and native batch also accept comma-separated `--rigs` and default to all four Divisions plus `mixed` (no preference). The individual native runner accepts either spelling for one preferred Division.
 - `--policy=focused|random|playstyle|weapons` selects the shared draft policy. Focused prioritizes capstones and filling empty slots, then equipped augments and rarity. Random chooses cards from a separate run-seeded stream. Playstyle favors Division synergies. Weapons prioritizes weapon forms and Legends without pinning a recipe. Combat policy is unchanged.
+- Both shoppers compare the live price and extra recovery after free supplies. The policy values a medkit for future use until it has two in reserve.
 - `--exchange-marks=on|off` controls whether the bot reads exchange cues. Standard reads them by default. The older `absent` spelling now only turns off cue reading.
 - `--grille-rule=default|off|on|release-only|staged-arc|staged-side` selects an explicit encounter variant for either runner. To reproduce the historical absent variant use `--exchange-marks=off --grille-rule=release-only`. Reports record cue reading, the effective rule and the override separately.
 - `--seed=<u32>`, `--rooms=1..20`, `--label=<name>`.

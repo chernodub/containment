@@ -236,22 +236,19 @@ export function chooseRoute(routes, health = 100) {
   })[0];
 }
 /** Shop only from currently offered/affordable buttons; no future-room knowledge. */
-export function chooseServicePurchase(available,combat,build={},run={}) {
+export function chooseServicePurchase(available,combat,build={},run={},quotes) {
   const priorities=['rig-return','revive','final-fitting'];
-  const depth=Math.max(0,(run.completedNodeIds?.length??1)-1);
-  const surcharge=Math.floor(depth/4)*10;
-  const missingHealth=Math.max(0,100-combat.health);
-  const missingArmor=Math.max(0,(combat.maxArmor??50)-combat.armor);
-  // A stored kit can deliver 50 HP later. Immediate repairs only earn
-  // credit for the missing HP/armor they can actually restore.
-  const medical=[
-    {id:'heal',gain:Math.min(35,missingHealth),cost:90+surcharge},
-    {id:'armor',gain:Math.min(30,missingArmor),cost:80+surcharge},
-    {id:'medkit',gain:combat.medkits<2?50:0,cost:depth===3?35:110+surcharge},
-  ];
-  if(combat.health<=35&&combat.medkits===0)priorities.push('heal');
-  priorities.push(...medical.filter(item=>item.gain>=15)
-    .sort((a,b)=>b.gain/b.cost-a.gain/a.cost).map(item=>item.id));
+  if(quotes){
+    // Store up to two kits. The 50-point value is a preference for a future heal.
+    const medical=[
+      {id:'heal',...quotes.heal},
+      {id:'armor',...quotes.armor},
+      {id:'medkit',gain:quotes.medkits<2?50:0,cost:quotes.medkitCost},
+    ];
+    if(quotes.health<=35&&quotes.medkits===0&&quotes.heal.gain>0)priorities.push('heal');
+    priorities.push(...medical.filter(item=>item.gain>=15)
+      .sort((a,b)=>b.gain/b.cost-a.gain/a.cost).map(item=>item.id));
+  }
   priorities.push('upgrade');
   if(combat.grenades<2)priorities.push('grenade');
   if((run.rerollTokens??0)<1)priorities.push('reroll');

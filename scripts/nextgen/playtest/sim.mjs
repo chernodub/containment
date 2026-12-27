@@ -35,7 +35,7 @@ const tuningFile = resolve('src/game/roguelike/i5Tuning.ts');
 const sourceCache = new Map();
 const policyDir = 'scripts/nextgen/playtest';
 const policyRef = args['policy-revision'];
-const isPolicyModule = file => file === 'handlingTactics.mjs' || file === 'station-aim.ts' || file === 'behavior-metrics.mjs' ||
+const isPolicyModule = file => file === 'handlingTactics.mjs' || file === 'station-aim.ts' || file === 'station-quotes.ts' || file === 'behavior-metrics.mjs' ||
     /^handling\/.*\.mjs$/.test(file) || /^tactics\/.*\.mjs$/.test(file) || /^station-.*\.mjs$/.test(file) || /^stations\/.*\.ts$/.test(file);
 const policyTree = new Set(policyRef
     ? execFileSync('git',['ls-tree','-r','--name-only',policyRef,'--',policyDir],{encoding:'utf8'}).trim().split('\n')
@@ -43,7 +43,7 @@ const policyTree = new Set(policyRef
     : await readdir(resolve(policyDir), {recursive:true}));
 const policyModules = new Set([...policyTree].filter(isPolicyModule));
 // The backend uses these helpers even with policies that predate them.
-const backendHelpers = ['station-aim.ts', 'tactics/keyboard.mjs'];
+const backendHelpers = ['station-aim.ts', 'station-quotes.ts', 'tactics/keyboard.mjs'];
 for (const file of backendHelpers) policyModules.add(file);
 const policyFiles = ['policy.mjs','ability-aim.ts','bot-navigation.ts','bot-navigation-version.mjs', ...[...policyModules].sort()];
 const policySources = new Map();

@@ -75,7 +75,7 @@ await writeFile(resolve(out,'trace.ndjson'),'');
 await mkdir(resolve(out,'source'),{recursive:true});
 const harnessHashes={};
 const tacticFiles = (await readdir(resolve('scripts/nextgen/playtest'), {recursive:true}))
-  .filter(f => f === 'handlingTactics.mjs' || f === 'behavior-metrics.mjs' || f === 'station-aim.ts' ||
+  .filter(f => f === 'handlingTactics.mjs' || f === 'behavior-metrics.mjs' || f === 'station-aim.ts' || f === 'station-quotes.ts' ||
     /^handling\/.*\.mjs$/.test(f) || /^tactics\/.*\.mjs$/.test(f) || /^station-.*\.mjs$/.test(f))
   .sort();
 for(const file of ['runner.mjs','encounter-options.mjs','policy.mjs','ability-aim.ts','lifecycle.mjs','screen-progress.mjs','diagnostics.mjs','evidence.mjs','resume.mjs','visuals.mjs','bot-navigation.ts','bot-navigation-version.mjs',...tacticFiles]){const content=await readFile(resolve('scripts/nextgen/playtest',file));harnessHashes[file]=createHash('sha256').update(content).digest('hex');await mkdir(dirname(resolve(out,'source',file)),{recursive:true});await writeFile(resolve(out,'source',file),content);}
@@ -227,6 +227,7 @@ async function snapshot(stagnantSince=Infinity) {
       signals:g.signalOptions(),dealt:g.nextCache(),cacheStep:g.cacheStep,rewardSource:g.rewardSource,activeHazard:g.activeHazard,activeHazardReward:g.activeHazardReward,
       rewardStep:document.querySelector('#overlay [data-reward-step]')?.dataset.rewardStep,
       loading:r.roomLoading||d.canStepNative===false||(r.roomKey!==g.node.id&&!d.finaleCutaway)||document.querySelector('#world')?.getAttribute('aria-busy')==='true',
+      stationQuotes:g.status==='reward'?d.botStationQuotes():undefined,
       actions:[...document.querySelectorAll('#overlay button:not(:disabled)')].filter(b=>!b.hidden&&b.getBoundingClientRect().width>0).map(b=>({id:b.id,mutation:b.dataset.mutation,signal:b.dataset.signal,hazard:b.dataset.hazard!==undefined,hazardKind:b.dataset.hazard,hazardReward:b.dataset.reward,route:b.dataset.route,inspect:b.dataset.inspectRoute,purchase:b.dataset.purchase,detour:b.dataset.detour,disabled:b.getAttribute('aria-disabled')==='true',condition:b.dataset.detour&&g.conditionFor?.(g.node.depth+1,b.dataset.detour==='salvage'),variant:b.dataset.detour&&g.openingName?.(g.node.depth+1,b.dataset.detour==='salvage'),text:b.textContent})),
       audio:window.__containmentPlaytestAudio?{starts:window.__containmentPlaytestAudio.starts,stops:window.__containmentPlaytestAudio.stops,loopsStarted:window.__containmentPlaytestAudio.loopsStarted,loopsStopped:window.__containmentPlaytestAudio.loopsStopped}:null,
     };
@@ -491,7 +492,7 @@ try {
             if(offer.kind==='overclock'&&!receipt.moduleOutcome)receipt.moduleOutcome='level';
             report.drafts.push(receipt);
           }else{
-            const purchase=chooseServicePurchase(s.actions.map(a=>a.purchase).filter(Boolean),s.combat,s.build,s.run);
+            const purchase=chooseServicePurchase(s.actions.map(a=>a.purchase).filter(Boolean),s.combat,s.build,s.run,s.stationQuotes);
             if(purchase)await page.locator(`[data-purchase="${purchase}"]:not(:disabled)`).last().press('Space');
             else if(s.actions.some(a=>a.id==='claim')){
               const receipt={...draftReceipt(s.node.depth,shop?s.node.reward:s.rewardSource,[],null,s.dealt,!!s.run.bonusDraft),...(!shop&&!s.offers.length?{salvaged:true}:{}),...wager};
