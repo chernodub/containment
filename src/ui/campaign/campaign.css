@@ -492,3 +492,6 @@ body[data-state=complete]:has([data-memorial]):not(:has(.result-details[open])) 
   background: #10191c;
 }
 .scene-instrument select:focus-visible { outline: 2px solid ivory; }
+
+.scene-instrument summary { pointer-events: auto; cursor: pointer; color: #ffcf91; }
+.scene-instrument summary:focus-visible { outline: 2px solid ivory; }

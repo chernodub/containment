@@ -330,6 +330,10 @@ function instrumentFor(id: string) {
       return '<b>0 survivors</b><span>Simulation · All decks destroyed</span>';
     case 'sim-actual':
       return '<b>4,111 alive</b><span>Live count · Overload off</span>';
+    case 'audit-pull':
+      return '<b>Live · 4,111 asleep</b><details><summary>Compare purge result</summary><span>Simulation · 0 survivors</span><span>Pull strip for receipt time</span></details>';
+    case 'audit-proof':
+      return '<b>Purge result received</b><span>PURSER · 2 min before wake</span>';
     case 'brake-flow':
       return '<b>Braking circuit</b><span>Repaired with alien resin</span>';
     case 'shaft-dark':
