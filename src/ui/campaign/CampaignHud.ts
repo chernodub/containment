@@ -302,8 +302,25 @@ export class CampaignHud {
   }
 }
 
+// The two luggage marks meet again over the last view of the vault.
+function orchardTag(mara: boolean) {
+  const mark = mara
+    ? '<path d="M17 10Q16 4 21 2M17 8Q7 7 8 2Q16 1 17 8M16 10C10 9 12 15 7 20C0 32 30 33 25 21C19 15 22 10 16 10Z"/>'
+    : '<path d="M3 15L16 4L29 15M7 13V28H25V13M10 18L13 16V24M20 24V16L16 21H22"/>';
+  return `<span class="orchard-tag"><svg aria-hidden="true" viewBox="0 0 32 32">${mark}</svg>
+    ${mara ? '042 · Mara Vale' : '043 · Oren Vale'}</span>`;
+}
+
 function instrumentFor(id: string) {
   switch (id) {
+    case 'vault-mara':
+    case 'home-address':
+      return orchardTag(true);
+    case 'table-oren':
+    case 'table-empty':
+      return orchardTag(false);
+    case 'core-pear':
+      return orchardTag(true) + orchardTag(false) + '<span>14 Orchard Row</span>';
     case 'vault-reserve':
       return '<b>042 &nbsp; Mara Vale</b><span>Reserve cooling</span>';
     case 'vault-restart':
@@ -344,7 +361,6 @@ function instrumentFor(id: string) {
       return '<b>Overload authorized</b><span>Defend the relays</span>';
     case 'core-lock':
     case 'core-last':
-    case 'core-pear':
     case 'core-window':
       return '<b>4,111 alive</b><span>Overload locked</span>';
     case 'names':

@@ -495,3 +495,26 @@ body[data-state=complete]:has([data-memorial]):not(:has(.result-details[open])) 
 
 .scene-instrument summary { pointer-events: auto; cursor: pointer; color: #ffcf91; }
 .scene-instrument summary:focus-visible { outline: 2px solid ivory; }
+
+.scene-instrument .orchard-tag {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  padding: .22em .75em .22em .45em;
+  color: #382919;
+  background: #efdbac;
+  text-shadow: none;
+  font: 700 1.12em/1.1 var(--font-display);
+  transform: rotate(-2deg);
+  margin-block: .3em;
+}
+.orchard-tag + .orchard-tag { transform: rotate(1deg); }
+.orchard-tag svg {
+  width: 1.8em;
+  height: 1.8em;
+  fill: none;
+  stroke: #704329;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
