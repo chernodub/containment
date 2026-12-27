@@ -1,5 +1,6 @@
 import { swarms } from '../enemies/speciesTactics';
-import { isBroodSpecies, SPECIES_RIG } from '../enemies/species';
+import { BROOD_SPECIES, isBroodSpecies, SPECIES_RIG } from '../enemies/species';
+import { enemyMassProfile } from '../enemies/massProfiles';
 import { blendBroodVoice, BROOD_CUES, broodCall, LEECH_FEED } from './broodCues';
 import { ARC_STEP_SECONDS } from '../roguelike/elementalImpact';
 import type { GameEffect } from '../../DepthGame';
@@ -67,10 +68,16 @@ const MENU_CUES = new Set<UiCue>([
   'hover', 'select', 'confirm', 'back', 'tab', 'toggle', 'slider', 'denied', 'purchase',
   'rig-equip', 'boon-acquired', 'slot-click', 'slot-capstone', 'signal-select', 'reroll',
 ]);
+// Match the weight of the animal we hit, including specialists sharing
+// a skeleton. A sixth-root curve fits the existing 35–420 kg range.
 const MASS_PITCH: Readonly<Record<string, number>> = {
+  ...Object.fromEntries(BROOD_SPECIES.map(id => [id, .98 * Math.pow(95 / enemyMassProfile(id).kg, 1/6)])),
   crawler: 1.16, stalker: 1.05, spitter: .98, carrier: .87, brute: .77,
   champion: .74, warden: .70, matron: .70, queen: .70,
 };
+const HARD_SHELL = new Set([
+  'crawler', 'stalker', 'skate', 'needle', 'reaper', 'harrier', 'mortar', 'quillback', 'weaver',
+]);
 const KILL_STREAK_RATES: readonly number[] = [1.0, 1.059, 1.122, 1.189, 1.26, 1.335];
 const STALKER_CALLS = [
   'enemy-stalker-warning', 'enemy-stalker-inhale', 'enemy-stalker-chuff',
@@ -898,7 +905,7 @@ export class AudioSystem implements GameAudioDirector {
     // over the first target, but a pile of simultaneous kills has a single body.
     if (rank <= this.burstBodyRank) return;
     this.burstBodyRank = rank;
-    const family = e.family && isBroodSpecies(e.family) ? SPECIES_RIG[e.family] : e.family;
+    const family = e.family;
     const mass = e.guardian ? .70 : e.pod ? 1.08 : (family ? MASS_PITCH[family] : undefined) ?? 1;
     const pitch = mass * (e.elite ? .91 : 1) * (heavy ? .93 : critical ? 1.06 : 1)
       * [1, .97, 1.03, .99][this.nextVariant('contact', 4)];
@@ -919,7 +926,7 @@ export class AudioSystem implements GameAudioDirector {
       this.playCrisp(BULLET_WALL_CUE, {pan, distance, level:.72, rate:.73, delay:.035}, 'shield');
     }
     // Reinforce the material only when it adds information to the recording.
-    const chitin = e.family === 'crawler' || e.family === 'stalker';
+    const chitin = family && HARD_SHELL.has(family);
     if (armor || blocked || chitin || heavy) {
       const material = armor && weapon === 'plasma' ? MATERIAL_IMPACT_CUES.plasmaArmor
         : armor || blocked ? MATERIAL_IMPACT_CUES.armor : chitin ? MATERIAL_IMPACT_CUES.chitin : MATERIAL_IMPACT_CUES.flesh;
