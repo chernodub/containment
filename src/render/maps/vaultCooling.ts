@@ -4,9 +4,10 @@ import type {MapFrame,MapWash} from './contract';
 import {litByMap,setMapWashes} from './light';
 import {Fittings,place} from './campaignProps';
 import {pose} from './hardware';
+import {orchardHouse} from './valeArrival';
 
 /** A pair of paper labels, tied to the surgical tape on 042 and the clamp on 043.
- * One small atlas for the hand-drawn pear and the two passenger names. */
+ * The same atlas holds both names and the marks on their dinner tickets. */
 function luggageTags(){
  const paper=document.createElement('canvas');
  paper.width=512;
@@ -27,13 +28,7 @@ function luggageTags(){
   ink.font='700 38px "Barlow Condensed", sans-serif';
   ink.fillText(i?'042':'043',128,105);
   if(!i){
-   ink.strokeStyle='#795936';
-   ink.lineWidth=4;
-   for(const y of [142,189,236]){
-    ink.beginPath();
-    ink.moveTo(32,y);ink.lineTo(224,y);
-    ink.stroke();
-   }
+   orchardHouse(ink,128,191,1.22);
    ink.restore();
    continue;
   }
