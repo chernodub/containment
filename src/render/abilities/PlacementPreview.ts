@@ -3,7 +3,7 @@ import { ABILITY_CATALOG } from '../../game/abilities/catalog';
 import { ELEMENT_COLORS, UNIT } from './types';
 
 export type PlacementAbility = 'glacier' | 'napalm-charge' | 'tesla-pylon' | 'bulwark';
-export type PlacementPreviewPoint = { x: number; y: number; valid: boolean; radius?: number; length?: number };
+export type PlacementPreviewPoint = { x: number; y: number; valid: boolean; radius?: number; width?: number; length?: number };
 /** Simulation coordinates; optional points describe the native twin/triplet augment placements. */
 export type PlacementPreviewState = {
   ability: PlacementAbility;
@@ -197,13 +197,13 @@ export class PlacementPreview {
       // Walls are centered at the target and perpendicular to the native facing.
       this.dummy.rotation.set(-Math.PI / 2, 0, -state.angle - Math.PI / 2);
       this.dummy.scale.set(shape.kind === 'wall' ? wallHalfLength : radius,
-        shape.kind === 'wall' ? shape.thickness / UNIT / 2 : radius, 1);
+        shape.kind === 'wall' ? ((point as PlacementPreviewPoint).width ?? shape.thickness) / UNIT / 2 : radius, 1);
       this.dummy.updateMatrix();
       const slot = this.mesh.count++;
       this.mesh.setMatrixAt(slot, this.dummy.matrix);
       const material = state.ability === 'glacier' ? 1 : state.ability === 'bulwark' ? 2 : state.ability === 'napalm-charge' ? 3 : 4;
       this.data.setXYZW(slot, shape.kind === 'wall' ? 1 : 0, +valid, material,
-        state.intent === 'denied' ? .74 : state.intent === 'aiming' ? .67 : .32);
+        state.intent === 'denied' ? .74 : shape.kind === 'wall' || state.intent === 'aiming' ? .67 : .32);
       this.color.set(ELEMENT_COLORS[definition.element]);
       this.tint.setXYZ(slot, this.color.r, this.color.g, this.color.b);
     }
