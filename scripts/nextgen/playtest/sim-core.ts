@@ -1,3 +1,4 @@
+import { keyboardAxes } from './tactics/keyboard.mjs';
 import { ABILITY_CATALOG } from '../../../src/game/abilities/catalog';
 import {createBehaviorCollector} from './behavior-metrics.mjs';
 import {evolutions} from '../../../src/game/roguelike/evolutions';
@@ -7,6 +8,7 @@ import type {AbilityKit} from '../../../src/game/roguelike/types';
 import type {HandlingVariants} from '../../../src/game/roguelike/handlingVariants';
 import type {StationCardId} from '../../../src/game/roguelike/stations';
 import {RETURN_PAD} from '../../../src/game/roguelike/stations';
+import {stationQuotes} from './station-quotes';
 import { observeWallBank } from './station-aim';
 import { isStationCardId, stationCard, STATIONS, STATION_LINK_TUNING, STATION_CATALOG_EDITION } from '../../../src/game/roguelike/stations';
 import { progressionFor } from '../../../src/game/roguelike/progression';
@@ -166,7 +168,7 @@ export type SimOptions = {
     hazard?: 'never' | 'healthy' | 'always';
     rig: RigId | 'mixed';
     liaison?:'none'|'match';
-    policy?: 'focused' | 'random' | 'ice-stitch' | 'flight-deck' | 'playstyle';
+    policy?: 'focused' | 'random' | 'ice-stitch' | 'flight-deck' | 'playstyle' | 'weapons';
     fixedBuild?: {
         id: string;
         kit: AbilityKit;
@@ -694,7 +696,7 @@ export function runSimulation(options: SimOptions) {
                 if (options.fixedBuild && options.fixedBuild.lockDrafts !== false) {
                     const serviceAugment = (id: string) => id==='final-fitting'?game.finalFitting?.id:id==='rig-return'?game.returningRigAugments.filter(augment=>game.canPurchaseService('rig-return',augment)).at(-1):id==='upgrade'?augmentUpgrades?.(build).at(-1):undefined;
                     const shopStop = ['healing','supplies'].includes(game.node.reward);
-                    const purchase = shopStop ? chooseServicePurchase(SERVICE_IDS.filter(id=>id!=='final-fitting'&&id!=='rig-return'&&id!=='upgrade'&&game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,run) : null;
+                    const purchase = shopStop ? chooseServicePurchase(SERVICE_IDS.filter(id=>id!=='final-fitting'&&id!=='rig-return'&&id!=='upgrade'&&game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,run,stationQuotes(game)) : null;
                     if (purchase && game.purchaseService(purchase, serviceAugment(purchase))) {
                         report.servicePurchases.push({depth, id: purchase});
                         continue;
@@ -709,7 +711,7 @@ export function runSimulation(options: SimOptions) {
                 const taggedOffers = offers.map(o => ({...o, isLegend: isLegend(o.key), isWeaponCard: isWeaponCard(o.key)}));
                 const offer = draft.card(taggedOffers, describeDraftBuild(build), step??undefined);
                 const serviceAugment = (id: string) => id==='final-fitting'?game.finalFitting?.id:id==='rig-return'?game.returningRigAugments.filter(augment=>game.canPurchaseService('rig-return',augment)).at(-1):id==='upgrade'?augmentUpgrades?.(build).at(-1):undefined;
-                const purchase = !offer && chooseServicePurchase(SERVICE_IDS.filter(id=>game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,game.expedition.run);
+                const purchase = !offer && chooseServicePurchase(SERVICE_IDS.filter(id=>game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,game.expedition.run,stationQuotes(game));
                 const fitting=game.finalFitting;
                 if(fitting&&!fitting.installed)report.fittingOffered=fitting.id;
                 const augment=purchase?serviceAugment(purchase):undefined;
@@ -829,7 +831,7 @@ export function runSimulation(options: SimOptions) {
         const weaponScreen: {x:number;y:number}|null = screen;
         const readInput = (): GameInput => {
             const point = screen ? camera.pointer(screen, game, options.metrics ?? {}) : null;
-            return {x: move.dx, y: move.dy / .81, fire: !!target && !target.holdFire, angle: point ? Math.atan2(point.y-game.player.y,point.x-game.player.x) : null, aimPoint: point, autoAim: false};
+            return {...keyboardAxes(move.dx, move.dy), fire: !!target && !target.holdFire, angle: point ? Math.atan2(point.y-game.player.y,point.x-game.player.x) : null, aimPoint: point, autoAim: false};
         };
         input = readInput();
         const actions = decision.actions;

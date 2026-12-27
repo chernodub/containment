@@ -1,3 +1,4 @@
+import { keyboardDirection } from './tactics/keyboard.mjs';
 import { gunneryTactic } from './station-gunnery.mjs';
 import { tactic as flightDeckTactic } from './station-flight-deck.mjs';
 import { tactic as fieldworksTactic } from './station-fieldworks.mjs';
@@ -79,8 +80,8 @@ function exitDistance(enemy,player,ux,uy) {
 function candidateVelocity(s,candidate) {
   // Match the public native WASD transform used by both players. Probe points
   // remain the ordinary 90-unit navigation lookahead; melee exits use actual input.
-  const x=candidate.dx,y=candidate.dy/.81,length=Math.hypot(x,y)||1,speed=walkingSpeed(s);
-  return {x:x/length*speed,y:y/length*speed};
+  const {x,y}=keyboardDirection(candidate.dx,candidate.dy),speed=walkingSpeed(s);
+  return {x:x*speed,y:y*speed};
 }
 
 function inReturnLane(grille, target, player) {
@@ -176,7 +177,7 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
   };
   return {
     recipe(build) {
-      if(policy==='random')return undefined;
+      if(policy==='random'||policy==='weapons')return undefined;
       if(policy==='playstyle'){
         const unowned=LIVE_STATION_LINKS.filter(id=>!build.stationCards?.includes(id));
         if(!unowned.length)return undefined;
@@ -195,6 +196,11 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
       // A promised part that swaps an ability out is weighed against a fresh Core, not taken blindly.
       const followed = offer => step && offer.key === step.card && pursues(policy, step.link);
       const score = offer => {
+        // A separate coverage run gives weapon forms and Legends first refusal
+        // without changing the existing focused cohort or its combat controller.
+        if (policy === 'weapons' && (isWeaponCardOffer(offer) || isLegendOffer(offer))) {
+          return offer.division === preferredDivision ? 16 : 15;
+        }
         if(policy==='flight-deck'&&['return-pad','cold-crossing'].includes(offer.key))return 20;
         if(followed(offer))return step.stage === 'part' && offer.replaces ? 7.5 : step.stage === 'link' ? 13 : 11;
         if((policy==='ice-stitch'||policy==='flight-deck')&&!build?.cryoChill&&
@@ -230,22 +236,19 @@ export function chooseRoute(routes, health = 100) {
   })[0];
 }
 /** Shop only from currently offered/affordable buttons; no future-room knowledge. */
-export function chooseServicePurchase(available,combat,build={},run={}) {
+export function chooseServicePurchase(available,combat,build={},run={},quotes) {
   const priorities=['rig-return','revive','final-fitting'];
-  const depth=Math.max(0,(run.completedNodeIds?.length??1)-1);
-  const surcharge=Math.floor(depth/4)*10;
-  const missingHealth=Math.max(0,100-combat.health);
-  const missingArmor=Math.max(0,(combat.maxArmor??50)-combat.armor);
-  // A stored kit can deliver 50 HP later. Immediate repairs only earn
-  // credit for the missing HP/armor they can actually restore.
-  const medical=[
-    {id:'heal',gain:Math.min(35,missingHealth),cost:90+surcharge},
-    {id:'armor',gain:Math.min(30,missingArmor),cost:80+surcharge},
-    {id:'medkit',gain:combat.medkits<2?50:0,cost:depth===3?35:110+surcharge},
-  ];
-  if(combat.health<=35&&combat.medkits===0)priorities.push('heal');
-  priorities.push(...medical.filter(item=>item.gain>=15)
-    .sort((a,b)=>b.gain/b.cost-a.gain/a.cost).map(item=>item.id));
+  if(quotes){
+    // Store up to two kits. The 50-point value is a preference for a future heal.
+    const medical=[
+      {id:'heal',...quotes.heal},
+      {id:'armor',...quotes.armor},
+      {id:'medkit',gain:quotes.medkits<2?50:0,cost:quotes.medkitCost},
+    ];
+    if(quotes.health<=35&&quotes.medkits===0&&quotes.heal.gain>0)priorities.push('heal');
+    priorities.push(...medical.filter(item=>item.gain>=15)
+      .sort((a,b)=>b.gain/b.cost-a.gain/a.cost).map(item=>item.id));
+  }
   priorities.push('upgrade');
   if(combat.grenades<2)priorities.push('grenade');
   if((run.rerollTokens??0)<1)priorities.push('reroll');

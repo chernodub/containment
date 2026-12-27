@@ -14,6 +14,7 @@ import {BOT_POLICY_VERSION, COVERED_RELAY_HEALTH_FRACTION, RIGS, createDraftPoli
 import * as handlingTactics from './handlingTactics.mjs';
 import {sampleWorldPng} from './visuals.mjs';
 import {BOT_NAVIGATION_VERSION} from './bot-navigation-version.mjs';
+import {encounterOptions} from './encounter-options.mjs';
 import {loadEarnedBoundary} from './resume.mjs';
 import {newEventReceipts} from './evidence.mjs';
 import {detectSnapshotDefects} from './diagnostics.mjs';
@@ -33,7 +34,6 @@ const options = Object.fromEntries(args.map(arg => {
 }));
 assert(options.forms===undefined||['a','b'].includes(options.forms),'forms must be a or b');
 assert(options.hazard===undefined||['never','healthy','always'].includes(options.hazard),'hazard must be never, healthy or always');
-assert(options['grille-rule']===undefined||['staged-arc','staged-side'].includes(options['grille-rule']),'Unknown grille rule');
 const screenshotTimeout=Number(options['screenshot-timeout-ms']??20000);
 assert(Number.isFinite(screenshotTimeout)&&screenshotTimeout>0,'screenshot-timeout-ms must be positive');
 const distRoot=resolve(String(options['dist-dir']??'dist'));
@@ -50,6 +50,7 @@ const shouldProbe=kind=>!!options.checkpoints&&(!checkpointScreens||checkpointSc
 const resumed=options['resume-boundary']?await loadEarnedBoundary(resolve(options['resume-boundary'])):null;
 assert(!options.difficulty || ['story','standard','veteran'].includes(options.difficulty), 'difficulty must be story, standard or veteran');
 const difficulty = options.difficulty ?? resumed?.parent.difficulty ?? 'standard';
+const encounter = encounterOptions(options, difficulty, resumed?.parent);
 const rig = options.rigs ?? options.rig ?? resumed?.parent.rig ?? 'arc', seed = Number(options.seed ?? resumed?.checkpoint.run.seed ?? 1729), roomLimit = Number(options.rooms ?? 20);
 if(resumed){assert.equal(difficulty,resumed.parent.difficulty??'standard','Cannot change difficulty while resuming');assert.equal(rig,resumed.parent.rig,'Cannot change rig while resuming');assert.equal(seed,resumed.checkpoint.run.seed,'Cannot change seed while resuming');assert.equal(!!options.assisted,resumed.parent.assisted,'Cannot change assistance while resuming');}
 assert(!(options.fast&&options.realtime),'Fast draw decimation cannot be combined with passive realtime observation');
@@ -57,7 +58,7 @@ assert(!(options.realtime&&options.assisted),'Passive live observation cannot re
 assert([...RIGS,'mixed'].includes(rig), 'Preferred Division must be breacher/cryo/pyro/arc/mixed');
 const parentPolicy = resumed?.parent.policy ?? 'focused';
 const policy = options.policy ?? parentPolicy, preferredDivision = rig === 'mixed' ? null : rig;
-assert(['focused','random','flight-deck','ice-stitch','playstyle'].includes(policy), 'Invalid draft policy');
+assert(['focused','random','flight-deck','ice-stitch','playstyle','weapons'].includes(policy), 'Invalid draft policy');
 if (resumed) assert.equal(policy, parentPolicy, 'Cannot change draft policy while resuming');
 const draft = createDraftPolicy(policy, seed, preferredDivision);
 draft.restore(resumed?.state.draftPolicyState);
@@ -74,14 +75,14 @@ await writeFile(resolve(out,'trace.ndjson'),'');
 await mkdir(resolve(out,'source'),{recursive:true});
 const harnessHashes={};
 const tacticFiles = (await readdir(resolve('scripts/nextgen/playtest'), {recursive:true}))
-  .filter(f => f === 'handlingTactics.mjs' || f === 'behavior-metrics.mjs' || f === 'station-aim.ts' ||
+  .filter(f => f === 'handlingTactics.mjs' || f === 'behavior-metrics.mjs' || f === 'station-aim.ts' || f === 'station-quotes.ts' ||
     /^handling\/.*\.mjs$/.test(f) || /^tactics\/.*\.mjs$/.test(f) || /^station-.*\.mjs$/.test(f))
   .sort();
-for(const file of ['runner.mjs','policy.mjs','ability-aim.ts','lifecycle.mjs','screen-progress.mjs','diagnostics.mjs','evidence.mjs','resume.mjs','visuals.mjs','bot-navigation.ts','bot-navigation-version.mjs',...tacticFiles]){const content=await readFile(resolve('scripts/nextgen/playtest',file));harnessHashes[file]=createHash('sha256').update(content).digest('hex');await mkdir(dirname(resolve(out,'source',file)),{recursive:true});await writeFile(resolve(out,'source',file),content);}
+for(const file of ['runner.mjs','encounter-options.mjs','policy.mjs','ability-aim.ts','lifecycle.mjs','screen-progress.mjs','diagnostics.mjs','evidence.mjs','resume.mjs','visuals.mjs','bot-navigation.ts','bot-navigation-version.mjs',...tacticFiles]){const content=await readFile(resolve('scripts/nextgen/playtest',file));harnessHashes[file]=createHash('sha256').update(content).digest('hex');await mkdir(dirname(resolve(out,'source',file)),{recursive:true});await writeFile(resolve(out,'source',file),content);}
 const distributionAssets={};
 for(const file of (await readdir(resolve(distRoot,'assets'))).filter(file=>/\.(js|css)$/.test(file)).sort())distributionAssets[file]=createHash('sha256').update(await readFile(resolve(distRoot,'assets',file))).digest('hex');
 const distributionSourceSHA=await readFile(resolve(distRoot,'SOURCE_SHA'),'utf8').then(value=>value.trim()).catch(()=>null);
-const readExchange=options['exchange-marks']==='on'||options['exchange-marks']===undefined&&difficulty==='standard';
+const {readExchange} = encounter;
 const human = createHumanPolicy(seed,options.profile??resumed?.parent.profile??'competent',readExchange);
 const navigationModule=await build({configFile:false,publicDir:false,logLevel:'error',build:{
   ssr:fileURLToPath(new URL('../../../src/game/world/expeditionGeometry.ts',import.meta.url)),write:false,
@@ -91,6 +92,7 @@ const {canTraverseExpedition,hasClearExpeditionShot}=await import(
 
 
 const report = {
+  ...encounter.report,
   profile:human.profile, humanParameters:human.config,
   label, rig, seed, difficulty, policy, preferredDivision, startingMode:resumed?.parent.startingMode??((resumed?.parent.legacy??options.legacy)?'preset':'draft'), drafts:resumed?.state.drafts??[], kitFullDepth:resumed?.state.kitFullDepth??null, hostLoad:{start:loadavg(),logicalCores:cpus().length}, distributionDirectory:distRoot, distributionSourceSHA, distributionAssets, assisted: !!options.assisted, incomingDamageScale: options.assisted ? .15 : 1,
   campaign: resumed ? !!resumed.checkpoint.campaign : !!options.campaign && !options.legacy,
@@ -225,6 +227,7 @@ async function snapshot(stagnantSince=Infinity) {
       signals:g.signalOptions(),dealt:g.nextCache(),cacheStep:g.cacheStep,rewardSource:g.rewardSource,activeHazard:g.activeHazard,activeHazardReward:g.activeHazardReward,
       rewardStep:document.querySelector('#overlay [data-reward-step]')?.dataset.rewardStep,
       loading:r.roomLoading||d.canStepNative===false||(r.roomKey!==g.node.id&&!d.finaleCutaway)||document.querySelector('#world')?.getAttribute('aria-busy')==='true',
+      stationQuotes:g.status==='reward'?d.botStationQuotes():undefined,
       actions:[...document.querySelectorAll('#overlay button:not(:disabled)')].filter(b=>!b.hidden&&b.getBoundingClientRect().width>0).map(b=>({id:b.id,mutation:b.dataset.mutation,signal:b.dataset.signal,hazard:b.dataset.hazard!==undefined,hazardKind:b.dataset.hazard,hazardReward:b.dataset.reward,route:b.dataset.route,inspect:b.dataset.inspectRoute,purchase:b.dataset.purchase,detour:b.dataset.detour,disabled:b.getAttribute('aria-disabled')==='true',condition:b.dataset.detour&&g.conditionFor?.(g.node.depth+1,b.dataset.detour==='salvage'),variant:b.dataset.detour&&g.openingName?.(g.node.depth+1,b.dataset.detour==='salvage'),text:b.textContent})),
       audio:window.__containmentPlaytestAudio?{starts:window.__containmentPlaytestAudio.starts,stops:window.__containmentPlaytestAudio.stops,loopsStarted:window.__containmentPlaytestAudio.loopsStarted,loopsStopped:window.__containmentPlaytestAudio.loopsStopped}:null,
     };
@@ -367,7 +370,7 @@ try {
   context=await browser.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1});
   if(!options.realtime)await installAudioSpy(context);
   page=await context.newPage();listen(page);
-  await page.goto(`http://127.0.0.1:${server.address().port}/containment/?debug=1&seed=${seed}${options.realtime?'&playtest-live=1':''}${options['exchange-marks']==='absent'?'&recovery-grilles=release-only':options['grille-rule']?'&recovery-grilles='+options['grille-rule']:options['exchange-marks']!==undefined?'&recovery-grilles=1':''}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/containment/?debug=1&seed=${seed}${options.realtime?'&playtest-live=1':''}${encounter.query}`);
   await page.waitForFunction(()=>!!window.__containmentDebug,undefined,{timeout:Number(options['startup-timeout-ms']??120000)});
   await enableNative();
   report.gpu=await page.evaluate(()=>{const r=window.__containmentDebug.renderer,gl=r.renderer.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);});
@@ -489,7 +492,7 @@ try {
             if(offer.kind==='overclock'&&!receipt.moduleOutcome)receipt.moduleOutcome='level';
             report.drafts.push(receipt);
           }else{
-            const purchase=chooseServicePurchase(s.actions.map(a=>a.purchase).filter(Boolean),s.combat,s.build,s.run);
+            const purchase=chooseServicePurchase(s.actions.map(a=>a.purchase).filter(Boolean),s.combat,s.build,s.run,s.stationQuotes);
             if(purchase)await page.locator(`[data-purchase="${purchase}"]:not(:disabled)`).last().press('Space');
             else if(s.actions.some(a=>a.id==='claim')){
               const receipt={...draftReceipt(s.node.depth,shop?s.node.reward:s.rewardSource,[],null,s.dealt,!!s.run.bonusDraft),...(!shop&&!s.offers.length?{salvaged:true}:{}),...wager};

@@ -17,7 +17,7 @@ const backend = report => {
     || report.harnessHashes || report.distributionDirectory || /^native\b/.test(report.clock ?? '')) return 'native-browser';
   return known(report.backend) ? report.backend : undefined;
 };
-const policyFiles = ['policy.mjs', 'ability-aim.ts', 'bot-navigation.ts', 'bot-navigation-version.mjs', 'behavior-metrics.mjs', 'handlingTactics.mjs', 'station-aim.ts', 'station-fieldworks.mjs', 'station-flight-deck.mjs', 'station-gunnery.mjs', 'tactics/index.mjs', 'tactics/eliteCounterplay.mjs', 'tactics/legends.mjs', 'tactics/fusions.mjs', 'tactics/weaponCards.mjs', 'tactics/synergies.mjs', 'handling/context.mjs', 'handling/logistics.mjs', 'handling/ordnanceCryo.mjs', 'handling/thermalGrid.mjs'];
+const policyFiles = ['policy.mjs', 'ability-aim.ts', 'bot-navigation.ts', 'bot-navigation-version.mjs', 'behavior-metrics.mjs', 'handlingTactics.mjs', 'station-aim.ts', 'station-quotes.ts', 'tactics/keyboard.mjs', 'station-fieldworks.mjs', 'station-flight-deck.mjs', 'station-gunnery.mjs', 'tactics/index.mjs', 'tactics/eliteCounterplay.mjs', 'tactics/legends.mjs', 'tactics/fusions.mjs', 'tactics/weaponCards.mjs', 'tactics/synergies.mjs', 'handling/context.mjs', 'handling/logistics.mjs', 'handling/ordnanceCryo.mjs', 'handling/thermalGrid.mjs'];
 const sourceIdentity = reports => ({
   backends: unique(reports.map(backend)), modes: unique(reports.map(r => r.mode)),
   policyVersions: unique(reports.map(r => r.policyVersion)), policyHashes: unique(reports.map(r => r.policyHash)),

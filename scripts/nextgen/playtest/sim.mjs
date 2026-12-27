@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { encounterOptions } from './encounter-options.mjs';
 import { actorMetrics } from './sim-metrics.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 process.chdir(root);
@@ -20,7 +21,7 @@ if (args['room-order'] && !['direct','salvage','policy'].includes(args['room-ord
 if (args.profile && !['novice','competent','expert'].includes(args.profile)) throw Error('profile must be novice, competent or expert');
 if (args.label && !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(String(args.label)))
     throw Error('Unsafe label');
-if (args['grille-rule'] !== undefined && !['staged-arc','staged-side'].includes(args['grille-rule'])) throw Error('Unknown grille rule');
+const encounter = encounterOptions(args, args.difficulty ?? 'standard');
 const out = resolve('artifacts/nextgen/playtest', args.label ?? 'sim');
 await mkdir(dirname(out), { recursive: true });
 try { await mkdir(out); }
@@ -34,23 +35,23 @@ const tuningFile = resolve('src/game/roguelike/i5Tuning.ts');
 const sourceCache = new Map();
 const policyDir = 'scripts/nextgen/playtest';
 const policyRef = args['policy-revision'];
-const isPolicyModule = file => file === 'handlingTactics.mjs' || file === 'station-aim.ts' || file === 'behavior-metrics.mjs' ||
+const isPolicyModule = file => file === 'handlingTactics.mjs' || file === 'station-aim.ts' || file === 'station-quotes.ts' || file === 'behavior-metrics.mjs' ||
     /^handling\/.*\.mjs$/.test(file) || /^tactics\/.*\.mjs$/.test(file) || /^station-.*\.mjs$/.test(file) || /^stations\/.*\.ts$/.test(file);
 const policyTree = new Set(policyRef
     ? execFileSync('git',['ls-tree','-r','--name-only',policyRef,'--',policyDir],{encoding:'utf8'}).trim().split('\n')
         .map(file=>file.slice(policyDir.length+1))
     : await readdir(resolve(policyDir), {recursive:true}));
 const policyModules = new Set([...policyTree].filter(isPolicyModule));
-// The current compiled backend imports this observer even when paired with
-// a policy revision from before its introduction.
-policyModules.add('station-aim.ts');
+// The backend uses these helpers even with policies that predate them.
+const backendHelpers = ['station-aim.ts', 'station-quotes.ts', 'tactics/keyboard.mjs'];
+for (const file of backendHelpers) policyModules.add(file);
 const policyFiles = ['policy.mjs','ability-aim.ts','bot-navigation.ts','bot-navigation-version.mjs', ...[...policyModules].sort()];
 const policySources = new Map();
 if (policyRef) for (const file of policyFiles) {
-    if (file === 'station-aim.ts' && !policyTree.has(file)) continue;
+    if (backendHelpers.includes(file) && !policyTree.has(file)) continue;
     policySources.set(resolve(policyDir,file),execFileSync('git',['show',`${policyRef}:${policyDir}/${file}`],{encoding:'utf8'}));
 }
-const backendFiles = ['sim-core.ts', 'draft-build.ts', 'draft-summary.mjs', 'sim-native-emulation.ts', 'sim.mjs', 'sim-metrics.mjs', 'sim-worker.mjs', ...policyFiles.filter(isPolicyModule)];
+const backendFiles = ['encounter-options.mjs', 'sim-core.ts', 'draft-build.ts', 'draft-summary.mjs', 'sim-native-emulation.ts', 'sim.mjs', 'sim-metrics.mjs', 'sim-worker.mjs', ...policyFiles.filter(isPolicyModule)];
 const extraSources = new Map();
 const plugins = [{name:'simulation-snapshot', load(id) {
     if (policySources.has(id)) return policySources.get(id);
@@ -83,7 +84,7 @@ if (args.tuning && !sourceCache.has(tuningFile)) throw Error('--tuning requires 
 const tuningEnabled = sourceCache.has(tuningFile) ? /I5_ENCOUNTER_TUNING_ENABLED\s*=\s*true\b/.test(sourceCache.get(tuningFile)) : undefined;
 const { runSimulation, summarizeSimulations, SIM_ACTOR_RADII } = await import(pathToFileURL(resolve(source, 'sim-core.mjs')).href + '?' + Date.now());
 const seeds = String(args.seeds ?? args.seed ?? '1729,2718,31415,42,137,8675309,2026,9001,65537,123456').split(',').map(Number);
-if (args.policy && !['focused','random','ice-stitch','flight-deck','playstyle'].includes(args.policy)) throw Error('Invalid draft policy');
+if (args.policy && !['focused','random','ice-stitch','flight-deck','playstyle','weapons'].includes(args.policy)) throw Error('Invalid draft policy');
 if(args.liaison!==undefined&&!['none','match'].includes(args.liaison))throw Error('Use --liaison=none|match');
 const rigs = String(args.rigs ?? args.rig ?? 'breacher,cryo,pyro,arc,mixed').split(',');
 if (!seeds.length || seeds.some(seed => !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff))
@@ -147,7 +148,7 @@ const queue = rigs.flatMap(rig => seeds.map(seed => ({ rig, seed })));
 async function worker() {
     while (queue.length) {
         const { rig, seed } = queue.shift();
-        const options = { rig, seed, grant:typeof args.grant==='string'?args.grant:undefined, forms:args.forms==='a'||args.forms==='b'?args.forms:undefined, liaison:args.liaison??'none', hazard:args.hazard??'never', policy:args.policy, roomOrder:args['room-order'], readExchange:args['exchange-marks']==='on'||args['exchange-marks']===undefined&&(args.difficulty??'standard')==='standard', recoveryGrilles:args['exchange-marks']==='absent'?'release-only':args['grille-rule']??(args['exchange-marks']===undefined?undefined:true), difficulty:args.difficulty??'standard', profile:args.profile??'competent', metrics, rooms: args.rooms ? Number(args.rooms) : undefined, assisted: !!args.assisted, legacy: !!args.legacy, preset: !!args.preset, trace: !!args.trace, conditionsOff:!!args['conditions-off'], maxRoomSeconds: args['max-room-seconds'] ? Number(args['max-room-seconds']) : undefined };
+        const options = { rig, seed, grant:typeof args.grant==='string'?args.grant:undefined, forms:args.forms==='a'||args.forms==='b'?args.forms:undefined, liaison:args.liaison??'none', hazard:args.hazard??'never', policy:args.policy, roomOrder:args['room-order'], readExchange:encounter.readExchange, recoveryGrilles:encounter.recoveryGrilles, difficulty:args.difficulty??'standard', profile:args.profile??'competent', metrics, rooms: args.rooms ? Number(args.rooms) : undefined, assisted: !!args.assisted, legacy: !!args.legacy, preset: !!args.preset, trace: !!args.trace, conditionsOff:!!args['conditions-off'], maxRoomSeconds: args['max-room-seconds'] ? Number(args['max-room-seconds']) : undefined };
         const report = workers === 1 ? runSimulation(options) : await new Promise((ok, fail) => {
             const child = spawn(process.execPath, [resolve(source,'sim-worker.mjs'), resolve(source, 'sim-core.mjs'), JSON.stringify(options)], { stdio: ['ignore', 'pipe', 'inherit'] });
             const parts = [];
@@ -163,6 +164,7 @@ async function worker() {
                     fail(error);
                 } });
         });
+        Object.assign(report, encounter.report);
         report.forcedHandlingForm = options.forms ?? null;
         report.head = head;
         report.backendProvenance = backendProvenance;
@@ -175,7 +177,7 @@ async function worker() {
         reports.push(report);
         await writeFile(resolve(out, `${rig}-${seed}.json`), JSON.stringify(report, null, 2));
         console.log(`${rig} ${seed}: ${report.outcome}, ${report.rooms.filter(r => ['clear', 'complete'].includes(r.result)).length} clears, ${report.stats.overdrivesUsed} OD, ${report.drafts.filter(draft=>draft.hazardTaken).length} hazards, ${report.wallSeconds.toFixed(2)}s wall`);
-        await writeFile(resolve(out, 'summary.json'), JSON.stringify({ head, roomOrder:args['room-order']??'policy', difficulty:args.difficulty??'standard', profile:args.profile??'competent', backendProvenance, gameRef: gameRef ?? 'working-tree', tuningEnabled, bundleHash, policyHash, gameHash, workers, startingMode:[...new Set(reports.map(report=>report.startingMode))].length===1?reports[0].startingMode:'mixed', ...summarizeSimulations(reports) }, null, 2));
+        await writeFile(resolve(out, 'summary.json'), JSON.stringify({ head, ...encounter.report, roomOrder:args['room-order']??'policy', difficulty:args.difficulty??'standard', profile:args.profile??'competent', backendProvenance, gameRef: gameRef ?? 'working-tree', tuningEnabled, bundleHash, policyHash, gameHash, workers, startingMode:[...new Set(reports.map(report=>report.startingMode))].length===1?reports[0].startingMode:'mixed', ...summarizeSimulations(reports) }, null, 2));
     }
 }
 await Promise.all(Array.from({ length: workers }, worker));

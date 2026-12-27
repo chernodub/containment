@@ -1,4 +1,5 @@
 // Active for ALL builds: PR #184 elite power counterplay (lance, ring, link, recovery punish).
+import { keyboardDirection } from './keyboard.mjs';
 import { distance, segDist, safeHazards } from './index.mjs';
 
 const WALK_SPEED = 220;
@@ -32,8 +33,7 @@ export function escape(s) {
   if (!legal.length) return null;
   let best, bestScore = -Infinity;
   for (const c of legal) {
-    const len = Math.hypot(c.dx, c.dy / 0.81) || 1;
-    const ux = c.dx / len, uy = (c.dy / 0.81) / len;
+    const {x: ux, y: uy} = keyboardDirection(c.dx, c.dy);
     const exitDist = 72;
     const end = { x: p.x + ux * exitDist, y: p.y + uy * exitDist };
     let clearAll = true, clearance = 0;

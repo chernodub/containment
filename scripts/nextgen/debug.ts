@@ -3,6 +3,7 @@ import { CHAPTERS, type SceneStage } from '../../src/game/campaign/screenplay';
 import type { StoryTemplateId } from '../../src/game/roguelike/storyRooms';
 import { ABILITY_CATALOG } from '../../src/game/abilities/catalog';
 import {RETURN_PAD} from '../../src/game/roguelike/stations';
+import {stationQuotes} from './playtest/station-quotes';
 import { observeWallBank } from './playtest/station-aim';
 import { STATION_LINK_TUNING } from '../../src/game/roguelike/stations';
 import { stationStock } from '../../src/game/roguelike/divisions';
@@ -501,6 +502,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   clearShot(x:number,y:number,from:{x:number;y:number}=game.player){return hasClearExpeditionShot(game.geometry,from,{x,y});},
   /** The runner verifies this build's shared policy before collecting a cohort. */
   get botNavigationVersion(){return BOT_NAVIGATION_VERSION;},
+  botStationQuotes: () => stationQuotes(game),
   get botPolicyVersion(){return BOT_POLICY_VERSION;},
   botAbilityAims(enemies:readonly AimEnemy[]){
    const targets=game.targets().filter(t=>hasClearExpeditionShot(game.geometry,game.player,t)).map(t=>{const e=t.id>0?game.enemies.getSnapshot(t.id):undefined;return {...t,radius:e?enemyShotRadius(e.type,e.elite):t.radius};});

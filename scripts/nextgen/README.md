@@ -55,11 +55,16 @@ npm run playtest -- --campaign --rig=arc --seed=1729 --label=meridian
 npm run playtest -- --rig=arc --seed=2718 --rooms=6 --headed
 npm run playtest -- --rig=breacher --seed=1729 --assisted --checkpoints
 npm run playtest:sim -- --label=cohort --workers=2
-npm run playtest:sim -- --rigs=mixed --policy=random --seed=1729
+npm run playtest:sim -- --label=random --rigs=mixed --policy=random --seed=1729
+npm run playtest:sim -- --label=playstyle --rigs=mixed --policy=playstyle --seed=1729
+npm run playtest:sim -- --label=weapons --rigs=mixed --policy=weapons --seed=1729
 ```
 
 - `--rig=breacher|cryo|pyro|arc|mixed` selects a preferred Division, not an equipped preset. The sim and native batch also accept comma-separated `--rigs` and default to all four Divisions plus `mixed` (no preference). The individual native runner accepts either spelling for one preferred Division.
-- `--policy=focused|random` selects the shared draft policy. Focused prioritizes capstones and filling empty slots, then equipped augments and rarity. Random chooses cards from a separate run-seeded stream. Combat policy is unchanged.
+- `--policy=focused|random|playstyle|weapons` selects the shared draft policy. Focused prioritizes capstones and filling empty slots, then equipped augments and rarity. Random chooses cards from a separate run-seeded stream. Playstyle favors Division synergies. Weapons prioritizes weapon forms and Legends without pinning a recipe. Combat policy is unchanged.
+- Both shoppers compare the live price and extra recovery after free supplies. The policy values a medkit for future use until it has two in reserve.
+- `--exchange-marks=on|off` controls whether the bot reads exchange cues. Standard reads them by default. The older `absent` spelling now only turns off cue reading.
+- `--grille-rule=default|off|on|release-only|staged-arc|staged-side` selects an explicit encounter variant for either runner. To reproduce the historical absent variant use `--exchange-marks=off --grille-rule=release-only`. Reports record cue reading, the effective rule and the override separately.
 - `--seed=<u32>`, `--rooms=1..20`, `--label=<name>`.
 - `--assisted`: 15% incoming damage for late-content reachability (kept separate from organic balance cohorts).
 - `--checkpoints`: exercises reload + Continue rollback boundaries across screens.
@@ -68,6 +73,11 @@ npm run playtest:sim -- --rigs=mixed --policy=random --seed=1729
 - `--legacy`: starts the supported v2 `reactor-vault` Queen graph via the guarded initializer.
 - `--realtime`: observes normal `requestAnimationFrame` pacing (`playtest:smoke` and default `playtest` step fixed 60 Hz ticks with native held input).
 - `npm run playtest:sim` (`scripts/nextgen/playtest/sim.mjs`): fast render-free deterministic simulation sweeps using the shared bot policy. Boon-system flags: `--hazard=never|healthy|always` (still accepted and ignored: wagers are retired and the game deals the Cache; receipts keep the `hazardTaken` and `hazardKind` fields for old reports), `--liaison=none|match`, `--preset` (start with the full kit), `--policy=random` (cards at random) and `--grant=<boon>@<sector>[,…]` (diagnostic: add a card the draft did not deal from that sector on, through the normal recipe check, to measure a card the bots rarely reach; the report lists what was `granted`). Each run and each room also reports `damageByCard` and `suitByCard`, the per-card damage and suit-restore credit the player is shown. A report also records the last stop's `fittingOffered`, the `finalFitting` it bought, every `servicePurchases` entry and, after a fitting, which other services it could no longer afford (`fittingUnaffordable`).
+
+Use separate labels for each draft policy when comparing builds. For each offered card, the boon summary
+includes picks and the number of picked runs with diagnostic data (`trackedRuns`). `triggeredRuns`
+and `triggerEvents` count recorded `boon:<key>` effects. A multi-target hit can record several effects.
+Some passive cards and ability casts have no such event. Zero recorded events alone cannot prove a perk failed.
 
 Draft receipts log depth, source, offered keys/classes/Divisions/tiers, chosen key and the dealt
 Cache (`dealt`, with `signalOptions` holding that one source and `chosenSignal` the same value). Reports include `policy`, `preferredDivision`, `kitFullDepth`, and `finalBuild`
