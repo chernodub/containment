@@ -418,6 +418,12 @@ function reactionProgress(id: CoreDivisionId, count: number, previous?: number) 
   return `${name} · ${count >= target ? 'Max' : `${from}${count}/${target}`}`;
 }
 
+function canEcho(build: BuildState): boolean {
+  const kit=kitOf(build);
+  return !!(kit.tactical || kit.power || (kit.overdrive && kit.overdrive!=='overclock') ||
+    (kit.dash && kit.dash!=='evade' && kit.dash!=='frost-trail') || build.mutations.includes('impact-thruster'));
+}
+
 export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord, payout=''): string {
   const offers=game.rewardOffers, {build,run}=game.expedition, credits=game.combat.snapshot.credits;
   const starting=run.phase==='starting-boon', guardian=game.node.reward==='rare-upgrade', source=game.rewardSource;
@@ -444,6 +450,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   };
   const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,starting?null:source,run.signal?.stationEdition,caches);
   // Use the actual post-pick build, including any Core fitted by a Berth 13 Recall.
+  const needsEcho=!canEcho(build)&&(build.mutations.includes('mirror-self')||offers.some(o=>o.key==='mirror-self'));
   const before=evolutions(build);
   const projections=offers.map(offer=>{
     const projected=run.launch?buildAfterPick(game.expedition,offer.key):applyOffer(build,offer);
@@ -510,7 +517,9 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const station=offer.station&&stationCard(offer.station);
     const issuer=station?(station.kind==='station-link'?stationForLink(station.definition):station.definition.source):offer.division;
     const partner=station?.kind==='station-link'?station.definition.sources.find(id=>id!==issuer):offer.partner;
-    const caption=unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next)
+    const enablesEcho=needsEcho&&canEcho(projected);
+    if(enablesEcho)rules.push('This attack enables Mirror Self.');
+    const caption=(enablesEcho?'Enables Mirror Self':'')||unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next)
       || (m.swap?`Replaces ${escapeHtml(m.swap.name)}`:!sharedGain&&progress);
     const preview=caption?`<span class="cf-evolution"${unlocks.length?' data-unlock':''} aria-hidden="true">${caption}</span>`:'';
     const extra=rules.map(rule=>`<span class="evolution-rule">${escapeHtml(rule)}</span>`).join('');
@@ -574,7 +583,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span>${preview}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
-      <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(face.line)}</span>
+      <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(needsEcho&&offer.key==='mirror-self'?'Needs a damaging ability':face.line)}</span>
       <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)} ${escapeHtml(rules.join(' '))}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
       ${detail}
     </button>`;
@@ -1160,7 +1169,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const heldLinks=(ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
     (silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
   return `<div class="division-loadout">
-    ${slots}${fusion}<div class="build-divisions">${columns}</div>
+    ${slots}${fusion}${build.mutations.includes('mirror-self')&&!canEcho(build)?'<p>Mirror Self · Needs a damaging ability</p>':''}<div class="build-divisions">${columns}</div>
     ${outfitRecap(game.expedition.run.outfit)}${station}${heldLinks}
     ${recipePursuit(game,build,game.node.depth)}
     ${capstones ? `<details class="loadout-recipes"><summary>Recipe map · ${escapeHtml(mapSummary)}</summary>${capstones}</details>` : ''}
