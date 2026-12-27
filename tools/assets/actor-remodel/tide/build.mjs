@@ -64,7 +64,7 @@ function hingeBones(doc, ranks, id) {
     for (const target of skins) target.setInverseBindMatrices(bind);
   }
   deckGuides(id, joints, names, matrices);
-  positionSockets(doc.getRoot(), id, joints, names, matrices);
+  positionSockets(doc, id, joints, names, matrices);
   return joints.map(node => node.getName());
 }
 

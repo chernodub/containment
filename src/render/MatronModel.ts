@@ -9,6 +9,7 @@ import { colliderDebug, type ActorModel } from './models';
 import { AuthoredMotionPlayer } from './motion/AuthoredMotion';
 import { BroodHitLayer, broodStepBank, preImpactSeconds } from './motion/AuthoredEnemyMotion';
 import type { EnemyAttackPhase } from './motion/EnemyMotion';
+import { poseSocket } from './motion/PoseSocket';
 import { broodGround } from './motion/BroodGround';
 import { broodHinges } from './motion/BroodHinges';
 import { HitSprings } from './motion/HitSprings';
@@ -120,6 +121,9 @@ export function matronModel(): ActorModel {
   const effects = afflictionEffects(root, radius * 2, fit.height);
   const broodSocket = skin.getObjectByName('socket_brood') ?? skin.getObjectByName('brood_socket');
   const jawSocket = skin.getObjectByName('socket_attack') ?? skin.getObjectByName('jaw_socket');
+  const shell = skin.getObjectByName('socket_torso');
+  const jaw = jawSocket && poseSocket(root, jawSocket);
+  const sac = broodSocket && poseSocket(root, broodSocket);
   const shadowReceivers: T.Mesh[] = [];
   skin.traverse(node => { if (node instanceof T.Mesh && node.receiveShadow) shadowReceivers.push(node); });
   let presentedStrike = false;
@@ -168,14 +172,9 @@ export function matronModel(): ActorModel {
     root, body, limbs: [], damage, height: fit.height + .10, groundedDeath: 'authored',
     setColliderDebug, setStageLight: surface.stage, setFlashIntensity: surface.setFlashIntensity,
     strikeLight: surface.strike, spotter: surface.spotter,
+    torsoSocket: shell && poseSocket(root, shell),
     strikeSocket(out) {
-      const socket = broodMs > 0 ? broodSocket : jawSocket;
-      if (!socket) return;
-      // A stationary child joint can have a moving parent in the sampled clip.
-      // Compose its chain before the warning renderer asks for this frame's tip.
-      root.parent?.updateWorldMatrix(true, false);
-      root.updateMatrixWorld(true);
-      return out.setFromMatrixPosition(socket.matrixWorld);
+      return (broodMs > 0 ? sac : jaw)?.(out);
     },
     setBossState(_stun, remaining, _charge, cooldown = 0, bearing) {
       // A successful release starts a six-second cooldown. An interrupt starts four.

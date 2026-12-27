@@ -12,7 +12,7 @@ import type {WeaponId} from '../../src/game/combat/types';
 import type {StandardEnemyId} from '../../src/game/enemies/types';
 import {RAM_STUN_MS} from '../../src/game/enemies/speciesTactics';
 import {MELEE_ATTACKS} from '../../src/game/enemies/meleeAttacks';
-import {marine} from '../../src/render/models';
+import {marine,type ActorModel} from '../../src/render/models';
 import {loadPickupModels,pickupModel} from '../../src/render/PickupModels';
 import {weaponModel} from '../../src/render/weapons';
 import {acquireOriginalShipKit,type OriginalKitPack} from '../../src/render/world/OriginalShipKitAssets';
@@ -96,10 +96,22 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
   const disposable:Array<()=>void>=[];
   const [originX,originZ]=shot.origin??[0,0];
   const worldX=originX*32, worldY=originZ*32;
-  const target=(event:AbilityEvent)=>({...event,
-    targetX:event.targetX===undefined?undefined:event.targetX+worldX,
-    targetY:event.targetY===undefined?undefined:event.targetY+worldY,
-  });
+  const stagedEnemies:ActorModel[]=[];
+  let operator:ActorModel|undefined;
+  // Staged shots name victims by set coordinates. Resolve those to the posed
+  // subjects before translating receipts into the room's coordinate system.
+  const targetId=(x?:number,y?:number)=>{
+    if(x===undefined||y===undefined)return;
+    const index=stagedEnemies.findIndex(({root})=>Math.abs(root.position.x*32-x)<.01&&Math.abs(root.position.z*32-y)<.01);
+    return index<0?undefined:index+1;
+  };
+  const target=(event:AbilityEvent)=>{
+    const id=event.rig==='arc'&&event.phase==='link'&&!event.targetIds?targetId(event.targetX,event.targetY):undefined;
+    return {...event,...(id===undefined?{}:{targetIds:[id]}),
+      targetX:event.targetX===undefined?undefined:event.targetX+worldX,
+      targetY:event.targetY===undefined?undefined:event.targetY+worldY,
+    };
+  };
   stage.position.set(originX,0,originZ);
   const center=new T.Vector3(...(shot.focus??[0,.6,0])).add(stage.position);
   const aspect=shot.width/shot.height;
@@ -150,6 +162,7 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       switch(subject.kind){
         case 'marine': {
           const actor=marine();
+          if(!subject.ghost)operator??=actor;
           const suit=subject.build?deriveBuildLook(subject.build).suit:null;
           actor.setRig?.(suit?.pack??subject.rig,suit,subject.charge);
           actor.equip?.(subject.weapon);
@@ -187,6 +200,7 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
         }
         case 'enemy': {
           const pool=owner['actorPool'],actor=pool.take(subject.family,subject.elite??false,subject.champion);
+          stagedEnemies.push(actor);
           actor.reset?.(); actor.setMotionSeed?.(1729); actor.setThreat?.(0,null,subject.champion,1);
           const lead=subject.settleFrames??90;
           for(let tick=0;tick<lead;tick++)actor.animate(tick/60,0,subject.aim??-2);
@@ -565,11 +579,21 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       abilities.setVfxEngine(effects.vfx);
       const kit=abilities.kit;
       if(kit)kit.time=0;
+      if(kit?.services&&(effect.rig==='arc'||shot.extraEffects?.some(r=>r.event.rig==='arc'))){
+        const previous=kit.services;
+        kit.services={...previous,statusActor:id=>stagedEnemies[id-1],
+          marineMuzzle:effect.ability==='overload'?out=>operator?.muzzleWorld?.(out):undefined};
+        disposable.push(()=>{kit.services=previous;});
+      }
       for(const receipt of shot.extraEffects??[])abilities.event(target(receipt.event),receipt.x*32+worldX,receipt.z*32+worldY);
-      abilities.event(target(effect),(shot.subjects[0]?.x??0)*32+worldX,(shot.subjects[0]?.z??0)*32+worldY);
+      // Dash-end receipts originate at take-off. The marine in the finished
+      // composition is already at the target, often beyond a struck actor.
+      const launch=effect.phase==='dash-end'?shot.extraEffects?.find(r=>r.event.phase==='dash-start'):undefined;
+      const source=launch??shot.subjects[0];
+      abilities.event(target(effect),(source?.x??0)*32+worldX,(source?.z??0)*32+worldY);
       const deployables=shot.deployables?.map(d=>({...d,x:d.x+worldX,y:d.y+worldY}))??[];
       const zones=shot.zones?.map(z=>({...z,x:z.x+worldX,y:z.y+worldY,x2:z.x2+worldX,y2:z.y2+worldY}))??[];
-      const links=shot.links?.map(l=>({...l,x:l.x+worldX,y:l.y+worldY,targetX:l.targetX+worldX,targetY:l.targetY+worldY}))??[];
+      const links=shot.links?.map(l=>({...l,targetId:l.targetId??targetId(l.targetX,l.targetY),x:l.x+worldX,y:l.y+worldY,targetX:l.targetX+worldX,targetY:l.targetY+worldY}))??[];
       const snapshot=game.abilities.snapshot;
       for(let tick=0;tick<(shot.effectFrames??10);tick++){
         abilities.update({...snapshot,rig:effect.rig,deployables,zones,links},1/60,true,undefined,firstSubject,camera);

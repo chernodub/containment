@@ -14,6 +14,7 @@ export const ABILITY_VFX_LIMITS = Object.freeze({ particles: 768, rings: 64, bea
 export interface StatusActor {
   readonly root: T.Object3D;
   readonly height: number;
+  torsoSocket?(out: T.Vector3): T.Vector3;
   hit?(strength: number, direction: number): void;
   powerAccent?(element: AbilityElement, bearing: number): void;
   reactToElement?(element: 'kinetic' | 'ice' | 'fire', angle: number): void;

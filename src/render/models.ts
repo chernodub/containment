@@ -1,4 +1,5 @@
 import {isBroodSpecies, SPECIES_RIG} from '../game/enemies/species';
+import {poseSocket} from './motion/PoseSocket';
 import {broodGround} from './motion/BroodGround';
 import {broodHinges,type CastClock} from './motion/BroodHinges';
 import type {SuitLook} from './abilities/BuildLook';
@@ -64,6 +65,7 @@ export type ActorModel={
  damage?:BroodDamage;
  spotter?:(strength:number,angle:number)=>void;
  outlet?:(out:T.Vector3)=>T.Vector3;
+ torsoSocket?:(out:T.Vector3)=>T.Vector3;
  strikeLight?:(point:T.Vector3|undefined,strength:number,dt?:number)=>void;strikeSocket?:(out:T.Vector3)=>T.Vector3|undefined;powerAccent?:(element:AbilityElement,bearing:number)=>void;elementContact?:(element:AbilityElement)=>void;root:T.Group;body:T.Group;limbs:T.Group[];height:number;weapon?:T.Group;
  animate:(time:number,moving:number,aim:number,recoil?:number,reload?:number,velocity?:{x:number;y:number},slots?:AbilitiesSnapshot['slots'])=>void;
  /** Refresh attached weapon after presentation changes the body pose, before sampling the muzzle. */
@@ -320,30 +322,38 @@ export function alien(id:string,elite=false):ActorModel{
  r.assetRoot.traverse(o=>{if(!skin && o instanceof T.SkinnedMesh)skin=o;});
  const ground=skin&&broodGround(r.root,skin);
  const damage=skin&&authoredShape&&kind!=='queen'?new BroodDamage(r.root,skin,kind,surface):undefined;
- const attach = (key:string,name:string,bindPoint?:T.Vector3) => {
+ const attach = (key:string,name?:string,bindPoint?:T.Vector3) => {
   if(!skin)return;
   let marker:T.Object3D|undefined;
   if(authoredShape){
    if(elite)marker=r.assetRoot.getObjectByName(`socket_${key}_elite`);
    marker??=r.assetRoot.getObjectByName(`socket_${key}`);
   }
+  if(marker){
+   sockets.set(key,poseSocket(r.root,marker));
+   return;
+  }
+  if(!name)return;
   const index=skin.skeleton.bones.findIndex(b=>b.name===name || b.name===T.PropertyBinding.sanitizeNodeName(name));
-  if(!marker && index<0)return;
-  const point=!marker&&bindPoint?bindPoint.applyMatrix4(skin.bindMatrix).applyMatrix4(skin.skeleton.boneInverses[index]):new T.Vector3();
-  const anchor=marker||skin.skeleton.bones[index],chain:T.Object3D[]=[];
-  for(let node:T.Object3D|null=anchor;node && node!==r.root;node=node.parent)chain.push(node);
-  chain.reverse();
-  sockets.set(key,out=>{
-   // The mixer composes manual bone locals. A parent-only world query can
-   // skip a clean child after its ancestor moved during the same frame.
-   r.root.updateWorldMatrix(true,false);
-   for(const node of chain){
-    if(node.matrixAutoUpdate)node.updateMatrix();
-    node.matrixWorld.multiplyMatrices(node.parent!.matrixWorld,node.matrix);
-   }
-   return out.copy(point).applyMatrix4(anchor.matrixWorld);
-  });
+  if(index<0)return;
+  const point=bindPoint?.applyMatrix4(skin.bindMatrix).applyMatrix4(skin.skeleton.boneInverses[index]);
+  sockets.set(key,poseSocket(r.root,skin.skeleton.bones[index],point));
  };
+ attach('torso');
+ if(kind==='brute'){
+  attach('torso_core');
+  if(id==='brute'){
+   attach('torso_warden');
+   attach('torso_core_warden');
+  }
+ }
+ const torso=sockets.get('torso'),core=sockets.get('torso_core');
+ const wardenTorso=sockets.get('torso_warden'),wardenCore=sockets.get('torso_core_warden');
+ const torsoSocket=core&&torso ? (out:T.Vector3)=>{
+  const bare=damage?.backRemoved;
+  if(champion==='warden'&&wardenTorso&&wardenCore)return (bare?wardenCore:wardenTorso)(out);
+  return (bare?core:torso)(out);
+ } : torso;
  if(kind==='crawler'){
   attach('attack','antenna_right0',new T.Vector3(1.08,-.51,.42));
   attach('prow','chest',new T.Vector3(.30,0,.55));
@@ -409,6 +419,7 @@ export function alien(id:string,elite=false):ActorModel{
    if(swatches)for(let i=0;i<swatches.length;i++)r.materials[i].color.copy(swatches[i]).multiplyScalar(1.44);
   },
   outlet:id==='weaver'||id==='choir'?sockets.get('brood'):undefined,
+  torsoSocket,
   springs:motion.springs,connectBlow:motion.connect.bind(motion),weaponImpact,spotter:surface.spotter,strikeLight:surface.strike,strikeSocket(out){
    const key=champion==='matron'&&brood>0?'brood'
     :id==='ram'||champion==='warden'&&threatKind==='charge'?'ram'

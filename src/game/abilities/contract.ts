@@ -152,10 +152,12 @@ export type AbilityZoneSnapshot = Readonly<{
   durationMs: number;
 }>;
 
-/** Current continuous pylon-to-marine damage link; endpoints are authoritative world coordinates. */
+/** Continuous links use authoritative planar coordinates. Live Wire
+ * also names the creature carrying the far end of the tether. */
 export type AbilityLinkSnapshot = Readonly<{
   id: number;
   ability: 'tesla-pylon' | 'overload';
+  targetId?: number;
   element: 'arc';
   x: number;
   y: number;

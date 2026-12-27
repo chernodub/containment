@@ -73,8 +73,11 @@ export class EliteTelegraphs {
           if(source?.outlet && target){
             const strand=s.strand??={start:new T.Vector3(),end:new T.Vector3()};
             source.outlet(strand.start);
-            target.root.getWorldPosition(strand.end);
-            strand.end.y+=target.height*.61;
+            if(target.torsoSocket)target.torsoSocket(strand.end);
+            else{
+              target.root.getWorldPosition(strand.end);
+              strand.end.y+=target.height*target.root.scale.y*.61;
+            }
             s.owner=enemy.id;
           }
         }else{

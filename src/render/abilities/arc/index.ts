@@ -1,5 +1,6 @@
+import { Vector3 } from 'three';
 import type { AbilityEvent } from '../../../game/abilities/contract';
-import type { ElementKit } from '../ElementKit';
+import type { ElementKit, StatusActor } from '../ElementKit';
 import type { AbilityFrame, AbilityPresentation } from '../types';
 import { UNIT } from '../types';
 import type { VfxEngine } from '../../vfx/core/VfxEngine';
@@ -20,6 +21,8 @@ class ArcPresentation implements AbilityPresentation {
   private readonly timeDilation: TimeDilation;
   private seed = 1;
   private hop = 0;
+  private readonly origin = new Vector3();
+  private readonly tip = new Vector3();
   private dashStart?: { x: number; z: number };
   private mirror?: { x: number; z: number; yaw: number; until: number; age: number; tail: number; valid: boolean };
   private echoClock = 0;
@@ -35,13 +38,32 @@ class ArcPresentation implements AbilityPresentation {
     this.timeDilation = new TimeDilation(kit.root);
   }
 
-  /** Static Step and Overload both deliver one native link per actual hop.
-   * Their aggregate receipt must not fire a second chain at the cursor. */
-  private jump(vfx: VfxEngine, x: number, z: number, tx: number, tz: number): void {
+  /** Sample only after the simulation has named a victim. The dorsal
+   * marker rides the shell or crest, including on small hatchlings. */
+  private touch(actor: StatusActor): Vector3 {
+    if (actor.torsoSocket) return actor.torsoSocket(this.tip);
+    actor.root.getWorldPosition(this.tip);
+    this.tip.y += actor.height * actor.root.scale.y * .64;
+    return this.tip;
+  }
+
+  private endpoint(id: number | undefined, x: number, z: number) {
+    const actor = id === undefined ? undefined : this.kit.services?.statusActor?.(id);
+    return actor ? this.touch(actor) : this.tip.set(x, .95, z);
+  }
+
+  /** Static Step and Overload deliver one link per actual hop. Preserve
+   * the previous contact so the next branch leaves that exact spot. */
+  private jump(vfx: VfxEngine, e: AbilityEvent, x: number, z: number, tx: number, tz: number): void {
     const index = this.hop++;
     const delay = Math.min(.18, index * .032);
-    drawArcBolt(vfx, x, .95, z, tx, .95, tz, this.seed++, delay, index ? .166 : .25, undefined, 'cast');
-    drawArcBurst(vfx, tx, tz, index ? .99 : 1.48, undefined, delay + .024, 1.04);
+    const from = this.origin, to = this.endpoint(e.targetIds?.[0], tx, tz);
+    if (!index) {
+      if (e.ability !== 'overload' || !this.kit.services?.marineMuzzle?.(from)) from.set(x, .95, z);
+    }
+    drawArcBolt(vfx, from.x, from.y, from.z, to.x, to.y, to.z, this.seed++, delay, index ? .166 : .25, undefined, 'cast');
+    drawArcBurst(vfx, to.x, to.z, index ? .99 : 1.48, undefined, delay + .024, to.y);
+    from.copy(to);
   }
 
   /** The link's endpoint can be the marine or a second pylon. Emit contact
@@ -52,8 +74,8 @@ class ArcPresentation implements AbilityPresentation {
     for (let i = 0; i < count; i++) {
       const victim = this.kit.services.statusActor(e.targetIds[i]);
       if (!victim) continue;
-      const { x, z } = victim.root.position;
-      drawArcBurst(vfx, x, z, .90, undefined, 0, Math.min(1.35, victim.height * .68));
+      const point = this.touch(victim);
+      drawArcBurst(vfx, point.x, point.z, .90, undefined, 0, point.y);
     }
   }
 
@@ -74,7 +96,7 @@ class ArcPresentation implements AbilityPresentation {
           drawArcChain(vfx, tx, tz, e.targets.map(t => ({ x: t.x / UNIT, z: t.y / UNIT })), this.seed++);
         }
       } else if (e.phase === 'link' && targeted) {
-        this.jump(vfx, wx, wz, tx, tz);
+        this.jump(vfx, e, wx, wz, tx, tz);
       } else if (e.phase === 'dash-end') {
         this.dashStart = undefined;
         drawStepWake(vfx, wx, wz, tx, tz, this.seed++);
@@ -86,25 +108,28 @@ class ArcPresentation implements AbilityPresentation {
     if (e.ability === 'overload') {
       if (e.phase === 'cast') {
         this.hop = 0;
+        const start = this.kit.services?.marineMuzzle?.(this.origin) ?? this.origin.set(wx, 1.03, wz);
         vfx.stamps.spawn({
-          kind: StampKind.ImpactStar, palette: 'arc', x: wx, y: 1.03, z: wz,
+          kind: StampKind.ImpactStar, palette: 'arc', x: start.x, y: start.y, z: start.z,
           scale0: 1.02, scale1: 1.88, rotation: e.angle ?? 0, aspect: 1.46,
           life: .17, inkWidth: .012, hdr: 1.09,
         });
       } else if (e.phase === 'link' && targeted) {
         // Live Wire sends its initial link and then numbered contact receipts.
         if (e.entityId !== undefined) this.cross(vfx, e);
-        else this.jump(vfx, wx, wz, tx, tz);
+        else this.jump(vfx, e, wx, wz, tx, tz);
       } else if (e.phase === 'burst') {
-        drawArcBolt(vfx, wx + .29, 2.63, wz, wx, .48, wz, this.seed++, 0, .18, undefined, 'cast');
-        drawArcBurst(vfx, wx, wz, 1.42, undefined, .02, 1.12);
+        const point = this.endpoint(e.targetIds?.[0], wx, wz);
+        drawArcBolt(vfx, point.x + .29, point.y + 1.66, point.z, point.x, point.y, point.z, this.seed++, 0, .18, undefined, 'cast');
+        drawArcBurst(vfx, point.x, point.z, 1.42, undefined, .02, point.y);
       } else if (e.phase === 'impact' && !this.hop) {
         if (e.targets?.length) {
           drawArcChain(vfx, wx, wz, e.targets.map(t => ({ x: t.x / UNIT, z: t.y / UNIT })), this.seed++);
         } else {
           // A spent cast with no victim sheds its charge at the muzzle.
           const angle = e.angle ?? 0;
-          drawArcBurst(vfx, wx + Math.cos(angle), wz + Math.sin(angle), .84, undefined, 0, 1.05);
+          const point = this.kit.services?.marineMuzzle?.(this.origin) ?? this.origin.set(wx + Math.cos(angle), 1.05, wz + Math.sin(angle));
+          drawArcBurst(vfx, point.x, point.z, .84, undefined, 0, point.y);
         }
       }
       return;
@@ -120,8 +145,9 @@ class ArcPresentation implements AbilityPresentation {
         if (e.width !== undefined) {
           this.cross(vfx, e);
         } else {
-          drawArcBolt(vfx, wx, 1.42, wz, tx, .97, tz, this.seed++, 0, .17);
-          drawArcBurst(vfx, tx, tz, 1.11, undefined, .032, 1.08);
+          const point = this.endpoint(e.targetIds?.[0], tx, tz);
+          drawArcBolt(vfx, wx, 1.42, wz, point.x, point.y, point.z, this.seed++, 0, .17);
+          drawArcBurst(vfx, point.x, point.z, 1.11, undefined, .032, point.y);
         }
       } else if (e.phase === 'end') {
         drawPylonDischarge(vfx, wx, wz, true, this.seed++);
@@ -183,8 +209,10 @@ class ArcPresentation implements AbilityPresentation {
       // such as corridor width that can change independently of the art.
       const fence = pylon && frame.snapshot.deployables.some(d => d.kind === 'pylon'
         && d.x === link.targetX && d.y === link.targetY);
-      upsertArcWire(vfx, `arc-link:${link.id}`, link.x / UNIT, link.y / UNIT, link.targetX / UNIT, link.targetY / UNIT,
-        pylon ? 1.42 : .86, fence ? 1.42 : .86, pylon ? .155 : .18, link.id);
+      const actor = link.targetId === undefined ? undefined : this.kit.services?.statusActor?.(link.targetId);
+      const end = actor ? this.touch(actor) : this.tip.set(link.targetX / UNIT, fence ? 1.42 : .86, link.targetY / UNIT);
+      upsertArcWire(vfx, `arc-link:${link.id}`, link.x / UNIT, link.y / UNIT, end.x, end.z,
+        pylon ? 1.42 : .86, end.y, pylon ? .155 : .18, link.id);
     }
   }
 

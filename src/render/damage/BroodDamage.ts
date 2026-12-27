@@ -29,6 +29,8 @@ type Leg = {joint: T.Bone; axis: T.Vector3; rest: T.Quaternion; side: number};
  * never inferred from an intersection with the drawn creature. */
 export class BroodDamage {
   private missing = 0;
+  /** Follows the actual cut geometry, including the final hit on a corpse. */
+  get backRemoved(): boolean { return (this.missing & BACK) !== 0; }
   private side = 0;
   private angle = 0;
   private contact?: GameEffect;
