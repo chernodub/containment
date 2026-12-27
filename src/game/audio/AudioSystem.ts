@@ -721,7 +721,7 @@ export class AudioSystem implements GameAudioDirector {
     }
     if (previous?.dead) { this.startAmbience(); this.updateHeartbeat(); }
     if (!previous || previous.dead || !this.liveCombat || this.campaignMix !== 'normal' || !this.audible()) return;
-    if (previous.armor > 0 && snapshot.armor <= 0) this.playAlert('armor');
+    if (previous.armor > 0 && snapshot.armor <= 0) this.alert('armor', {}, 'suit-armor');
     if (snapshot.grenadeCooldownRemainingMs > previous.grenadeCooldownRemainingMs) this.playGrenade();
     if (snapshot.medkits < previous.medkits) this.playSfx('alert-medical', {
       bus: 'confirm', priority: 77, level: .82, rate: .92, pan: -.09,
@@ -971,13 +971,13 @@ export class AudioSystem implements GameAudioDirector {
       recipe,
     );
   }
-  private alert(cue: AlertCue, options: Partial<VoiceOptions> = {}): MixVoice | null {
+  private alert(cue: AlertCue, options: Partial<VoiceOptions> = {}, limiterKey?: string): MixVoice | null {
     const route = ALERT_SFX_MAP[cue];
     const recipe = ALERTS[cue];
     return this.playSfx(
       route.clipId,
       { bus: route.bus, level: route.level, rate: route.rate, priority: route.priority, ...options },
-      recipe.id,
+      limiterKey ?? recipe.id,
       route.interval,
       false,
       recipe,
