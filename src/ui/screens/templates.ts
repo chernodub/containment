@@ -949,6 +949,10 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         else if (direct) changes.push(workshop?'Keep all your credits':'Keep your supplies');
         const balance = inventory.credits - (cost ?? 0);
         const blocked = workshop && salvage && !augment ? 'Requires an eligible augment' : `Need ${-balance} CR`;
+        if (threat && !workshop && !disabled && changes.length < 2) {
+          const depleted = inventory.health <= 55 && inventory.armor <= 10;
+          changes.push(`${depleted ? 'Low suit · ' : ''}First contact · ${threat}`);
+        }
         const subtitle = variant ?? (cost ? 'Alternate approach' : risk) ?? ROOM_KIND_LABELS[destination.kind];
         const terms = condition ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
         const label = workshop ? (direct?'Medical bay':augment?'Augment upgrade':'Workshop') : undefined;
