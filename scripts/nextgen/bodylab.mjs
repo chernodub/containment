@@ -76,17 +76,18 @@ function installLab(speciesRigs){
   const torso=bones.find(b=>bare(b.name)===TORSO[anatomy]);if(!torso)throw Error(`No ${TORSO[anatomy]} torso bone on ${family}`);
   return {model,torso,head:bones.find(b=>bare(b.name)===(anatomy==='viper'?'headCrest':'head'))??torso,limbs:bones.filter(b=>LIMB[anatomy].test(bare(b.name)))};
  }
- // A detached plate keeps its vertices in the original shared buffers.
- // Sample only the indices the current draw still owns.
- const samples=new WeakMap();
- function skinSamples(g){
-  let selected=samples.get(g);if(selected)return selected;
-  const n=g.getAttribute('position').count,used=new Uint8Array(n);
-  if(g.index)for(let i=0;i<g.index.count;i++)used[g.index.getX(i)]=1;
-  else used.fill(1);
-  selected=[];const stride=Math.max(1,Math.floor(n/2500));
-  for(let i=0;i<n;i+=stride)if(used[i])selected.push(i);
-  samples.set(g,selected);return selected;
+ // Cuts share position buffers with the intact skin. Preserve the sample
+ // stride across cuts, but only count vertices still used by drawn triangles.
+ const masks=new WeakMap();
+ function drawn(g,n){
+  const index=g.index,{start,count}=g.drawRange,end=Math.min(start+count,index?.count??n);
+  if(!index&&start===0&&end===n)return null;
+  const old=masks.get(g);
+  if(old&&old.index===index&&old.version===index?.version&&old.start===start&&old.end===end)return old.mask;
+  const mask=new Uint8Array(n);
+  for(let i=start;i<end;i++)mask[index?index.getX(i):i]=1;
+  masks.set(g,{index,version:index?.version,start,end,mask});
+  return mask;
  }
  /** Lowest rendered skin point: every visible skinned mesh, at most ~2500 CPU-skinned vertices each. */
  function lowest(model,point){
@@ -94,8 +95,9 @@ function installLab(speciesRigs){
   model.root.traverseVisible(o=>{
    if(!o.isSkinnedMesh)return;
    const materials=Array.isArray(o.material)?o.material:[o.material];if(materials.every(m=>!m.visible||m.opacity===0))return;
-   const roles=o.geometry.getAttribute('identityRole');
-   for(const i of skinSamples(o.geometry)){if(roles&&roles.getX(i)>0)continue;const y=o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld).y;if(y<low)low=y;}
+   const n=o.geometry.getAttribute('position').count,stride=Math.max(1,Math.floor(n/2500)),roles=o.geometry.getAttribute('identityRole');
+   const mask=drawn(o.geometry,n);
+   for(let i=0;i<n;i+=stride){if((mask&&!mask[i])||(roles&&roles.getX(i)>0))continue;const y=o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld).y;if(y<low)low=y;}
   });
   return low;
  }
@@ -378,8 +380,9 @@ function installLab(speciesRigs){
   const shot=await run(spec,{seed,tier,plan,camera});
   // The picture pass repeats the measured pass; any difference means the build is not repeatable.
   const a=pack(data),b=pack(shot);let drift=0;
-  a.slice(0,b.length).forEach((rows,f)=>rows.forEach((row,i)=>{if(row)for(let k=0;k<7;k++)drift=Math.max(drift,Math.abs(row[k]-(b[f][i]?.[k]??Infinity)));}));
+  a.slice(0,b.length).forEach((rows,f)=>rows.forEach((row,i)=>{if(!!row!==!!b[f][i])drift=Infinity;else if(row)for(let k=0;k<7;k++)drift=Math.max(drift,Math.abs(row[k]-(b[f][i]?.[k]??Infinity)));}));
   summary.repeatDriftM=round(drift,4)??'body lost';
+  if(summary.repeatDriftM!==0)summary.pictureWarning='Picture pass diverged. Stills may not explain the measured trace.';
   return {summary,plan,lab:strip(spec,data,plan,shot.cells.lab,camera,summary,tier),game:strip(spec,data,plan,shot.cells.game,null,summary,tier),
    trace:data.frames.map((rows,f)=>({f,bodies:rows.map(row=>row&&{torso:row.torso.map(v=>round(v,4)),mean:row.mean.map(v=>round(v,4)),low:round(row.low,4),q:row.q.map(v=>round(v,4)),limbs:row.limbs.map(q=>q.map(v=>round(v,3)))})}))};
  }
@@ -457,6 +460,7 @@ try{
    try{result=await page.evaluate(([spec,o])=>window.__bodyLab.study(spec,o),[spec,{seed,tier,count:frames}]);}
    catch(error){errors.push(`${spec.id}: ${error.message}`);console.error(`[bodylab] ${spec.id} failed: ${error.message}`);continue;}
    const {summary,lab,game,trace,plan}=result;summaries.push(summary);
+   if(summary.pictureWarning)console.warn(`[bodylab] ${spec.id}: ${summary.pictureWarning}`);
    await writeFile(resolve(outDir,`${spec.id}.png`),Buffer.from(lab,'base64'));await writeFile(resolve(outDir,`${spec.id}.game.png`),Buffer.from(game,'base64'));
    await writeFile(resolve(outDir,`${spec.id}.json`),JSON.stringify({summary,cells:plan,trace}));console.log(`[bodylab] ${spec.id} ${((Date.now()-started)/1000).toFixed(1)}s drift ${summary.repeatDriftM}`);
   }
