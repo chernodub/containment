@@ -106,6 +106,13 @@ first point to the second. RGB values are linear gains with `0x707070` neutral.
 field before readiness. Only the upward surfaces near deck level receive it. The field
 belongs to the prepared room and remains the same on High and Low.
 
+The same texture keeps floor warnings off the outside of the hull and out
+of shafts. After drawing the light, the map sets alpha to half outside the
+boundary and inside every pit. Half alpha retains the colour of the light on
+overhanging metal. On deck the alpha stays at one. Only the ground warnings
+sample it. A projectile or raised link can cross the gap. This mask has no
+role in collision or damage.
+
 Set `deckLight.beyond` to the colour of the compartment on the other side of a
 sliding door. The light spreads onto the threshold as the leaves separate.
 Keep the `door-left` and `door-right` pivots symmetric about the opening, in

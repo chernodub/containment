@@ -12,6 +12,12 @@ Three ideas informed the layouts.
 
 A hatch has two locations. The opening is part of the model. The landing is where the encounter places arrivals, normally 56 game units in front of the opening. The warning reads pending arrivals from the simulation. Moving a light or turning down motion can never change a hit.
 
+The circle below marks the same danger on both sides. A wall in Residential Gallery used to cut it in two, leaving a second arc outside the ship. The floor plan now tells the renderer exactly where the deck stops. In Service Shaft Landing, look down the well as the wave reaches the edge.
+
+![Warning at a wall and a lift shaft, without the deck outline at left and with it at right](figures/expedition-warnings.webp)
+
+*The gallery uses the positions and radii recorded during a Meridian run. The shaft uses a staged warning of the same size. Both views keep the same attack timing.*
+
 Watch the shadows as the marine passes a machine. In the Atrium, light passes between branches and breaks across the path. In the hold, a high sodium lamp throws the shape of the tow head onto the turning lane. The models carry these shadows so the same cues survive on Low.
 
 At an open lock, the next room colours the threshold. In Awakening Bay, cold blue from the passenger vault cuts into the amber recovery hall. At the last pressure door the light comes from two hot conductors beneath the inspection covers. The gap between the moving leaves sets the width of the light, including while the marine cranks the lift by hand.

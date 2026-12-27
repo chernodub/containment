@@ -877,6 +877,7 @@ export class DepthRenderer {
   if(this.colliderDebug)showIncidentColliders(this.world,true);
   const lightingStarted=performance.now();
   const map=this.room.map;
+  this.effects.setWarningDeck(map?.deckTexture,w,h);
   const pools=map?.lamps??deckLightSources(t).filter(p=>p.z>=1).map(p=>({x:p.x,z:p.y}));
   this.lighting.loadRoom(this.world,w,h,environment,node.templateId,pools);setRoomKeyFloor(map?.light.actors??0);this.renderer.shadowMap.enabled=this.lighting.shadowed;
   ARENA_APERTURE.value.fromArray(arenaAperture(node.templateId));setRoomValueField(pools.length?pools:[{x:w/2,z:h/2}],t.exit.x/UNIT,t.exit.y/UNIT,map?undefined:roomValueProfile(node.templateId));

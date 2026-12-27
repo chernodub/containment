@@ -48,7 +48,7 @@ function bake(plan:MapPlan,light:DeckLight){
  // Four game units per texel (12.5 cm). One filtered lookup in the existing
  // material replaces a set of unshadowed lights and separate contact decals.
  image.width=Math.ceil(plan.width/4);image.height=Math.ceil(plan.height/4);
- const c=image.getContext('2d',{alpha:false})!;
+ const c=image.getContext('2d')!;
  c.scale(image.width/plan.width,image.height/plan.height);
  c.fillStyle=ink(light.shade);
  c.fillRect(0,0,plan.width,plan.height);
@@ -136,8 +136,21 @@ export function lightDeck(plan:MapPlan,scene:ReturnType<MapBuilder>):MapScene{
     c.globalCompositeOperation='multiply';
     c.drawImage(mask,0,0,mask.width*4,mask.height*4);
     c.restore();
-    map.needsUpdate=true;
    }
+   // The deck is opaque. Keep half alpha beyond the hull and down in the
+   // wells so the canvas still carries RGB for ledges overhanging a drop.
+   // Mark this last, after multiplying the opaque lamp shadow into the field.
+   const outside=outline(plan.boundary);
+   outside.rect(0,0,plan.width,plan.height);
+   for(const pit of plan.pits)outside.addPath(outline(pit));
+   const c=map.image.getContext('2d')!;
+   c.save();
+   c.shadowColor='transparent';
+   c.globalCompositeOperation='destination-out';
+   c.fillStyle='rgba(0,0,0,.5)';
+   c.fill(outside,'evenodd');
+   c.restore();
+   map.needsUpdate=true;
   }),
   update(frame){
    const moved=scene.update(frame);
