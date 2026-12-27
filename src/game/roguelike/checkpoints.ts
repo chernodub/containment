@@ -135,6 +135,7 @@ export function paymentSignature(build: BuildState, id: string): string | undefi
 }
 
 export type ProtocolCheckpoint = RunCheckpoint & Readonly<{
+  ownership?: {runId:string; revision:number};
   campaign?: CampaignCheckpoint;
   protocolTriggers?:Partial<ProtocolTriggers>;
   lastProtocolOutcomes?:LastProtocolOutcomes;
@@ -223,7 +224,12 @@ const legacyThermalCoreOrders = (() => {
 
 function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const optional = ['campaign','abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed'].filter(key=>Object.hasOwn(value,key));
+  if ('ownership' in value) {
+    const stamp = value.ownership;
+    if (!exactRecord(stamp, ['runId','revision']) || typeof stamp.runId !== 'string' ||
+        !/^[0-9a-f]{32}$/.test(stamp.runId) || !boundedNumber(stamp.revision, 1, Number.MAX_SAFE_INTEGER, true)) return false;
+  }
+  const optional = ['ownership','campaign','abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed'].filter(key=>Object.hasOwn(value,key));
   if (!exactRecord(value, ['version', 'savedAt', 'run', 'build', 'resources', ...optional]) || !isValidCheckpointExtensions(value) ||
     value.version !== 1 || !boundedNumber(value.savedAt, 0, Number.MAX_SAFE_INTEGER, true) ||
     !validRun(value.run) ||
@@ -659,7 +665,7 @@ export function parseCheckpoint(serialized: unknown): ProtocolCheckpoint | null 
 }
 
 /** Remove only this module's key; report disabled storage/removal failure. */
-export function clearCheckpoint(storage: StorageLike | null | undefined): boolean {
+function clearCheckpoint(storage: StorageLike | null | undefined): boolean {
   try {
     if (!storage) return false;
     storage.removeItem(CHECKPOINT_STORAGE_KEY);
@@ -669,39 +675,80 @@ export function clearCheckpoint(storage: StorageLike | null | undefined): boolea
   }
 }
 
-/**
- * Store a validated boundary in one setItem call. Invalid or ordinary combat input never
- * overwrites a previous save. A validated dead/complete run clears the previous
- * checkpoint even when its terminal resource/build snapshot is not resumable.
- * 'unavailable' includes quota/security errors and failed terminal removal; the
- * host must honor that result rather than claiming a terminal save was cleared.
- */
-export function saveCheckpoint(
-  storage: StorageLike | null | undefined,
-  checkpoint: unknown,
-): SaveCheckpointResult {
-  try {
-    if (typeof checkpoint !== 'object' || checkpoint === null || !('run' in checkpoint) ||
-      !validRun(checkpoint.run)) return { status: 'invalid' };
-    if (checkpoint.run.phase === 'dead' || checkpoint.run.phase === 'complete') {
-      return { status: clearCheckpoint(storage) ? 'cleared' : 'unavailable' };
-    }
-    if (checkpoint.run.phase === 'combat') return { status: 'skipped' };
-    const serialized = serializeCheckpoint(checkpoint);
-    if (serialized === null) return { status: 'invalid' };
-    if (!storage) return { status: 'unavailable' };
-    storage.setItem(CHECKPOINT_STORAGE_KEY, serialized);
-    return { status: 'saved' };
-  } catch {
-    return { status: 'unavailable' };
-  }
-}
-
 /** Missing, malformed, unsupported, and unreadable saves all load as null. */
 export function loadCheckpoint(storage: StorageLike | null | undefined): ProtocolCheckpoint | null {
   try {
     return storage ? parseCheckpoint(storage.getItem(CHECKPOINT_STORAGE_KEY)) : null;
   } catch {
     return null;
+  }
+}
+
+
+/** One active expedition. Compare the exact bytes too, including unstamped legacy
+ * saves and out-of-band edits. A conflict stays latched until Continue or New Run. */
+export class CheckpointSession {
+  private expected: string | null | undefined;
+  private stamp?: ProtocolCheckpoint['ownership'];
+  conflict = false;
+
+  constructor(private readonly storage: StorageLike | null) {}
+
+  start() {
+    this.conflict = false;
+    this.stamp = undefined;
+    this.expected = undefined;
+    if (!clearCheckpoint(this.storage)) return false;
+    this.expected = null;
+    return true;
+  }
+
+  resume() {
+    try {
+      const raw = this.storage?.getItem(CHECKPOINT_STORAGE_KEY);
+      const checkpoint = parseCheckpoint(raw);
+      if (checkpoint) {
+        this.expected = raw;
+        this.stamp = checkpoint.ownership;
+        this.conflict = false;
+      }
+      return checkpoint;
+    } catch { return null; }
+  }
+
+  current() {
+    if (this.conflict) return false;
+    if (this.expected === undefined) return true;
+    try {
+      this.conflict = this.storage?.getItem(CHECKPOINT_STORAGE_KEY) !== this.expected;
+      return !this.conflict;
+    } catch { return false; }
+  }
+
+  snapshot() { return parseCheckpoint(this.expected); }
+
+  clear() {
+    if (this.expected === undefined || !this.current()) return false;
+    if (!clearCheckpoint(this.storage)) return false;
+    this.expected = undefined;
+    return true;
+  }
+
+  save(checkpoint: {run: RunState} & Record<string, unknown>): SaveCheckpointResult {
+    if (checkpoint.run.phase === 'combat') return {status:'skipped'};
+    if (!this.storage || this.expected === undefined) return {status:'unavailable'};
+    try {
+      // Identity is persistence metadata only. Never consume gameplay RNG.
+      const runId = this.stamp?.runId ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2,'0')).join('');
+      const ownership = {runId, revision:(this.stamp?.revision ?? 0) + 1};
+      const raw = serializeCheckpoint({...checkpoint, ownership});
+      if (raw === null) return {status:'invalid'};
+      if (!this.current()) return {status:'unavailable'};
+      this.storage.setItem(CHECKPOINT_STORAGE_KEY, raw);
+      this.expected = raw;
+      this.stamp = ownership;
+      return {status:'saved'};
+    } catch { return {status:'unavailable'}; }
   }
 }

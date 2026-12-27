@@ -1047,6 +1047,10 @@ export function createScreens(context: ScreenContext) {
     // Another tab's volume changes must not interrupt a replay or replace its controls.
     if(event.storageArea && event.storageArea!==storage) return;
     if(event.key!==null&&![FIELD_RECORD_KEY,LIAISON_KEY,HQ_KEY,RECIPE_PREFERENCE_KEY,CHECKPOINT_STORAGE_KEY].includes(event.key)) return;
+    if(event.key===null||event.key===CHECKPOINT_STORAGE_KEY){
+      game.refreshCheckpoint();
+      if(game.status==='paused'||game.status==='reward'||game.status==='route')syncScreen();
+    }
     // A record deleted in another tab is gone here too; only the expedition this tab is playing stays.
     if(!fieldSeeded&&(event.key===null||event.key===FIELD_RECORD_KEY&&event.newValue===null)){const {active}=fieldRecord;fieldRecord={...loadFieldRecord(null),...(active?{active}:{})};fieldChange=undefined;}
     else if(event.key===FIELD_RECORD_KEY)refreshField();

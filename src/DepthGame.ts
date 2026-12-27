@@ -69,7 +69,7 @@ import {storyRoomFor,SACRIFICE_ENDING} from './game/roguelike/storyRooms';
 import type {ElementalImpact, FlightVisitor} from './game/roguelike/elementalImpact';
 import {buildBoonMeta, SIGNATURE_META, type BoonVisualMeta} from './game/roguelike/boonMeta';
 import {MutationRuntime,type MutationTarget} from './game/roguelike/MutationRuntime';
-import {loadCheckpoint,saveCheckpoint,clearCheckpoint,decodeProtocolOutcome,recordLastProtocolOutcome,savedReturnForm,paymentSignature,type ClosingLesson,type LastProtocolOutcomes,type StorageLike} from './game/roguelike/checkpoints';
+import {loadCheckpoint,CheckpointSession,decodeProtocolOutcome,recordLastProtocolOutcome,savedReturnForm,paymentSignature,type ClosingLesson,type LastProtocolOutcomes,type StorageLike} from './game/roguelike/checkpoints';
 import type {MutationId,Point,RunNode} from './game/roguelike/types';
 import {contractFor,contractIndex,contractSector,CONTRACT_ENDS,CONTRACT_PROFILE_KEY} from './game/roguelike/contracts';
 import {RoomConditionRuntime,onConditionZone} from './game/roguelike/RoomConditionRuntime';
@@ -349,15 +349,16 @@ export class DepthGame {
   const id=difficultyId(value),rank={story:0,standard:1,veteran:2};
   const fresh=['menu','dead','complete'].includes(this.status);
   if(!fresh&&(this.status!=='paused'||rank[id]>rank[this.difficultyMode]))return false;
+  if(!fresh&&!this.checkpoint.current())return false;
   const changed=id!==this.difficultyMode;
   this.difficultyMode=id;
   if(!fresh){
    // Lowering difficulty while setting up the transmitter must apply to
    // the entire upcoming fight. Never replace a live encounter.
    if(changed&&this.meridian?.stage==='before'&&this.expedition.run.phase==='combat')this.director=this.makeDirector();
-   const cp=loadCheckpoint(this.storage);
+   const cp=this.checkpoint.snapshot();
    if(cp){
-    const result=saveCheckpoint(this.storage,{...cp,difficulty:id});
+    const result=this.checkpoint.save({...cp,difficulty:id});
     this.checkpointState=result.status==='saved'?'saved':this.storage?'save-failed':'unavailable';
    }
   }
@@ -384,16 +385,23 @@ export class DepthGame {
  get roomDamageTotal(){return [...this.roomDamageLedger.values()].reduce((sum,entry)=>sum+entry.amount,0);}
  get roomDamage(){return [...this.roomDamageLedger.values()].sort((a,b)=>b.amount-a.amount).slice(0,3).map(value=>({...value}));}
 
+ private readonly checkpoint:CheckpointSession;
  private checkpointState:'none'|'saved'|'save-failed'|'clear-failed'|'unavailable'='none';
- get checkpointStatus(){return this.checkpointState;}
+ get checkpointStatus(){return this.checkpoint.conflict?'superseded':this.checkpointState;}
+ refreshCheckpoint(){this.checkpoint.current();}
  get checkpointWarning(){
+  if(this.checkpoint.conflict)return 'Another tab changed or removed the checkpoint. This run will no longer save. Return to the title to check Continue.';
   if(this.checkpointState==='clear-failed')return 'Could not remove the previous checkpoint. Reloading may restore an old run.';
   if(this.checkpointState==='save-failed')return 'Progress could not be saved. Leaving or reloading may lose progress or restore an older checkpoint.';
   if(this.checkpointState==='unavailable')return 'Saving is unavailable in this browser. Progress will be lost when you leave or reload.';
   return '';
  }
  get checkpointNote(){return this.checkpointWarning||(this.checkpointState==='saved'?'Checkpoint saved. Leaving a fight returns to the last saved choice or room boundary.':'No checkpoint saved yet. Complete a room to save progress.');}
- private discardCheckpoint(){this.suppressSave=true;this.checkpointState=clearCheckpoint(this.storage)?'none':this.storage?'clear-failed':'unavailable';}
+ private discardCheckpoint(fresh=false){
+  const cleared=fresh?this.checkpoint.start():this.checkpoint.clear();
+  this.suppressSave=!cleared&&!this.checkpoint.conflict;
+  this.checkpointState=cleared?'none':this.storage?'clear-failed':'unavailable';
+ }
  private lastAbilityReady:Partial<Record<AbilitySlot,number>>={};
  private abilitySampleAt=-Infinity;
  private deathReadySlot:AbilitySlot|undefined;
@@ -490,6 +498,7 @@ export class DepthGame {
  private siphonArmor=0;
  private counterattackKills=0;
  constructor(readonly emit:(e:GameEffect)=>void=()=>{},readonly storage:StorageLike|null=null,private readonly grilleOverride?:boolean|'release-only'|'staged-arc'|'staged-side'){
+  this.checkpoint=new CheckpointSession(storage);
   if(!storage)this.checkpointState='unavailable';
   this.bestTime=readInfiniteBest(storage);
   this.expedition=createExpedition(1729,this.combat.getRunResources());this.node=this.findNode();this.geometry=createExpeditionGeometry(this.node);this.navigation=new FacilityNavigation(this.geometry);this.enemies=this.makeEnemies();this.director=this.makeDirector();this.mutations=this.makeMutations();this.abilities=this.makeAbilities();this.syncKit(0);Object.assign(this.player,this.geometry.playerSpawn);
@@ -1147,7 +1156,7 @@ export class DepthGame {
  get encounter(){return this.director.snapshot;}
  get encounterRemaining(){return this.director.snapshot.remaining+this.enemies.activeCount+this.enemies.reservedCount+this.pending.reduce((n,p)=>n+(p.type==='carrier'?4:1),0);}
  get safeguardStats(){return {...this.enemies.safeguardDiagnostics,blockedCombatRemovals:this.blockedCombatRemovals};}
- get canContinue(){const cp=this.suppressSave?null:loadCheckpoint(this.storage);if(!cp)return false;const c=new CombatSystem();c.setBuild(cp.build);return c.restoreRunResources(cp.resources);}
+ get canContinue(){const cp=this.suppressSave&&!this.checkpoint.conflict?null:loadCheckpoint(this.storage);if(!cp)return false;const c=new CombatSystem();c.setBuild(cp.build);return c.restoreRunResources(cp.resources);}
  private survival?:InfiniteRun;
  private bestTime=0;
  get infiniteTiles(){return this.survival?.world.tiles;}
@@ -1208,7 +1217,7 @@ export class DepthGame {
   });
   if((nextExpedition.run.launch||nextExpedition.run.outfit)&&!nextCombat.restoreRunResources(nextExpedition.resources))throw new Error('Invalid launch supplies');
   this.presentation.reset();
-  this.discardCheckpoint();
+  this.discardCheckpoint(true);
   this.combat=nextCombat;
   this.expedition=nextExpedition;
   this.meridian=options.campaign && !nextExpedition.build.rig && nextExpedition.run.phase==='starting-boon' ? new Meridian() : undefined;
@@ -1226,7 +1235,7 @@ export class DepthGame {
   if(this.checkpointState!=='clear-failed')this.save();
  }
  continueRun(){
-  const cp=this.suppressSave?null:loadCheckpoint(this.storage);
+  const cp=this.suppressSave&&!this.checkpoint.conflict?null:this.checkpoint.resume();
   if(!cp)return false;
   const c=this.makeCombat();
   c.setBuild(cp.build);
@@ -1256,6 +1265,7 @@ export class DepthGame {
   this.enterRoom(false,true,atCase?{x:RIFLE.x-26,y:RIFLE.y,angle:0}:undefined);
   this.nextRigDrill=cp.pendingRigDrill?{augment:cp.pendingRigDrill,depth:this.node.depth+1}:null;
   this.status=cp.run.phase==='route'?'route':'reward';
+  this.suppressSave=false;
   this.checkpointState='saved';
   if(this.meridian && this.storyRoom){
    if(cp.campaign==='wake'||cp.campaign==='after'){
@@ -1446,7 +1456,7 @@ export class DepthGame {
  const retired=build.stationCards?.filter(id=>!isPayableStationCard(id)||this.rerollOwed&&isRevivedStationCard(id))??[];
  const history=Object.fromEntries([...this.paymentHistory].filter(([id,fit])=>paymentSignature(build,id)===fit));
  const unread=run.phase==='reward'?this.unreadLessons.filter(lesson=>paymentSignature(build,lesson.id.replace(/^boon:/,'').split('#')[0])):[];
- const result=saveCheckpoint(this.storage,{version:1,...(this.meridian?{campaign:this.meridian.checkpoint}:{}),paymentHistory:history,...(retired.length?{retiredCards:retired}:{}),...(retired.length&&this.rerollOwed?{rerollOwed:true}:{}),...(unread.length?{unreadLessons:unread}:{}),...(this.repeatReturnFit&&run.recipePin==='return-round'?{repeatReturnFit:this.repeatReturnFit}:{}),...(this.repeatCore&&run.phase!=='rig-select'&&kitOf(build).tactical!==this.repeatCore?{repeatCore:this.repeatCore}:{}),...(this.repeatRecipe&&run.recipePin===this.repeatRecipe&&!build.stationCards?.includes(this.repeatRecipe)?{repeatRecipe:this.repeatRecipe}:{}),difficulty:this.difficulty,savedAt:Math.round(this.elapsed*1000),...expeditionSaveFields(this.expedition,this.combat.protocolTriggers),...(Object.keys(this.lastProtocolOutcomes).length?{lastProtocolOutcomes:this.lastProtocolOutcomes}:{}),...(this.lastRepair?{repairDecision:this.lastRepair}:{}),...(this.nextRigDrill&&['reward','route'].includes(this.expedition.run.phase)?{pendingRigDrill:this.nextRigDrill.augment}:{}),abilities:{overdriveCharge:this.abilities.snapshot.overdrive.charge},stats:this.stats});if(result.status==='saved'){this.suppressSave=false;this.checkpointState='saved';}else if(result.status==='unavailable'||result.status==='invalid'){if(this.checkpointState!=='clear-failed')this.checkpointState=this.storage?'save-failed':'unavailable';}}
+ const result=this.checkpoint.save({version:1,...(this.meridian?{campaign:this.meridian.checkpoint}:{}),paymentHistory:history,...(retired.length?{retiredCards:retired}:{}),...(retired.length&&this.rerollOwed?{rerollOwed:true}:{}),...(unread.length?{unreadLessons:unread}:{}),...(this.repeatReturnFit&&run.recipePin==='return-round'?{repeatReturnFit:this.repeatReturnFit}:{}),...(this.repeatCore&&run.phase!=='rig-select'&&kitOf(build).tactical!==this.repeatCore?{repeatCore:this.repeatCore}:{}),...(this.repeatRecipe&&run.recipePin===this.repeatRecipe&&!build.stationCards?.includes(this.repeatRecipe)?{repeatRecipe:this.repeatRecipe}:{}),difficulty:this.difficulty,savedAt:Math.round(this.elapsed*1000),...expeditionSaveFields(this.expedition,this.combat.protocolTriggers),...(Object.keys(this.lastProtocolOutcomes).length?{lastProtocolOutcomes:this.lastProtocolOutcomes}:{}),...(this.lastRepair?{repairDecision:this.lastRepair}:{}),...(this.nextRigDrill&&['reward','route'].includes(this.expedition.run.phase)?{pendingRigDrill:this.nextRigDrill.augment}:{}),abilities:{overdriveCharge:this.abilities.snapshot.overdrive.charge},stats:this.stats});if(result.status==='saved'){this.suppressSave=false;this.checkpointState='saved';}else if(result.status==='unavailable'||result.status==='invalid'){if(this.checkpointState!=='clear-failed')this.checkpointState=this.storage?'save-failed':'unavailable';}}
  /** Cards of the pending draft (starting Cache, Division Cache, Logistics drop or Overclock Module). */
  get rewardOffers():readonly DraftOffer[]{return this.status==='reward'?expeditionRewardOffers(this.expedition):[];}
  /** Source of the pending draft, or null when the current reward is not a draft. */
@@ -1498,6 +1508,7 @@ export class DepthGame {
  pinRecipe(id: string): boolean {
   const {run,build}=this.expedition;
   if(run.version!==3||!['reward','paused'].includes(this.status)||!isStationLinkId(id)||!stationLinks(expeditionDealerEdition(this.expedition)).some(link=>link.id===id)||build.stationCards?.includes(id))return false;
+  if(!this.survival&&!this.checkpoint.current())return false;
   const {recipePin:previous,...rest}=run;
   const pin=previous===id?{}:{recipePin:id};
   this.expedition={...this.expedition,run:{...rest,...pin}};
@@ -1507,11 +1518,11 @@ export class DepthGame {
   if(this.survival)return true;
   if(this.status==='reward')this.save();
   else {
-   const cp=this.suppressSave?null:loadCheckpoint(this.storage);
+   const cp=this.checkpoint.snapshot();
    if(cp?.run.seed===run.seed){
     const {recipePin:_previous,...saved}=cp.run;
     const {repeatReturnFit:_fit,repeatRecipe:_goal,...checkpoint}=cp;
-    const result=saveCheckpoint(this.storage,{...checkpoint,run:{...saved,...pin}});
+    const result=this.checkpoint.save({...checkpoint,run:{...saved,...pin}});
     this.checkpointState=result.status==='saved'?'saved':'save-failed';
    }
   }
