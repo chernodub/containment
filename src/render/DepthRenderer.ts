@@ -2152,9 +2152,14 @@ export class DepthRenderer {
   if(menu)this.lighting.suppressCombatFeedback?.(this.muzzle);
   const cameraLayerMask=this.camera.layers.mask,autoClear=this.renderer.autoClear;this.camera.layers.set(menu?CINEMATIC_LAYER:0);
   // WARN16 uses the existing ink composite and the actor IDs in its opaque buffer.
+  let overlap=0;
   this.post.beginCombatOutlines();
   if(!menu&&this.graphicsAblation!=='silhouette')for(let index=0;index<enemies.length;index++){
    const enemy=enemies[index];
+   if(enemy.health>0){
+    const reach=enemy.radius+p.radius;
+    overlap=Math.max(overlap,1-T.MathUtils.smoothstep(Math.hypot(enemy.x-p.x,enemy.y-p.y),reach*.4,reach));
+   }
    // Small bodies inherit the same exclusive owner as the contact stroke.
    if(!plated(enemy.type) && enemy.id!==this.effects.strikeOwner)continue;
    if(enemy.champion==='warden'||enemy.health<=0||!(enemy.windupMs>0||enemy.chargeMs>0||enemy.meleeOrder===1||enemy.meleePhase==='strike'))continue;
@@ -2165,7 +2170,7 @@ export class DepthRenderer {
    this.roomDepth.update(!menu&&this.tier==='high');
    const hidden=menu||combat.dead||!!scene;
    const reveal=this.graphicsAblation!=='silhouette';
-   this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal,reducedMotion);
+   this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal,reducedMotion,overlap);
    // The mask needs this frame's pose and depth. Draw it before presentation
    // so the full-resolution canvas stays bound through the HUD draw.
    // Post grade stays on the PR #205 COMBAT_GRADE LUT fast path (preserveVfxChroma handles HDR highlights).

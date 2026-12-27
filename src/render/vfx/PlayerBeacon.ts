@@ -42,7 +42,7 @@ void main(){
   vec2 paint=texture2D(optics,uv).rg;
   vec3 suit=mix(vec3(.16,.23,.27),rigColor,paint.g);
   suit=mix(suit,vec3(.08,.72,.80),paint.r);
-  gl_FragColor=vec4(mix(suit,vec3(.008,.014,.018),edge),mix(1.,max(edge*.7,.22),hostile));
+  gl_FragColor=vec4(mix(suit,vec3(.008,.014,.018),edge),mix(1.,max(edge*.90,.47+.41*max(paint.r,paint.g)),hostile));
   #include <colorspace_fragment>
 }`;
 
@@ -237,12 +237,12 @@ export class PlayerBeacon {
   hit(angle:number,strength=1){this.hitAngle=angle;this.hitLife=.32;this.hitStrength=T.MathUtils.clamp(strength,0,1);}
 
   /** Place the locator and incoming-hit marker in the final HUD pass. */
-  update(player:T.Object3D,angle:number,hidden=false,warning=false,dt=0,blackout=false,reveal=true,reducedMotion=false){
+  update(player:T.Object3D,angle:number,hidden=false,warning=false,dt=0,blackout=false,reveal=true,reducedMotion=false,overlap=0){
     this.quad.visible=reveal;
     this.root.visible=!hidden&&!this.disposed;if(!this.root.visible){this.hitLife=0;return;}
     // Warnings start and end constantly in a crowd; ease the locator so it dims instead of blinking.
-    const locatorTarget=warning?(blackout?.55:.22):1;
-    this.locatorOpacity+=(locatorTarget-this.locatorOpacity)*Math.min(1,dt*(locatorTarget<this.locatorOpacity?14:5));
+    const locatorTarget=(warning?(blackout?.55:.22):1)+overlap*(warning?.84:1);
+    this.locatorOpacity+=(locatorTarget-this.locatorOpacity)*Math.min(1,dt*(locatorTarget<this.locatorOpacity?14:overlap>0?24:5));
     if(Math.abs(locatorTarget-this.locatorOpacity)<.005)this.locatorOpacity=locatorTarget;
     this.locatorMaterial.opacity=this.locatorOpacity;
     if(!reducedMotion)this.locatorMaterial.uniforms.time.value+=dt;
