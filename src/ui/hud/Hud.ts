@@ -399,6 +399,9 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         const title = definition.name;
         if(entry.title.textContent!==title)entry.title.textContent=title;
         setHudAttribute(entry.node,'data-mastery',String(mastering));
+        const spendsV = entry.slot === 'tactical' && state === 'ready' && snapshot.overdrive.roomLimited &&
+            snapshot.overdrive.charge >= 1 && game.combat.build.mutations.includes('red-giant');
+        if (entry.slot === 'tactical') setHudAttribute(entry.node,'data-spends-v',String(spendsV));
         let value = 'READY';
         if (locked)
             value = 'LOCKED';
@@ -408,8 +411,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             value = `Casting ${seconds(s.castRemainingMs)}`;
         else if (s.activeRemainingMs > 0)
             value = seconds(s.activeRemainingMs);
-        else if (entry.slot === 'tactical' && s.ready && snapshot.overdrive.roomLimited &&
-                 snapshot.overdrive.charge >= 1 && game.combat.build.mutations.includes('red-giant'))
+        else if (spendsV)
             value = 'SPENDS V';
         else if (overdrive)
             value = snapshot.overdrive.roomLimited && snapshot.overdrive.charge >= 1 ? (isInfiniteGame(game) ? 'NEXT LEVEL' : 'NEXT ROOM') : snapshot.overdrive.ready ? 'READY' : `${Math.floor(clamp(snapshot.overdrive.charge) * 100)}%`;
