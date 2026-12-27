@@ -1,13 +1,14 @@
 import {openingRoll} from '../waves/authoredEncounters';
 import type {RunState} from './types';
 
+const EXIT_LOCK_MS=45000;
 const CONDITIONS = [
  {id:'dark',name:'Emergency lighting',icon:'target',upside:'Ambush damage and slower Spitter aim',downside:'Hostiles emerge from darkness'},
  {id:'coolant',name:'Coolant leak',icon:'cryo',upside:'Shove enemies into walls and crowds',downside:'Slick floor carries your momentum'},
  {id:'vent',name:'Hull venting',icon:'dash',upside:'Throw hostiles out the breach',downside:'The breach pulls you too'},
  {id:'conduit',name:'Overcharged conduits',icon:'arc',upside:'Arc jumps farther across live lines',downside:'Live lines shock anyone standing there'},
  {id:'brood',name:'Brood-warm deck',icon:'target',upside:'30% more credits and fewer reinforcements',downside:'Egg clusters hatch Crawler pairs'},
- {id:'sealed',name:'Sealed bulkheads',icon:'shield',upside:'Known reinforcement directions',downside:'Timed lock on the exit'},
+ {id:'sealed',name:'Sealed bulkheads',icon:'shield',upside:'Known reinforcement directions',exitLockMs:EXIT_LOCK_MS,downside:`Exit locked for ${EXIT_LOCK_MS/1000}s`},
 ] as const;
 
 export type ShipCondition = typeof CONDITIONS[number];
