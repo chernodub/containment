@@ -46,14 +46,14 @@ export type MapPlan=Readonly<{
 }>;
 
 type Pairs=readonly (readonly [number,number])[];
-type Rects=readonly (readonly [number,number,number,number])[];
+type Rects=readonly (readonly [number,number,number,number,number?])[];
 export type MapDraft=Omit<MapPlan,'boundary'|'pits'|'cover'|'solids'|'surges'|'counterattacks'>&Readonly<{
  boundary:Pairs;pits?:readonly Pairs[];cover:Rects;solids:Rects;counterattacks:readonly NamedAttack[];
  surges?:readonly Surge<string>[];
 }>;
 
 const polygon=(pairs:Pairs):readonly Point[]=>pairs.map(([x,y])=>({x,y}));
-const rects=(rows:Rects):readonly Rect[]=>rows.map(([x,y,width,height])=>({x,y,width,height}));
+const rects=(rows:Rects):readonly Rect[]=>rows.map(([x,y,width,height,coverHeightM])=>({x,y,width,height,...(coverHeightM===undefined?{}:{coverHeightM})}));
 
 function freeze<T>(value:T):T{
  if(value&&typeof value==='object'&&!Object.isFrozen(value)){

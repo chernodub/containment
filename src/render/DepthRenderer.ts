@@ -1932,7 +1932,7 @@ export class DepthRenderer {
    }
    for(const b of game.bullets)if(b.kind==='grenade'){
     const position=this.motion.projectile(b);
-    this.contacts.add(position.x/UNIT,position.y/UNIT,.21+.045*grenadeHeight(b.life));
+    this.contacts.add(position.x/UNIT,position.y/UNIT,.21+.045*grenadeHeight(b.life,b.supportingCover?.coverHeightM));
    }
    for(const c of this.corpses){
     if(!blackout&&this.contacts.brood.add(c.model,.92*(1-corpseFade(c))))continue;
@@ -2093,7 +2093,7 @@ export class DepthRenderer {
    else if(id==='plasma'){if(plasmaCount>=160)continue;poolMesh=this.plasmaMesh;slot=plasmaCount;}
    else{if(bulletCount>=320)continue;poolMesh=this.bulletMesh;slot=bulletCount;}
    const position=this.motion.projectile(b);
-   this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life):b.visualMuzzle?.y??.95,position.y/UNIT);
+   this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life,b.supportingCover?.coverHeightM):b.visualMuzzle?.y??.95,position.y/UNIT);
    this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);
    const heat=T.MathUtils.clamp(b.request.heatFraction??0,0,1);
    const spec=b.kind==='player'?b.request.spec:undefined;

@@ -1,4 +1,5 @@
 import { MORTAR_DELAY_MS, MORTAR_POOL_SECONDS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_SPEED, QUILL_RADIUS, lightHunter, ranged, swarms, plated, type Shooter } from './game/enemies/speciesTactics';
+import {grenadeHeight} from './game/combat/grenadeArc';
 import type { StationHost, StationInput } from './game/roguelike/stations/events';
 import { createReentry } from './game/infinite/arena';
 import { advanceInfiniteProgression } from './game/infinite/progression';
@@ -127,7 +128,7 @@ const CRIT_PRIORITY:Readonly<Record<NonNullable<GameEffect['critKind']>,number>>
 export type GameInput={x:number;y:number;fire:boolean;angle:number|null;autoAim:boolean;aimPoint?:{x:number;y:number}|null};
 type CrossfireContact={shot:string;target:MutationTarget;weapon:WeaponId;swap:number;at:number};
 type ShotReceipt=import('./game/roguelike/EvolutionRuntime').Volley & {hit:boolean;swap:number;stationPrimaryId?:number;crossfireUsed?:true;support?:SupportShot};
-export type Bullet={spitTarget?:{x:number;y:number};returnContacts?:number[];stationFirst?:{id:number;died:boolean};lastExit?:{x:number;y:number};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;hostileFamily?:Shooter;firedAt?:number;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
+export type Bullet={spitTarget?:{x:number;y:number};supportingCover?:ReturnType<typeof createExpeditionGeometry>['blockers'][number];returnContacts?:number[];stationFirst?:{id:number;died:boolean};lastExit?:{x:number;y:number};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;hostileFamily?:Shooter;firedAt?:number;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
 export type Pool={id:number;x:number;y:number;radius:number;life:number;warning:number;damage:number;tick:number;mortarOwner?:number;fromX?:number;fromY?:number;spitterOpening?:true;leak?:true};
 const IDLE:GameInput={x:0,y:0,fire:false,angle:null,autoAim:false};
 const SPITTER_PROJECTILE_RADIUS=ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
@@ -3250,7 +3251,7 @@ export class DepthGame {
   const distance=(t:{x:number;y:number})=>Math.hypot(t.x-b.x,t.y-b.y);
   let moved=0,included=0,anchor:{x:number;y:number}|undefined,entrant:typeof anchor;
   for(const t of this.targets().slice().sort((a,c)=>distance(a)-distance(c)||a.id-c.id)){
-   if(t.id<=0||t.health<=0||t.immovable||t.resistant||t.arrivalProtected||!hasClearExpeditionShot(this.geometry,b,t))continue;
+   if(t.id<=0||t.health<=0||t.immovable||t.resistant||t.arrivalProtected||!hasClearExpeditionShot(this.geometry,b,t,b.supportingCover))continue;
    const dx=t.x-b.x,dy=t.y-b.y,d=distance(t);
    if(d<=28)continue;
    if(form==='a'){if(d>n('pullRadius'))continue;}
@@ -3265,7 +3266,7 @@ export class DepthGame {
     moved++;anchor??=after;
     if(form==='a'){this.enemies.stagger(t.id,n('stagger'));}
     else {const launch=n('launch');if(launch>0)this.mutations.launchAbility(after,-dx/d*launch,-dy/d*launch,undefined,'implosion-grenade');}
-    if(d>b.request.splashRadius+t.radius&&distance(after)<b.request.splashRadius+t.radius&&hasClearExpeditionShot(this.geometry,b,after)){included++;entrant??=after;}
+    if(d>b.request.splashRadius+t.radius&&distance(after)<b.request.splashRadius+t.radius&&hasClearExpeditionShot(this.geometry,b,after,b.supportingCover)){included++;entrant??=after;}
     if(moved===1)this.presentation.push({type:'boon',boon:'impact',x:b.x,y:b.y,targetX:after.x,targetY:after.y,meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form,tier:2})});
    }
   }
@@ -3297,7 +3298,7 @@ export class DepthGame {
   if(gravityForm)gravityMoved=this.pullGravityGrenade(b,gravityForm);
   else if(implosion){
    for(const t of this.targets()){
-    if(t.id<=0||t.immovable||t.resistant||Math.hypot(t.x-b.x,t.y-b.y)>boonStat(this.combat.build,'implosion-grenade','radius')||!hasClearExpeditionShot(this.geometry,b,t))continue;
+    if(t.id<=0||t.immovable||t.resistant||Math.hypot(t.x-b.x,t.y-b.y)>boonStat(this.combat.build,'implosion-grenade','radius')||!hasClearExpeditionShot(this.geometry,b,t,b.supportingCover))continue;
     const dx=b.x-t.x,dy=b.y-t.y,dist=Math.hypot(dx,dy);
     if(dist>28){const pull=Math.min(dist-24,65);this.shoveEnemy(t.id,dx/dist*pull,dy/dist*pull);gravityMoved++;}
    }
@@ -3307,11 +3308,11 @@ export class DepthGame {
    this.presentation.push({type:'boon',boon:'blast',x:b.x,y:b.y,radius:gRadius,angle:b.request.angle,durationMs:520,meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form:gravityForm,tier:2,stacks:gravityMoved})});
   }
   const distanceToBlast=Math.hypot(this.player.x-b.x,this.player.y-b.y);
-  if(distanceToBlast<b.request.splashRadius&&hasClearExpeditionShot(this.geometry,b,this.player)){
+  if(distanceToBlast<b.request.splashRadius&&hasClearExpeditionShot(this.geometry,b,this.player,b.supportingCover)){
    this.hurt(calculateSplashDamage(b.kind==='grenade'?36:72,distanceToBlast,b.request.splashRadius),
     {x:b.x,y:b.y,radius:b.request.splashRadius},{source:'self-blast'});
   }
-  const targets=this.targets().filter(t=>Math.hypot(t.x-b.x,t.y-b.y)<=b.request.splashRadius+this.visualRadiusFor(t)&&hasClearExpeditionShot(this.geometry,b,t));
+  const targets=this.targets().filter(t=>Math.hypot(t.x-b.x,t.y-b.y)<=b.request.splashRadius+this.visualRadiusFor(t)&&hasClearExpeditionShot(this.geometry,b,t,b.supportingCover));
   const burnDamage=this.abilities.ignitingShots?abilityStat('meltdown','burn',this.combat.potency(abilityKey('meltdown'))):undefined;
   let rocketHits=0,grenadeKills=0;
   const incoming={x:Math.cos(b.request.angle),y:Math.sin(b.request.angle)};
@@ -3591,7 +3592,13 @@ export class DepthGame {
     this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:b.request.weaponId,shotId:b.request.mutationShotId,contact:'wall',wall:c.normal,hitNormal:c.normal,sourceX:b.sourceX,sourceY:b.sourceY});
     done=true;break;
    }
-   const wallBlocked=!canTraverseExpedition(airspace(this.geometry),from,next,b.request.radius);if(wallBlocked&&b.kind!=='player'){
+   // The parabola is concave, so its lower endpoint bounds this whole substep.
+   let clearanceM=0;
+   if(b.kind==='grenade'){
+    const remaining=Math.max(0,b.life)+travelDt*(steps-i)/steps;
+    clearanceM=Math.min(grenadeHeight(remaining),grenadeHeight(remaining-travelDt/steps))-.1;
+   }
+   const wallBlocked=!canTraverseExpedition(airspace(this.geometry),from,next,b.request.radius,clearanceM);if(wallBlocked&&b.kind!=='player'){
     if(b.preview&&this.coverPreview){
      this.coverPreview.impactUntil=this.elapsed+1.3;
      this.presentation.push({type:'hit',x:this.coverPreview.x,y:this.coverPreview.y,durationMs:1300,contact:'blocked'});
@@ -3602,7 +3609,13 @@ export class DepthGame {
       &&(lesson.solids.some(solid=>segmentIntersectsRect(from,next,{x:solid.x-r,y:solid.y-r,width:solid.width+2*r,height:solid.height+2*r}))
         ||Math.hypot(Math.max(0,lesson.cover.x-next.x,next.x-lesson.cover.x-lesson.cover.width),
           Math.max(0,lesson.cover.y-next.y,next.y-lesson.cover.y-lesson.cover.height))<=42)
-      &&segmentIntersectsRect({x:b.sourceX,y:b.sourceY},this.player,lesson.cover))lesson.learned=true;if(b.kind==='grenade'){b.request={...b.request,speed:0};break;}if(b.request.splashRadius)this.blast(b);else{const c=wallContact(airspace(this.geometry),from,next,b.request.radius);this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:b.request.weaponId,shotId:b.request.mutationShotId,contact:'wall',wall:c.normal,hitNormal:c.normal,sourceX:b.sourceX,sourceY:b.sourceY});}done=true;break;}b.x=next.x;b.y=next.y;
+      &&segmentIntersectsRect({x:b.sourceX,y:b.sourceY},this.player,lesson.cover))lesson.learned=true;if(b.kind==='grenade'){
+     // A descending throw may land on the top face. Only that supporting
+     // rectangle is below the burst and cannot occlude its own explosion.
+     b.supportingCover=this.geometry.blockers.find(rect=>rect.coverHeightM!==undefined&&
+      b.x>=rect.x&&b.x<=rect.x+rect.width&&b.y>=rect.y&&b.y<=rect.y+rect.height);
+     b.request={...b.request,speed:0};break;
+    }if(b.request.splashRadius)this.blast(b);else{const c=wallContact(airspace(this.geometry),from,next,b.request.radius);this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:b.request.weaponId,shotId:b.request.mutationShotId,contact:'wall',wall:c.normal,hitNormal:c.normal,sourceX:b.sourceX,sourceY:b.sourceY});}done=true;break;}b.x=next.x;b.y=next.y;
    if(b.spitTarget){
     const target=b.spitTarget;
     const arrived=(target.x-b.x)*Math.cos(b.request.angle)+(target.y-b.y)*Math.sin(b.request.angle)<=0;

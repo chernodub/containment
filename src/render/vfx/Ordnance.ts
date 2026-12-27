@@ -11,8 +11,4 @@ export const DISCHARGE: Record<WeaponId, {
   rocket:  { length: .66, breadth: .44, life: .095, light: 19, tint: 0xff941a, travel: 9, exposure: .040, width: .118 },
 };
 
-/** Renderer-only parabola from release height to the deck over the native fuse. */
-export function grenadeHeight(life: number): number {
-  const phase = 1 - life / 1.1;
-  return 1 + phase * (5.14 - 6.05 * phase);
-}
+export {grenadeHeight} from '../../game/combat/grenadeArc';

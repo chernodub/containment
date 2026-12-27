@@ -140,7 +140,7 @@ export function overlapsBlocker(point: Point, rect: Rect, radius: number, radius
   return radius === 0 ? dx === 0 && dy === 0 : dx * dx + dy * dy < radiusSquared;
 }
 
-export function hasClearExpeditionShot(room: ExpeditionGeometry, from: Point, to: Point): boolean {
+export function hasClearExpeditionShot(room: ExpeditionGeometry, from: Point, to: Point, support?: Rect): boolean {
   const geometry = airspace(room);
   if (!fitsBounds(geometry.bounds, from.x, from.y, 0) || !fitsBounds(geometry.bounds, to.x, to.y, 0)
     || (!geometry.streaming && !clearPolygonTopology(geometry, from, to))) return false;
@@ -150,12 +150,12 @@ export function hasClearExpeditionShot(room: ExpeditionGeometry, from: Point, to
   for (let i = 0; i < blockers.length; i++) {
     const rect = blockers[i];
     if (rect.x + rect.width < minX || rect.x > maxX || rect.y + rect.height < minY || rect.y > maxY) continue;
-    if (segmentIntersectsRect(from, to, rect)) return false;
+    if (rect !== support && segmentIntersectsRect(from, to, rect)) return false;
   }
   return true;
 }
 
-export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point, to: Point, radius: number): boolean {
+export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point, to: Point, radius: number, clearanceM = 0): boolean {
   const fx = from.x, fy = from.y, tx = to.x, ty = to.y;
   if (!fitsBounds(geometry.bounds, fx, fy, radius) || !fitsBounds(geometry.bounds, tx, ty, radius)) return false;
   if (!geometry.streaming && radius >= 0 && radius < CLEARANCE - 1 && insideClearDisc(geometry, fx, fy, tx, ty, radius)) return true;
@@ -170,6 +170,7 @@ export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point,
   for (let i = 0; i < blockers.length; i++) {
     const rect = blockers[i];
     if (rect.x + rect.width < minX || rect.x > maxX || rect.y + rect.height < minY || rect.y > maxY) continue;
+    if (rect.coverHeightM !== undefined && clearanceM > rect.coverHeightM) continue;
     if (overlapsBlocker(from, rect, radius, radiusSquared) || overlapsBlocker(to, rect, radius, radiusSquared)
       || segmentIntersectsRect(from, to, rect)) return false;
     // With clear endpoints, the remaining closest pair is a rectangle corner

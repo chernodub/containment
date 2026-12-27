@@ -1550,7 +1550,7 @@ export class AttackEffects {
       if (b.kind === 'player' && (2 - b.life) * b.request.speed < (b.visualMuzzle?.distance ?? 0)) continue;
       const id = b.request.weaponId, grenade = b.kind === 'grenade', hazard = b.kind === 'hazard';
       const position = motion?.projectile(b) ?? b;
-      const p = this.bulletPosition.set(position.x / 32, grenade ? grenadeHeight(b.life) : b.visualMuzzle?.y ?? .95, position.y / 32);
+      const p = this.bulletPosition.set(position.x / 32, grenade ? grenadeHeight(b.life,b.supportingCover?.coverHeightM) : b.visualMuzzle?.y ?? .95, position.y / 32);
       if (hazard && hostile < 318) {
         const size = this.releaseShot(b, p);
         this.dummy.position.copy(p); this.dummy.quaternion.copy(camera.quaternion);
@@ -1616,7 +1616,7 @@ export class AttackEffects {
             const attach = m ? 1 - T.MathUtils.smoothstep(distFromMuzzle, rawReach, rawReach + .64) : 0;
             const tailX = p.x - ax * reach + (m ? (m.x - p.x + ax * distFromMuzzle) * attach : 0);
             const tailZ = p.z - az * reach + (m ? (m.z - p.z + az * distFromMuzzle) * attach : 0);
-            const tailY = grenade ? grenadeHeight(b.life + fuseTrail) : p.y;
+            const tailY = grenade ? grenadeHeight(b.life + fuseTrail,b.supportingCover?.coverHeightM) : p.y;
             // Flight is already interpolated by the projectile renderer.
             // A second interpolation leaves the wake behind fast rounds.
             this.vfx.upsertPersistentRibbon(`bullet:${bid}`, {
