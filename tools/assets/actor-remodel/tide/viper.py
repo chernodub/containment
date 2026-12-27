@@ -36,11 +36,15 @@ k = tau / wavelength
 # of the tangent). Cycle distance is measured in armature units.
 advance = wavelength * (1 - swing**2 / 4 + swing**4 / 64)
 weave = dict(axis=(0, 1, 0), radius=(swing - swing**3 / 8) / k, advance=advance)
-axis = hinge("vertebra", "origin", (0.006, 0.347, 0.324), (0, 0, 1), 2, 8, 7, -4, 0.09, slide=weave)
-pelvis = hinge("girdle", axis, (0, 0.301, 0.469), (0, 1, 0), 2, 4, -26, 39, 0.19)
-trunk = hinge("chord", pelvis, (-0.302, 0.152, 1.016), (0, 1, 0), 2, 6, 11, 17, 0.346)
-neck = hinge("nape", trunk, (0.276, 0, 1.694), (0, 1, 0), 4, 5, -9, -18, 0.39)
-skull = hinge("headCrest", neck, (0.704, 0, 2.185), (0, 1, 0), 2, 4, 6, -19, 0.512)
+axis = hinge("vertebra", "origin", (0.006, 0.347, 0.324), (0, 0, 1), 2, 8, 4, -2, 0.09, slide=weave)
+# Wind the elevated trunk to either side without rotating the planted
+# coil. The atlas countersteers the snout until the neck straightens.
+sway = hinge("sway", axis, (0, 0.301, 0.469), (0, 0, 1), 4, 3, 0, 0, 0.136, sway=36)
+pelvis = hinge("girdle", sway, (0, 0.301, 0.469), (0, 1, 0), 2, 4, -22, 56, 0.19)
+trunk = hinge("chord", pelvis, (-0.302, 0.152, 1.016), (0, 1, 0), 2, 6, 6, -9, 0.346)
+neck = hinge("nape", trunk, (0.276, 0, 1.694), (0, 1, 0), 4, 5, -8, -5, 0.39)
+atlas = hinge("atlas", neck, (0.481, 0.0, 1.953), (0, 0, 1), -5, -4, 0, 0, 0.193, sway=-41)
+skull = hinge("headCrest", atlas, (0.704, 0, 2.185), (0, 1, 0), 2, 4, 6, -48, 0.512)
 bite = hinge("jawLatch", skull, (0.827, 0, 2.017), (0, 1, 0), 3, 4, 29, -5, 0.62)
 # Solve a travelling bend along the actual curve. For each segment, turn
 # the tangent towards the next position of the head. Subtract the upstream
@@ -183,7 +187,7 @@ sweep(
 )
 mouth(skull, bite, (1.121, 0, 1.956), 0.312, 7)
 hood(bite, (0.711, 0, 1.968), (1.338, 0, 1.772), 0.233, 0.13, "slate", -up, 0.43, 2)
-tongue = hinge("fork", bite, (0.911, 0, 1.89), (0, -1, 0), 7, 13, -13, 15, 0.063, 2.6)
+tongue = hinge("fork", bite, (0.911, 0, 1.89), (0, -1, 0), 7, 13, -13, 15, 0.063, 2.6, retract=0.876)
 rib(tongue, [(0.943, 0, 1.876), (1.23, 0, 1.841), (1.448, 0, 1.779), (1.619, 0, 1.718)], 0.046, "gum", 2)
 for s, suffix in sides:
     y = side * s

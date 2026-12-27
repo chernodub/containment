@@ -14,6 +14,8 @@ type Flex = {
   rate: number;
   bank?: number;
   trim?: number;
+  sway?: number;
+  retract?: number;
   slide?: {axis: [number, number, number]; radius: number; advance: number};
 };
 
@@ -43,6 +45,7 @@ class BroodHinges {
   private progress = 0;
   private shield = 0;
   private bank = 0;
+  private biteSide = 1;
   private phase: EnemyAttackPhase = 'approach';
   private released = false;
   private readonly banking: boolean;
@@ -63,11 +66,13 @@ class BroodHinges {
   reset() {
     this.clock = this.stride = this.blend = this.wind = this.release = this.progress = this.shield = this.bank = 0;
     this.phase = 'approach';
+    this.biteSide = 1;
     this.cast = undefined;
     this.released = false;
     if (this.slide) this.slide.bone.position.copy(this.slide.base);
     for (let i=0; i<this.joints.length; i++) {
       const bone = this.joints[i].bone;
+      if (this.joints[i].flex.retract) bone.scale.setScalar(1);
       bone.quaternion.identity();
       bone.updateMatrix();
     }
@@ -79,6 +84,9 @@ class BroodHinges {
   }
 
   attack(next: EnemyAttackPhase, fraction: number, power?: CastClock) {
+    // Change the next coil only when a bite was committed. Cancelled
+    // warnings keep the same side. At contact the whole neck is straight.
+    if (this.slide && next === 'strike' && this.phase !== next) this.biteSide *= -1;
     this.phase = next;
     this.progress = fraction;
     if (!power || power.phase === 'ready') {
@@ -134,13 +142,20 @@ class BroodHinges {
     }
     let tension = this.wind;
     let snap = Math.max(phase === 'strike' ? 1 - progress * .45 : 0, this.release * this.release);
-    if (this.species === 'viper') {
-      // Uncoil from the sternum. Hold the fangs out through the entire
-      // contact, then fold back onto the anchored tail before the retry.
-      snap = phase === 'windup' ? .27 * T.MathUtils.smoothstep(progress, .81, 1)
+    let sway = 0, retract = 0;
+    if (slide) {
+      // Unwind over the last quarter of the warning. Keep the fangs
+      // extended throughout contact and recoil towards the other side.
+      snap = phase === 'windup' ? T.MathUtils.smoothstep(progress, .727, 1)
         : phase === 'strike' ? 1 - .09 * progress
-        : phase === 'recovery' ? .91 * (1 - T.MathUtils.smoothstep(progress, 0, .54)) : 0;
+        : phase === 'recovery' ? .91 * (1 - T.MathUtils.smoothstep(progress, 0, .62)) : 0;
       tension *= 1 - snap;
+      sway = this.biteSide * (phase === 'recovery' ? .46 * Math.sin(Math.PI * progress) ** 2 : tension);
+      // A paired tongue flick at rest. Sheathe it behind the fangs well
+      // before the jaw closes, without altering the damage clock.
+      const scent = .5 + .5 * Math.cos(TAU * this.clock);
+      const flick = scent * scent * (.6 + .4 * Math.cos(TAU * this.clock * 4));
+      retract = T.MathUtils.lerp(.47 * (1 - flick), 1, Math.min(1, 1.4 * tension + 1.8 * snap));
     }
     this.shield = Math.max(0, this.shield - dt * 3.8);
     const ring = this.shield > 0
@@ -165,6 +180,8 @@ class BroodHinges {
       const lean = this.bank * (flex.bank ?? 0);
       const flap = oscillation * (1 - Math.abs(this.bank) * (flex.bank ? .42 : 0));
       let angle = (flap + lean) * (reduced ? .35 : 1) + flex.load * tension + flex.snap * (snap + ring * 1.8);
+      if (flex.sway) angle += flex.sway * sway;
+      if (flex.retract) bone.scale.setScalar(1 - flex.retract * retract);
       if (stroke > 0 && flex.bank) {
         const beat = Math.cos(TAU * ((progress - .202) * 3.05 - flex.lag * .46));
         angle = T.MathUtils.lerp(angle, 11 + 12 * progress + beat * flex.walk * 1.26, stroke);
