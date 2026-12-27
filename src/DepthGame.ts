@@ -576,6 +576,13 @@ export class DepthGame {
   const panel=this.relayShutter;
   return (!panel||!segmentIntersectsRect(from,to,panel))&&hasClearExpeditionShot(this.geometry,from,to);
  }
+ private ramShutterContact(id:number,from:Point,to:Point,radius:number){
+  if(this.rackShutter?.wardenId!==id)return;
+  const shutter=this.relayShutter;
+  if(shutter&&segmentIntersectsRect(from,to,{
+   x:shutter.x-radius,y:shutter.y-radius,width:shutter.width+2*radius,height:shutter.height+2*radius,
+  }))return shutter;
+ }
  isShutterProtected(id:number){
   const shutter=this.rackShutter;
   return !!shutter&&!shutter.broken&&shutter.spitterId===id&&
@@ -737,9 +744,8 @@ export class DepthGame {
    const y=Math.max(shutter.y,Math.min(shutter.y+shutter.height,crossingY));
    if(Math.hypot(x-from.x,y-from.y)<=ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000)return {x,y};
  },chargeObstacle:(id,from,to,radius)=>{
-   const shutter=this.relayShutter;
-   if(!shutter||id!==this.rackShutter?.wardenId||!segmentIntersectsRect(from,to,
-     {x:shutter.x-radius,y:shutter.y-radius,width:shutter.width+2*radius,height:shutter.height+2*radius}))return false;
+   const shutter=this.ramShutterContact(id,from,to,radius);
+   if(!shutter||!this.rackShutter)return false;
    this.rackShutter.broken=true;
    this.rackShutter.openedAt=this.elapsed;
    const spitterId=this.rackShutter.spitterId;
@@ -1006,8 +1012,14 @@ export class DepthGame {
   }
   return route;
  }
- readonly clipHostileLane=(from:{x:number;y:number},to:{x:number;y:number},radius:number=SPITTER_PROJECTILE_RADIUS,grounded=false)=>
-  clipExpeditionLane(grounded?this.geometry:airspace(this.geometry),from,to,radius,(a,b,radius)=>this.abilities.blocksMovement(a,b,radius));
+ /** Query cover without breaking the panel or triggering its opening volley. */
+ readonly clipHostileLane=(from:Point,to:Point,radius:number=SPITTER_PROJECTILE_RADIUS,grounded=false,ownerId?:number)=>{
+  const shutter=this.relayShutter;
+  return clipExpeditionLane(grounded?this.geometry:airspace(this.geometry),from,to,radius,(a,b,r)=>
+    this.abilities.blocksMovement(a,b,r)||!!shutter&&(grounded
+      ?ownerId!==undefined&&!!this.ramShutterContact(ownerId,a,b,r)
+      :segmentIntersectsRect(a,b,shutter)));
+ };
  get relayShelter(){
   if(this.node.templateId!=='overload-floor'||!this.relayCoverPreview&&!this.crossingRequired||this.relayBank)return;
   return this.relayShelterStep;

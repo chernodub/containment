@@ -1395,7 +1395,7 @@ export class AttackEffects {
         this.warningTo.y = enemy.y + Math.sin(angle) * maximum;
         // A barrier can appear or break after a volley locks. The world
         // overlay and the HUD use the same live collision query.
-        const {point} = game ? game.clipHostileLane(this.warningFrom, this.warningTo, radius, charge) :
+        const {point} = game ? game.clipHostileLane(this.warningFrom, this.warningTo, radius, charge, enemy.id) :
           clipExpeditionLane(charge ? geometry : airspace(geometry), this.warningFrom, this.warningTo, radius);
         shape.length = Math.hypot(point.x - enemy.x, point.y - enemy.y) / 32;
       }
