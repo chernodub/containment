@@ -26,7 +26,7 @@ import {mapPlan} from './game/maps';
 import {SHAFT_APPROACH,shaftGallery,shaftLunge} from './game/maps/serviceShaftLanding';
 import {stageCoverLesson,type CoverLesson} from './game/waves/CoverLesson';
 import {segmentIntersectsRect} from './game/input/aimAssist';
-import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from './game/combat/catalog';
+import {WEAPONS,PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from './game/combat/catalog';
 import {AWAKENING_DRILL} from './game/waves/authoredEncounters';
 import {BOSS_BODIES,guardianRadius} from './game/enemies/bossDefinitions';
 import {SERVICE_IDS,serviceRepairAmounts,serviceCost,serviceStock,availableAugmentUpgrades,GUARDIAN_PAYOUTS,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_ROUTE_DEPTH,GUARDIAN_ROUTES,GUARDIAN_SUPPLIES,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers,type ServiceId,type DetourChoice} from './game/roguelike/economy';
@@ -3377,6 +3377,19 @@ export class DepthGame {
   }).sort((a,b)=>a.entry-b.entry);
  }
 
+ canAutoAim(target:MutationTarget){
+  if(target.health<=0||target.arrivalProtected||this.isGuardianReserveEscort(target.id)||this.isShutterProtected(target.id))return false;
+  if(target.id===-1&&!this.boss.snapshot.vulnerable)return false;
+  const drill=this.dodgeDrill;
+  if(drill?.id===target.id&&(!drill.evaded||this.enemies.getSnapshot(target.id)?.meleePhase!=='recovery'))return false;
+  // Check the aim line before spread so a missed pellet cannot stall the shot sequence.
+  const weapon=WEAPONS[this.combat.snapshot.weaponId];
+  const dx=target.x-this.player.x,dy=target.y-this.player.y,length=Math.hypot(dx,dy);
+  const shot={angle:Math.atan2(dy,dx),speed:weapon.projectileSpeed,radius:weapon.projectileRadius};
+  const first=this.gunneryContacts(this.player,this.targets(),shot,length,this.gunneryShotRadii())[0];
+  return first?.id===target.id&&(!weapon.splashRadius||first.entry*length>=ROCKET_ARM_DISTANCE);
+ }
+
  private gunneryShotRadii(){
   return new Map(this.enemies.snapshot.enemies.map(e=>[e.id,enemyShotRadius(e.type,e.elite,e.radius,e.champion,{pod:e.pod,fodder:e.fodder})]));
  }
@@ -4149,7 +4162,7 @@ export class DepthGame {
   if(this.combat.hasMutation('red-giant')&&(this.combat.snapshot.health<=65||this.combat.snapshot.armor===0))this.abilities.gainCharge(dt*.08);
   this.presentation.update(ms);this.runStats.update(ms,this.survival?undefined:this.expedition.run.currentNodeId);this.elapsed+=dt;if(this.hasExpansionStation())this.stations.advance(this.elapsed*1000,this.stationHost);this.support.update(ms);this.exchangeHistory.sample(this.player,this.elapsed);if(this.elapsed-this.abilitySampleAt>=.1)this.sampleAbilityReadiness();this.heavyHitGrace=Math.max(0,this.heavyHitGrace-dt);this.hurtCooldown=Math.max(0,this.hurtCooldown-dt);const length=Math.max(1,Math.hypot(input.x,input.y));const speed=this.roomCondition?.marineStagger?0:220;this.roomCondition?.advance(ms);if(input.aimPoint!==undefined)this.aimPoint=input.aimPoint;this.abilities.setIntent(input.x,input.y,this.aimPoint);const frameX=this.player.x,frameY=this.player.y;const surge=this.support.surge();const nativeMul=this.abilities.moveSpeedMultiplier*this.mutations.surgeMultiplier()*(this.elapsed<this.returnPadSpeedUntil?1.35:1);const speedMul=nativeMul*surge;const baseline=surge>1&&!this.abilities.dashing?this.conditionWalk(input.x/length*speed*nativeMul,input.y/length*speed*nativeMul,dt):undefined;const moved=this.conditionWalk(input.x/length*speed*speedMul,input.y/length*speed*speedMul,dt);this.player.vx=dt?(moved.x-this.player.x)/dt:0;this.player.vy=dt?(moved.y-this.player.y)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.player.x=moved.x;this.player.y=moved.y;if(!this.abilities.dashing){this.support.movement({x:frameX,y:frameY},moved,input.x||input.y?'walk':'idle',baseline);if(frameX!==moved.x||frameY!==moved.y)this.stationEvent({kind:'foot-path',from:{x:frameX,y:frameY},to:moved});}this.tickFloorObjectives(ms);
   if(this.survival&&(this.survival.assists.autoFire||this.survival.assists.autoCast))input=this.infiniteInput(this.survival,input,ms);
-  else if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const q=this.boss.snapshot,target=this.targets().filter(t=>(t.id!==-1||q.vulnerable)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&this.hasClearShot(this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);}
+  else if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const target=this.targets().filter(t=>this.canAutoAim(t)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&this.hasClearShot(this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);else input={...input,fire:false};}
   this.feedbackBatch=true;try{this.abilities.update(ms,this.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);}finally{this.flushFeedback();}this.player.vx=dt?(this.player.x-frameX)/dt:0;this.player.vy=dt?(this.player.y-frameY)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.syncOverclock(weaponOverclock);if(this.status!=='playing')return;
   if(this.survival?.travel(this.player))this.streamDeck(this.survival);
   this.combat.regenerateReserves(ms);

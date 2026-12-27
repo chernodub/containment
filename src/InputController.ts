@@ -87,9 +87,10 @@ export class InputController {
   window.addEventListener('blur',()=>{this.reset();this.onPause();});document.addEventListener('visibilitychange',()=>{if(document.hidden){this.reset();this.onPause();}});document.addEventListener('contextmenu',e=>e.preventDefault());
  }
  reset(){this.game.turnKey(false);this.keys.clear();this.shooting=false;this.mouse.active=false;this.game.setAimPoint(null);}
- read():GameInput{if(!this.gameplayReady()){this.reset();return{x:0,y:0,fire:false,angle:null,autoAim:false};}const k=this.keys;const x=(k.has('KeyD')||k.has('ArrowRight')?1:0)-(k.has('KeyA')||k.has('ArrowLeft')?1:0),y=(k.has('KeyS')||k.has('ArrowDown')?1:0)-(k.has('KeyW')||k.has('ArrowUp')?1:0);if(this.game.inScene)return{x,y,fire:false,angle:null,autoAim:false};let angle:number|null=null;let aimPoint:{x:number;y:number}|null=null;if(this.mouse.active){const point=aimPointer(this.view,this.game,this.mouse.x,this.mouse.y);if(point){aimPoint=point;if(!k.has('Space'))angle=Math.atan2(point.y-this.game.player.y,point.x-this.game.player.x);}}// Resolve screen-dependent aim assist at the input boundary. The game receives
+ read():GameInput{if(!this.gameplayReady()){this.reset();return{x:0,y:0,fire:false,angle:null,autoAim:false};}const k=this.keys;const x=(k.has('KeyD')||k.has('ArrowRight')?1:0)-(k.has('KeyA')||k.has('ArrowLeft')?1:0),y=(k.has('KeyS')||k.has('ArrowDown')?1:0)-(k.has('KeyW')||k.has('ArrowUp')?1:0);if(this.game.inScene)return{x,y,fire:false,angle:null,autoAim:false};let angle:number|null=null;let aimPoint:{x:number;y:number}|null=null;if(this.mouse.active){const point=aimPointer(this.view,this.game,this.mouse.x,this.mouse.y);if(point){aimPoint=point;if(this.shooting||!k.has('Space'))angle=Math.atan2(point.y-this.game.player.y,point.x-this.game.player.x);}}// Resolve screen-dependent aim assist at the input boundary. The game receives
   // an explicit angle and never calls back into a renderer to select a target.
-  if(k.has('Space')){
+  let locked=false;
+  if(k.has('Space')&&!this.shooting){
    const q=this.game.boss.snapshot,player=this.game.player;
    // Only a closer candidate (or the lower ID on a tie) needs a visibility
    // and line-of-sight query. Keep the original range and offscreen rules.
@@ -105,9 +106,10 @@ export class InputController {
      if(!(enemy&&ranged(enemy.type)||enemy?.pendingAttack||enemy?.chargeMs||
       enemy?.meleePhase==='windup'||enemy?.meleePhase==='strike'||t.id===-1))continue;
     }
-    if(!this.game.hasClearShot(player,t))continue;
+    if(!this.game.canAutoAim(t))continue;
+    locked=true;
     nearest=distance;selectedId=t.id;angle=Math.atan2(dy,dx);
    }
   }
-  return{x,y,angle,aimPoint,autoAim:false,fire:this.shooting||k.has('Space')};}
+  return{x,y,angle,aimPoint,autoAim:false,fire:this.shooting||locked};}
 }
