@@ -53,6 +53,7 @@ export interface AbilityHost {
   player: () => AbilityPoint & { angle: number; radius: number; vx: number; vy: number };
   targets: () => readonly MutationTarget[];
   visible: (from: AbilityPoint, to: AbilityPoint) => boolean;
+  clearAirspace: TraverseQuery;
   traverse: (from: AbilityPoint, to: AbilityPoint, radius: number) => boolean;
   dashDistanceScale?: (point:AbilityPoint)=>number;
   chainThrough?: (from:AbilityPoint,to:AbilityPoint)=>boolean;
@@ -972,7 +973,7 @@ export class AbilitySystem {
         const dx = -Math.sin(dash.angle) * side, dy = Math.cos(dash.angle) * side;
         const shove = { x: t.x + dx * 90, y: t.y + dy * 90 };
         const bulwarkCrush = this.deployables.some(wall => wall.kind === 'barrier' && wall.health > 0 && this.touches(wall, t, shove, t.radius));
-        const wallPin = !bulwarkCrush && !this.host.traverse(t, shove, t.radius);
+        const wallPin = !bulwarkCrush && !this.host.clearAirspace(t, shove, t.radius);
         const crush = bulwarkCrush || wallPin;
         if (!crush && !bodyChecked) this.host.launch(t, dx * 350, dy * 350, undefined, id);
         const contact = () => {

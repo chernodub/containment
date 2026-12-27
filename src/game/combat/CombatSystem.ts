@@ -705,14 +705,21 @@ export class CombatSystem {
     return WEAPONS[this.#weaponId].damage * this.#modifiers.damageMultiplier * deriveBuildStats(this.#build, this.#weaponId).projectileDamageMultiplier * this.#nextRound.damage;
   }
 
-  /** Geometry of the next discharge, without spending ammo or advancing its spread sequence. */
-  shotPaths(aimAngle: number) {
+  get nextShotGeometry() {
     const weapon = WEAPONS[this.#weaponId], ammo = this.#ammo[this.#weaponId];
     const round = this.#nextRound;
     const form=evolutions(this.#build).weapons[this.#weaponId]?.name;
     const charged = form==='Driver' ? ammo.shotSequence%4===3 : form==='Fuse' && ammo.shotSequence%3===2;
     const focus = form==='Gravity'?.62:form==='Hail'||form==='Fork'?1.32:form==='Circuit'||charged?.52:1;
     const spreadRadians = round.pinpoint ? 0 : (weapon.spreadRadians + ammo.bloomRadians) * this.#modifiers.spreadMultiplier * focus;
+    return {form, charged, spreadRadians};
+  }
+
+  /** Geometry of the next discharge, without spending ammo or advancing its spread sequence. */
+  shotPaths(aimAngle: number) {
+    const weapon = WEAPONS[this.#weaponId], ammo = this.#ammo[this.#weaponId];
+    const round = this.#nextRound;
+    const {form, charged, spreadRadians} = this.nextShotGeometry;
     // Independent per-weapon low-discrepancy sequence: no global RNG or boon-event coupling.
     const sample = ((ammo.shotSequence + 1) * 0.618033988749895) % 1 * 2 - 1;
     // One rear body at most. Pellets and explosives never inherit a piercing modifier.

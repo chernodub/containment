@@ -1,4 +1,5 @@
 import {MORTAR_RADIUS, QUILL_ANGLES, QUILL_RADIUS, QUILL_SPEED} from '../game/enemies/speciesTactics';
+import {statValue} from '../game/roguelike/boonStats';
 import {isWeaponCard, WEAPON_BOONS} from '../game/roguelike/weaponCards';
 import {generateRun} from '../game/roguelike/run';
 import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
@@ -268,8 +269,7 @@ export function createPlacementPreview(): UiPlacementPreview {
 export function readPlacementPreview(game: DepthGame, aim: {x:number;y:number} | null, out: UiPlacementPreview): boolean {
   const snapshot=getAbilities(game),slot=snapshot?.slots?.power;
   if (game.status!=='playing'||game.inScene||!slot||slot.id===game.hazardLock||!placementAbilities.has(slot.id)) return false;
-  // Ice Road is traversable and aligned with aim; the retained Glacier preview can only promise a perpendicular barrier.
-  // Native placement still validates the road strip; suppress that misleading presentation until a strip preview exists.
+  // Native road spans run along the aim axis.
   const road=slot.id==='glacier'&&game.combat.hasMutation('ice-road');
   out.viseAngle=undefined;
   if (aim&&(!Number.isFinite(aim.x)||!Number.isFinite(aim.y))) return false;
@@ -288,7 +288,7 @@ export function readPlacementPreview(game: DepthGame, aim: {x:number;y:number} |
     },
     (from,to,radius)=>canTraverseExpedition(game.geometry,from,to,radius),
   );
-  out.ability=slot.id as PlacementAbility;out.angle=angle;
+  out.ability=slot.id as PlacementAbility;out.angle=road?angle-Math.PI/2:angle;
   if(planned.length>0) {
     out.x=planned[0].x;out.y=planned[0].y;
     out.pointCount=Math.min(out.points.length,planned.length);
@@ -296,16 +296,18 @@ export function readPlacementPreview(game: DepthGame, aim: {x:number;y:number} |
       const src=planned[i],point=out.points[i];
       point.x=src.x;point.y=src.y;point.valid=true;
       point.radius=slot.id==='tesla-pylon'?(src.bodyRadius??18):(src.radius??(d.shape.kind==='circle'?d.shape.radius:0));
-      point.length=src.length;
+      point.length=src.start&&src.end?Math.hypot(src.end.x-src.start.x,src.end.y-src.start.y):src.length;
+      point.width=road?statValue('ice-road','width',1):undefined;
     }
     const recalling=slot.id==='glacier'&&snapshot?.deployables.some(d=>d.kind==='ice-wall');
     out.viseAngle=slot.ready&&!recalling?game.deckVisePreview(planned[0])?.angle:undefined;
-    if(road){out.pointCount=0;if(out.viseAngle===undefined)return false;}
+
     out.valid=true;out.reason=undefined;
     return true;
   }
   out.x=p.x;out.y=p.y;out.pointCount=1;
   out.points[0].x=p.x;out.points[0].y=p.y;out.points[0].valid=false;
+  out.points[0].width=undefined;
   out.points[0].length=d.shape.kind==='wall'?d.shape.length:undefined;
   out.points[0].radius=slot.id==='tesla-pylon'?18:d.shape.kind==='circle'?d.shape.radius:0;
   out.valid=false;out.reason='Need clear ground';
@@ -868,7 +870,8 @@ export function getWeaponSituation(game: DepthGame, platedId?: number) {
 }
 
 export {evolutions} from '../game/roguelike/evolutions';
-export const debtSeconds = (game:DepthGame)=>Math.ceil(game.timeDebtMs/1000);
+export const debtKills = (game:DepthGame)=>game.timeDebtKills;
+export const debtSeconds = (game:DepthGame)=>Math.ceil(game.timeDebtMs/100)/10;
 export function getWeaponInventory(game: DepthGame) {
   const build = game.combat.build;
   const card = 'piercing-rounds';

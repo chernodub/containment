@@ -1,7 +1,6 @@
 import type {DepthGame} from './DepthGame';
 import type {DepthRenderer} from './render/DepthRenderer';
 import {enemyShotRadius} from './game/combat/enemyContact';
-import {hasClearExpeditionShot} from './game/world/expeditionGeometry';
 
 type AimTarget = {
   id:number; x:number; y:number; radius:number;
@@ -15,7 +14,7 @@ class AimPicker {
   private readonly pool: AimTarget[] = [];
   private readonly live: AimTarget[] = [];
   private readonly reachable = (target: {x:number; y:number}) =>
-    hasClearExpeditionShot(this.game.geometry, this.game.player, target);
+    this.game.hasClearShot(this.game.player, target);
 
   constructor(private readonly game: DepthGame) {}
 

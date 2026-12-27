@@ -189,7 +189,7 @@ export class AudioSystem implements GameAudioDirector {
 
   /** AudioBuffers can be shared across contexts. Decode without opening a
    * playback device or waiting for the browser's first user gesture. */
-  preload(progress: (fraction:number) => void = () => {}): Promise<void> {
+  preload(progress: (fraction:number) => void = () => {}, continueQuietly?: Promise<void>): Promise<void> {
     if (this.loading) return this.loading;
     if (this.destroyed) return Promise.resolve();
     const decoder = offlineDecoder(1, 32000) ?? this.context ?? this.options.context;
@@ -200,10 +200,10 @@ export class AudioSystem implements GameAudioDirector {
       progress(1);
       return Promise.resolve();
     }
-    return this.loading = this.prepareBank(decoder, progress);
+    return this.loading = this.prepareBank(decoder, progress, continueQuietly);
   }
 
-  private async prepareBank(decoder: BaseAudioContext, progress: (fraction:number) => void) {
+  private async prepareBank(decoder: BaseAudioContext, progress: (fraction:number) => void, continueQuietly?: Promise<void>) {
     this.decoder = decoder;
     const jobs = this.options.prewarm === false ? [] : AUDIO_RECIPES.map(recipe => ({recipe, variant: 0}));
     if (jobs.length) {
@@ -215,7 +215,8 @@ export class AudioSystem implements GameAudioDirector {
         this.elementalBuffers.set(kind, this.pcmBuffer(elementalCueSamples(kind, SYNTH_SAMPLE_RATE), SYNTH_SAMPLE_RATE));
     }
     let finished = 0, effects = 0;
-    const publish = () => progress((finished + effects) / (jobs.length + 2));
+    let reporting = true;
+    const publish = () => reporting && progress((finished + effects) / (jobs.length + 2));
     const complete = () => { finished++; publish(); };
     const silent = this.options.loadSamples === false;
     const samples = silent ? Promise.resolve() : this.prepareEffects(decoder, fraction => {
@@ -237,12 +238,20 @@ export class AudioSystem implements GameAudioDirector {
       const musicDecoder = offlineDecoder(2, 44100) ?? decoder;
       const voices = silent ? Promise.resolve() : this.dialogue.preload(decoder);
       const score = silent ? Promise.resolve() : this.score.preload(musicDecoder);
-      await Promise.all([...synthesized, samples.then(() => {effects = 1; publish();}),
+      const recordings = Promise.all([samples.then(() => {effects = 1; publish();}),
         Promise.all([voices, score]).then(complete)]);
-      if (!this.destroyed && jobs.length && !silent) {
-        for (const call of BROOD_CUES) blendBroodVoice(call, this.buffer(call), this.sfxBuffers);
-      }
-    } finally {
+      // A muted launch can finish before the recorded bodies arrive. Blend
+       // the prepared calls once both sources are available, even after Skip.
+       const synthesis = Promise.all(synthesized);
+       const mixed = Promise.all([synthesis, recordings]).then(() => {
+         if (!this.destroyed && jobs.length && !silent) {
+           for (const call of BROOD_CUES) blendBroodVoice(call, this.buffer(call), this.sfxBuffers);
+         }
+       });
+       await Promise.all([synthesis, continueQuietly ? Promise.race([mixed, continueQuietly]) : mixed]);
+       reporting = false;
+       progress(1);
+     } finally {
       this.decoder = undefined;
       this.synthWorker?.terminate();
       this.synthWorker = null;
@@ -546,7 +555,7 @@ export class AudioSystem implements GameAudioDirector {
       this.playAlert(effect.encounterCue, pan, distance);
       return;
     }
-    if (effect.encounterCue) this.playAlert('resolved', pan, distance);
+    if (effect.encounterCue) this.playAlert(effect.type === 'enemy-warning' ? 'elite' : 'resolved', pan, distance);
     if (effect.type === 'ability' && effect.ability) {
       const event = effect.ability;
       const tx = (event.targetX ?? effect.x) - listener.x, ty = (event.targetY ?? effect.y) - listener.y;
@@ -712,7 +721,7 @@ export class AudioSystem implements GameAudioDirector {
     }
     if (previous?.dead) { this.startAmbience(); this.updateHeartbeat(); }
     if (!previous || previous.dead || !this.liveCombat || this.campaignMix !== 'normal' || !this.audible()) return;
-    if (previous.armor > 0 && snapshot.armor <= 0) this.playAlert('armor');
+    if (previous.armor > 0 && snapshot.armor <= 0) this.alert('armor', {}, 'suit-armor');
     if (snapshot.grenadeCooldownRemainingMs > previous.grenadeCooldownRemainingMs) this.playGrenade();
     if (snapshot.medkits < previous.medkits) this.playSfx('alert-medical', {
       bus: 'confirm', priority: 77, level: .82, rate: .92, pan: -.09,
@@ -962,13 +971,13 @@ export class AudioSystem implements GameAudioDirector {
       recipe,
     );
   }
-  private alert(cue: AlertCue, options: Partial<VoiceOptions> = {}): MixVoice | null {
+  private alert(cue: AlertCue, options: Partial<VoiceOptions> = {}, limiterKey?: string): MixVoice | null {
     const route = ALERT_SFX_MAP[cue];
     const recipe = ALERTS[cue];
     return this.playSfx(
       route.clipId,
       { bus: route.bus, level: route.level, rate: route.rate, priority: route.priority, ...options },
-      recipe.id,
+      limiterKey ?? recipe.id,
       route.interval,
       false,
       recipe,

@@ -29,7 +29,7 @@ import { InputController } from '../InputController';
 import { AudioSystem } from '../game/audio/AudioSystem';
 import { WebGLRenderer } from 'three';
 import type { WeaponId } from '../game/combat/types';
-import { WEAPONS } from '../game/combat/catalog';
+import { projectWorld } from './gameAdapter';
 /** Passive diagnostics keep the normal RAF pipeline only with both explicit query opt-ins. */
 export function debugLiveObservation(search: string): boolean {
     const query = new URLSearchParams(search);
@@ -83,18 +83,20 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     // Let the browser and OS choose the adapter on multi-GPU desktops.
     try {assetRenderer=new WebGLRenderer({canvas:el('world') as HTMLCanvasElement,antialias:false,alpha:false,stencil:true});}
     catch {fail('3D graphics unavailable', 'Open this game in a browser with WebGL 2 enabled.');throw new Error('WebGL renderer unavailable');}
+    const audioWait = startup.audioWait(audioPreferences.muted || !audioPreferences.master);
     let renderer: DepthRenderer;
     try {
         const [{DepthRenderer}] = await Promise.all([
             import('../render/DepthRenderer'),
             preloadAssets(fraction => startup.assets('models', fraction), assetRenderer),
             prepareInterface(fraction => startup.assets('art', fraction)),
-            audio.preload(fraction => startup.assets('audio', fraction)),
+            audio.preload(fraction => startup.assets('audio', fraction), audioWait.skip).finally(audioWait.close),
         ]);
         startup.report(30, 'Preparing graphics', 'Building the ship and its lighting…');
         renderer = new DepthRenderer(el('world') as HTMLCanvasElement, assetRenderer);
         configureIntegratedRenderer(renderer);
     } catch (error) {
+        audioWait.close();
         audio.destroy();
         assetRenderer.dispose();
         fail('Loading interrupted', 'The game could not finish loading. Check your connection and try again.');
@@ -106,9 +108,28 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     marker.setAttribute('aria-hidden', 'true');
     app.append(marker);
     const confirmation = new HitConfirmation(marker);
+    let pointer: {x:number;y:number}|undefined;
+    let trackingAssist = false;
+    const projected = {x:0,y:0,visible:false};
+    function trackAim() {
+        const target = input.assistedTarget;
+        if (target) {
+            trackingAssist = true;
+            projectWorld(renderer,target.x,target.y,projected);
+            confirmation.point(Math.max(24,Math.min(innerWidth-24,projected.x)),Math.max(24,Math.min(innerHeight-24,projected.y)));
+        } else if (trackingAssist) {
+            if (!pointer && game.status === 'playing' && (confirmation.showingContact || game.combat.isReloading)) return;
+            trackingAssist = false;
+            if (pointer) confirmation.point(pointer.x,pointer.y);
+            else confirmation.clearPoint();
+        }
+    }
     for (const event of ['pointermove', 'pointerdown'] as const)
-        renderer.canvas.addEventListener(event, e => { if (e.pointerType === 'mouse')
-            confirmation.point(e.clientX, e.clientY); });
+        renderer.canvas.addEventListener(event, e => {
+            if (e.pointerType !== 'mouse') return;
+            pointer={x:e.clientX,y:e.clientY};
+            if (!trackingAssist) confirmation.point(e.clientX, e.clientY);
+        });
     let uiEffect: (event: GameEffect) => void = () => { };
     const settings = createSettings({renderer, audio, storage});
     settings.apply();
@@ -143,7 +164,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             confirmation.shot(e.weapon);
         }
         if (e.contact && e.contact !== 'wall' && (e.weapon || e.source !== 'status' && (e.source || e.targetId !== undefined) || e.lethal || e.plateBroken)) {
-            confirmation.confirm(e.contact, !!e.lethal, e, e.weapon);
+            const impact = e.weapon && e.type === 'hit' ? projectWorld(renderer, e.x, e.y, projected) : undefined;
+            confirmation.confirm(e.contact, !!e.lethal, e, e.weapon, impact?.visible ? impact : undefined);
         }
         if (e.type === 'hurt') {
             const flash = el('hurt-flash');
@@ -248,9 +270,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     const benchmarkSample:PerformanceSample={frame:0,updateStart:0,update:0,render:0,hud:0,audio:0};
     function syncReticle(): void {
         const combat = game.combat.snapshot;
-        const pinpoint = game.combat.pinpointReady;
-        reticle.spreadRadians = pinpoint ? 0 : WEAPONS[combat.weaponId].spreadRadians;
-        reticle.bloomRadians = pinpoint ? 0 : combat.bloomRadians;
+        trackAim();
+        reticle.spreadRadians = game.combat.nextShotGeometry.spreadRadians;
         reticle.reloadProgress = combat.reloading ? 1 - combat.reloadRemainingMs / Math.max(1, combat.reloadDurationMs) : 0;
         reticle.reloading = combat.reloading;
         reticle.playing = game.status === 'playing' && !game.inScene && !graphicsLost && !roomRecovering && !renderer.roomLoading;
@@ -354,6 +375,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         // Resolve pointer picking and aim assist once per batch of ticks. Display-only
         // frames never consume input. Key/mouse events still arrive independently.
         controlsForStep ??= input.read();
+        trackAim();
         if (pacer.highRefresh && game.status === 'playing') renderer.motion.remember(game);
         game.update(ms, controlsForStep);
     };

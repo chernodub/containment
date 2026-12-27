@@ -10,3 +10,21 @@ export function titleKeyArt(still = false): string {
     <img class="hangar" src="${base}berth-13.jpg" alt="">`}
   </div>`;
 }
+
+/** Startup fetched these two images before the service worker took control.
+ * Parse the first menu inertly so its new tags cannot start a second request. */
+export function mountFirstMenu(root: HTMLElement, html: string) {
+  const menu = document.createElement('template');
+  menu.innerHTML = html;
+  const swaps: [HTMLImageElement, HTMLImageElement][] = [];
+  for (const selector of ['img.encounter', 'img.deck-insignia']) {
+    const loaded = root.querySelector<HTMLImageElement>(selector);
+    const slot = menu.content.querySelector<HTMLImageElement>(selector);
+    if (!loaded?.naturalWidth || !slot || loaded.getAttribute('src') !== slot.getAttribute('src')) continue;
+    slot.removeAttribute('src');
+    swaps.push([slot, loaded]);
+  }
+  // Keep the decoded nodes in their original document throughout the swap.
+  root.replaceChildren(menu.content);
+  for (const [slot, loaded] of swaps) slot.replaceWith(loaded);
+}

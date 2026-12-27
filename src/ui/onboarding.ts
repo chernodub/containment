@@ -19,11 +19,11 @@ type Bounds = { left: number; right: number; top: number; bottom: number };
  *  A hint appears once, then fades; the action's own use retires it earlier. */
 const prompts: Record<OnboardingAction, readonly [keys: readonly string[], pictogram: string, announced: string]> = {
   'evade-punish':[['A','D','LMB'],'evade','Step across the red edge, then shoot the recovering body.'],
-  'priority-focus':[['LMB','Q','F'],'target','Break the escort: focus the Carrier or heavy guard first.'],
+  'priority-focus':[['LMB'],'target','Break the escort: focus the Carrier or heavy guard first.'],
   'crossfire-cover':[['W','A','S','D'],'bulwark','Two firing lines: move behind cover to break one.'],
   'pack-tactical':[['Q'],'cryo-nova','Pack lined up: use your tactical ability.'],
   'brute-evade':[['A','D','SHIFT'],'evade','Sidestep the Brute\u2019s committed strike.'],
-  'brute-punish':[['LMB','Q'],'target','The Brute is recovering: punish the opening.'],
+  'brute-punish':[['LMB'],'target','The Brute is recovering: punish the opening.'],
   move: [['W','A','S','D'],'arrow','Move to keep a lane open.'],
   switch: [['1','2','3','4','5'],'rifle','Switch weapons to suit the threat.'],
   aim: [['MOUSE'],'target','Point toward the threat.'],
@@ -117,7 +117,7 @@ export class ContextualOnboarding {
   }
 
 
-  get visible() { return !this.node.hidden; }
+  get visible() { return !this.node.hidden && this.node.style.visibility !== 'hidden'; }
 
   /** Draws key caps and a pictogram; `spoken` is the sentence a screen reader gets. */
   private setPrompt(keys: readonly string[], pictogram: string, spoken: string, note = ''): void {
@@ -278,7 +278,7 @@ export class ContextualOnboarding {
       pictogram = ability.id;
       spoken = this.active === 'overdrive' ? `${definition.name} is charged.` : this.active === 'power' ? `Use ${definition.name} to control this approach.` : `Pack lined up: use ${definition.name}.`;
     }
-    this.setPrompt(keys, pictogram, spoken);
+    this.setPrompt(keys, pictogram, spoken, this.active==='priority-focus'?'Focus escort leader':this.active==='brute-punish'?'Fire during recovery':'');
     this.node.style.opacity = '';
     this.layoutAge = Infinity;
     this.node.dataset.action = this.active;
@@ -290,7 +290,6 @@ export class ContextualOnboarding {
   tick(dt: number, player: Bounds, threats: readonly Bounds[] = [], actor?: {x:number; y:number}): void {
     if (this.disposed) return;
     if (this.node.hidden) {setPresentationObstacle('onboarding', null); return;}
-    this.activeTime += dt;
     if (this.active !== 'evade-punish') this.node.style.opacity = this.activeTime > HINT_SECONDS - HINT_FADE ? String(Math.max(0, (HINT_SECONDS - this.activeTime) / HINT_FADE)) : '';
     this.layoutAge += Math.max(0,dt);
     const layoutChanged = (this.layoutDirty && this.layoutAge >= .1) || this.translation !== this.host.style.translate || this.viewportWidth !== innerWidth || this.viewportHeight !== innerHeight;
@@ -334,6 +333,7 @@ export class ContextualOnboarding {
       this.bounds.left = left; this.bounds.right = left + width; this.bounds.top = top; this.bounds.bottom = top + height;
     }
     const overlap = this.bounds.left < player.right + 12 && this.bounds.right > player.left - 12 && this.bounds.top < player.bottom + 12 && this.bounds.bottom > player.top - 12;
+    if (!blocked && !overlap) this.activeTime += dt;
     this.node.style.visibility = blocked || overlap ? 'hidden' : '';
     setPresentationObstacle('onboarding', blocked || overlap ? null : this.bounds);
   }

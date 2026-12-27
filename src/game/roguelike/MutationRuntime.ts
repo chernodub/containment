@@ -317,16 +317,18 @@ export class MutationRuntime {
 
   /** Crowd constraints yield to the existing swept launch/body-chain solver. */
   /** Read-only straight flight, before deflections, using the native per-mass launch decay. */
-  projectedLaunchTravel(id:number,horizonMs:number,stepMs:number):Point|undefined {
-    const launch=this.#launches.get(id);
+  projectedLaunchTravel(target:MutationTarget,horizonMs:number,stepMs:number):Point|undefined {
+    const launch=this.#launches.get(target.id);
     if(!launch||launch.ghost||horizonMs<=0)return undefined;
     const landing=launch.flight?.weaponHit ? launch.flight.duration-launch.flight.age : Infinity;
     let travel=0;
     for(let ms=0;ms<horizonMs&&ms<launch.remainingMs;ms+=stepMs){
       const decay=Math.exp(-launch.drag*ms/1000)*(ms>=landing?LANDING_SPEED_FRACTION:1);
-      if(Math.hypot(launch.x,launch.y)*decay<10)break;
       travel+=decay*Math.min(stepMs,horizonMs-ms)/1000;
+      if(Math.hypot(launch.x,launch.y)*decay<10)break;
     }
+    // Live moveBy applies resistance again after launch velocity is scaled.
+    travel*=this.#massProfile(target).knockbackResist;
     return {x:launch.x*travel,y:launch.y*travel};
   }
 

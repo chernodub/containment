@@ -31,6 +31,9 @@ const widePortraits = new Set(['crawler', 'skate', 'needle', 'stalker', 'reaper'
 
 /** The last receipt identifies the hit. The room ledger can explain a different, bigger loss. */
 function fatalSummary(game: DepthGame, last: IncomingDamageReceipt | undefined, leading?: [string, number]) {
+  if (game.timeDebtExpired) return `<section class="defeat-hit" aria-label="Time Debt expired"><div>
+    <span class="defeat-label">Time Debt expired</span><h3>${game.timeDebtKills}/2 kills</h3>
+    <p>Get two kills or defeat one Elite within 3.2 seconds.</p></div></section>`;
   const family = last?.guardian ?? last?.enemyFamily;
   const portrait = last && family && last.source !== 'unknown' && last.source !== 'scripted' && last.source !== 'self-blast'
     ? studioImage(family === 'queen' ? 'route-legacy-queen' : `route-threat-${family}`,
@@ -85,13 +88,13 @@ export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot) {
   const fatalLabel = incomingDamageLabel(last);
   const leading = grouped[0];
   const roomDominates = leading && leading[1] > last.amount && leading[1] > total / 2;
-  const headline = roomDominates ? leading[0] : fatalLabel;
-  const summary = roomDominates
+  const headline = game.timeDebtExpired ? 'Time Debt expired' : roomDominates ? leading[0] : fatalLabel;
+  const summary = game.timeDebtExpired ? `${game.timeDebtKills}/2 kills · ${format(last.amount)} dmg triggered debt` : roomDominates
     ? `${format(leading[1])} dmg · final ${escapeHtml(fatalLabel)} (${format(last.amount)})`
     : `${format(last.amount)} dmg on fatal hit`;
   return {
     summary: fatalSummary(game, last, leading),
-    details: `<section class="incoming-report" aria-label="Failure analysis"><div class="fatal-details"><div class="fatal-source"><span class="eyebrow">${roomDominates ? 'LARGEST ROOM LOSS' : 'FATAL HIT'}</span><h3>${escapeHtml(headline)}</h3><p>${escapeHtml(room)} · ${summary}</p>${escape}</div></div>${diagram}</section><section class="incoming-breakdown" aria-label="Cumulative room loss"><div class="telemetry-heading"><span class="eyebrow">CUMULATIVE ROOM LOSS BY SOURCE</span></div>${grouped.length ? `<ol>${grouped.map(([label, amount]) => `<li><span>${escapeHtml(label)}</span><i aria-hidden="true" style="--incoming-share:${total ? amount / total * 100 : 0}%"></i><strong>${format(amount)}</strong></li>`).join('')}</ol>` : '<p>No room damage totals recorded.</p>'}</section>`,
+    details: `<section class="incoming-report" aria-label="Failure analysis"><div class="fatal-details"><div class="fatal-source"><span class="eyebrow">${game.timeDebtExpired ? 'CAUSE OF DEATH' : roomDominates ? 'LARGEST ROOM LOSS' : 'FATAL HIT'}</span><h3>${escapeHtml(headline)}</h3><p>${escapeHtml(room)} · ${summary}</p>${escape}</div></div>${diagram}</section><section class="incoming-breakdown" aria-label="Cumulative room loss"><div class="telemetry-heading"><span class="eyebrow">CUMULATIVE ROOM LOSS BY SOURCE</span></div>${grouped.length ? `<ol>${grouped.map(([label, amount]) => `<li><span>${escapeHtml(label)}</span><i aria-hidden="true" style="--incoming-share:${total ? amount / total * 100 : 0}%"></i><strong>${format(amount)}</strong></li>`).join('')}</ol>` : '<p>No room damage totals recorded.</p>'}</section>`,
   };
 }
 
@@ -308,8 +311,8 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
     : recorded && receipt.source==='enemy-projectile' && !receipt.power ? 'Shot travelled' : 'Reach';
   const reachLabel = fatal ? `${measure} ${(fatal.shape.range/32).toFixed(1)} m` : '';
   return `<figure class="last-exchange" aria-label="Last exchange">
-    <div class="exchange-key"><b>${family} · ${recorded?'fatal attack':'attack guide'}</b></div>
-    <svg role="img" aria-label="${recorded?'Recorded fatal footprint, nearby attacks, marine poses and clearing step when available.':'Illustrated attack guide and clearing step.'}" viewBox="${left} ${top} ${right-left} ${bottom-top}">
+    <div class="exchange-key"><b>${family} · ${recorded?game.timeDebtExpired?'triggered Time Debt':'fatal attack':'attack guide'}</b></div>
+    <svg role="img" aria-label="${recorded?'Recorded attack footprint, nearby attacks, marine poses and clearing step when available.':'Illustrated attack guide and clearing step.'}" viewBox="${left} ${top} ${right-left} ${bottom-top}">
       <defs>
         <marker id="exchange-arrow" markerWidth="5" markerHeight="5" refX="4.5" refY="2.5" orient="auto"><path fill="#b5ffcb" d="M0 0 5 2.5 0 5Z"/></marker>
         <clipPath id="exchange-scope-clip"><rect x="${left}" y="${top}" width="${width}" height="${height}"/></clipPath>
