@@ -124,7 +124,9 @@
   color: var(--paper);
 }
 #overlay .cf-prompt .cf-passed { display: none; }
-#overlay .cf-cache:has(.choice-card:not([data-unlocks]):is(:hover, :focus-visible)) .cf-prompt {
+/* Follow the highlighted shortcut even if the pointer is parked on another card. */
+#overlay .cf-cache:has(.choice-card:not([data-unlocks]):focus-visible) .cf-prompt,
+#overlay .cf-cache:not(:has(.choice-card:focus-visible)):has(.choice-card:not([data-unlocks]):hover) .cf-prompt {
   & > span:first-child { display: none; }
   & .cf-passed { display: inline; color: var(--accent); }
 }
