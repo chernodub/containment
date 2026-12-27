@@ -141,3 +141,4 @@ export const QUILL_ANGLES = [-.42, -.19, .19, .42] as const;
 export const MORTAR_RADIUS = 62;
 export const MORTAR_WINDUP_MS = 680;
 export const MORTAR_DELAY_MS = 850;
+export const MORTAR_POOL_SECONDS = 1.88;

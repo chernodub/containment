@@ -1,4 +1,4 @@
-import { MORTAR_DELAY_MS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_SPEED, QUILL_RADIUS, lightHunter, ranged, swarms, plated, type Shooter } from './game/enemies/speciesTactics';
+import { MORTAR_DELAY_MS, MORTAR_POOL_SECONDS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_SPEED, QUILL_RADIUS, lightHunter, ranged, swarms, plated, type Shooter } from './game/enemies/speciesTactics';
 import type { StationHost, StationInput } from './game/roguelike/stations/events';
 import { createReentry } from './game/infinite/arena';
 import { advanceInfiniteProgression } from './game/infinite/progression';
@@ -2723,7 +2723,7 @@ export class DepthGame {
       !this.abilities.blocksMovement(from,to,0)){
     // The marker and the lingering acid have one ID and one hostile clock.
     this.pools.push({id:++this.poolId,x:to.x,y:to.y,mortarOwner:e.enemyId,fromX:from.x,fromY:from.y,radius:MORTAR_RADIUS,
-     warning:MORTAR_DELAY_MS/1000,life:1.88+MORTAR_DELAY_MS/1000,damage:e.damage,tick:0});
+     warning:MORTAR_DELAY_MS/1000,life:MORTAR_POOL_SECONDS+MORTAR_DELAY_MS/1000,damage:e.damage,tick:0});
    }
    continue;
   }
@@ -4165,7 +4165,7 @@ export class DepthGame {
     pool.warning=Math.max(0,pool.warning-hostileMs/1000);
     if(pool.warning>0)continue;
     if(pool.mortarOwner)this.exchangeHistory.impact(pool.mortarOwner,pool,this.elapsed);
-    this.presentation.push({type:'acid',x:pool.x,y:pool.y,radius:pool.radius});
+    this.presentation.push({type:'acid',x:pool.x,y:pool.y,radius:pool.radius,family:pool.mortarOwner?'mortar':undefined});
    }
    pool.tick-=hostileMs/1000;
    if(pool.tick>0)continue;

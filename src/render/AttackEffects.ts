@@ -11,7 +11,7 @@ import { BOSS_BODIES } from '../game/enemies/bossDefinitions';
 import { SPECIES_RIG, isBroodSpecies } from '../game/enemies/species';
 import { meleeStrikeContains, type MeleeStrikeShape } from '../game/enemies/meleeAttacks';
 import { BROOD_PROJECTILES } from './vfx/BroodProjectiles';
-import { MORTAR_DELAY_MS, MORTAR_WINDUP_MS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_RADIUS, QUILL_SPEED, plated, shoots, swarms, type Shooter } from '../game/enemies/speciesTactics';
+import { MORTAR_DELAY_MS, MORTAR_POOL_SECONDS, MORTAR_WINDUP_MS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_RADIUS, QUILL_SPEED, plated, shoots, swarms, type Shooter } from '../game/enemies/speciesTactics';
 import { chargeReach, ENEMY_ATTACK_SHAPES } from '../game/enemies/attackShapes';
 import { airspace, clipExpeditionLane } from '../game/world/expeditionGeometry';
 import type { Telegraph } from './vfx/TelegraphBatch';
@@ -80,6 +80,9 @@ if(style>6.5){
  if(vFrame<-.5){
   if(d>1.0)discard;
   color=vec3(.008,.012,.007);alpha*=.36*(1.0-smoothstep(.20,1.0,d));
+ }else if(vFrame>2.5){
+  vec4 jet=mortarJet(p,vShape.xyz);
+  color=jet.rgb; alpha*=jet.a;
  }else if(vFrame>1.5){
   vec4 pod=mortarGlob(p,vShape.x*7.5,1.);
   color=pod.rgb; alpha*=pod.a;
@@ -906,7 +909,8 @@ export class AttackEffects {
       return;
     }
     if (e.type === 'acid' && e.targetId === undefined) {
-      this.acidSplash(p.x, p.y, p.z, angle, e.radius !== undefined ? e.radius / 32 : 1);
+      // The lob's splash is anchored to its native pool, even in slow motion.
+      if(e.family!=='mortar')this.acidSplash(p.x, p.y, p.z, angle, e.radius !== undefined ? e.radius / 32 : 1);
       return;
     }
     if (e.type === 'enemy-warning') {
@@ -1393,6 +1397,49 @@ export class AttackEffects {
     w.x = x; w.z = z; w.radius = radius; w.progress = T.MathUtils.clamp(progress, 0, 1);
   }
 
+  /** Carry the incoming shell's momentum through a crown of droplets.
+   * Each tongue stretches, then breaks off and falls inside the marked pool.
+   * Only spare projectile slots are used, after every live round has drawn. */
+  private mortarSplash(pool:Pool, camera:T.Camera, index:number):number {
+    // At handoff the independently decremented clocks may differ by an ulp.
+    const age=Math.max(0,MORTAR_POOL_SECONDS-pool.life);
+    if(age>=.41)return index;
+    const mesh=this.hostileMesh,attrs=mesh.geometry.attributes;
+    const x=pool.x/32,z=pool.y/32,radius=pool.radius/32;
+    const bearing=Math.atan2(pool.y-(pool.fromY??pool.y),pool.x-(pool.fromX??pool.x));
+    const calm=this.options.reducedMotion;
+    const count=calm?5:this.options.tier==='low'?8:13;
+    for(let i=0;i<count&&index<mesh.instanceMatrix.count;i++){
+      const seed=pool.id*73+i*5;
+      const t=age/(.18+.23*hash1(seed));
+      if(t>=1)continue;
+      // Golden-angle spacing avoids spokes when Low emits fewer drops.
+      const a=i*2.399963+(hash1(seed+1)-.5)*.49;
+      const reach=radius*(.54+.28*hash1(seed+2))*(.84+.16*Math.cos(a));
+      const travel=reach*(.035+.965*t*(1.79-.79*t));
+      const dx=Math.cos(a+bearing)*travel,dz=Math.sin(a+bearing)*travel;
+      const peak=(calm ? .21 : .59)*(.53+1.12*hash1(seed+3));
+      const dy=4*peak*t*(1-t);
+      const variation=hash1(seed+4);
+      const width=(.065+.113*variation)*(1-.62*t)+.104*(1-T.MathUtils.smoothstep(t,0,.26));
+      const tail=.5*(1-T.MathUtils.smoothstep(t,.19,.52));
+      this.dummy.position.set(x+dx*(1-tail),.145+dy*(1-tail),z+dz*(1-tail));
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.forward.set(dx,dy,dz).applyQuaternion(this.dummy.quaternion.invert());
+      const span=tail*Math.hypot(this.forward.x,this.forward.y);
+      this.dummy.quaternion.copy(camera.quaternion);
+      this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
+      this.dummy.scale.set(span+width,width,1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(index,this.dummy.matrix);
+      mesh.setColorAt(index,WHITE);
+      attrs.effectShape.setXYZW(index,span/(span+width),t,variation,0);
+      attrs.effectFrame.setX(index,3);
+      attrs.effectAlpha.setX(index++,1-T.MathUtils.smoothstep(t,.64,1));
+    }
+    return index;
+  }
+
   private finish(mesh: T.InstancedMesh, count: number): void {
     submitInstances(mesh, count);
     if (!count) return;
@@ -1593,6 +1640,9 @@ export class AttackEffects {
       }
     }
     this.liveRockets.clear();
+    if(game)for(const pool of game.pools)if(pool.mortarOwner&&pool.warning<=0){
+      hostile=this.mortarSplash(pool,camera,hostile);
+    }
     this.finish(this.hostileMesh, hostile);
     const low = this.options.tier === 'low';
     const calm = !!this.options.reducedMotion;

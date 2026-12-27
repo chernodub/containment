@@ -59,6 +59,34 @@ vec4 mortarGlob(vec2 p, float time, float tail) {
  return vec4(color,1.-smoothstep(-aa,aa,skin));
 }
 
+// The curved tongue stretches under its own weight until it necks and
+// separates. Preserve a clear rim and a streak of reflected light on one side.
+vec4 mortarJet(vec2 p, vec3 jet) {
+ float span = jet.x, t = jet.y;
+ float u = clamp((p.x+span)/max(.06,2.*span),0.,1.);
+ float neck = 1.-smoothstep(.21,.60,t);
+ float lock = smoothstep(.0,.48,span);
+ float bend = lock * (jet.z-.46) * 2. * u * (1.-u) * (1.7+.3*sin(9.*u+t*5.));
+ float y = p.y-bend;
+ float x = (p.x-span)/(1.-span);
+ float bead = length(vec2(x*(1.+.51*min(0.,max(x,-.78))*lock),y))-(.66+.059*sin(y*5.+4.*jet.z));
+ float width = .91-.88*smoothstep(.04,.76,u)+.41*smoothstep(.60,.97,u);
+ float slit = .15*sin(9.*u+7.*jet.z)*sin(3.14*u);
+ float root = length(vec2((p.x+span)/(1.-span),y))-.96*neck;
+ float sheet = max(abs(y)-(width+slit)*neck,abs(p.x)-span);
+ float skin = min(min(bead,root),sheet);
+ float aa = clamp(.67*fwidth(skin),.025,.23);
+ // Keep the sunlit edge narrow as the darker core pulls free.
+ float gleam = abs(y-.33+.05*sin(7.*p.x+jet.z*2.7));
+ float light = clamp(.34-.39*y+slit+jet.z*.21,.05,1.);
+ vec3 col = mix(vec3(.023,.078,.006),vec3(.52,.82,.057),light);
+ float gloss = (1.-smoothstep(.01,.17+aa,gleam)) * smoothstep(.05,.46,u);
+ col = mix(col,vec3(.94,1.,.51),max(.66*gloss,.31*(1.-smoothstep(-.45,-.03,bead))));
+ col = mix(vec3(.032,.114,.018),col,1.-smoothstep(-.17,.09,skin));
+ float fade = .96 - .83*lock*(1.-smoothstep(.0,.77,u));
+ return vec4(col,fade*(1.-smoothstep(-aa,aa,skin)));
+}
+
 // Two pairs pull apart from the same socket before they are shed. Keep
 // light off the middle of the fan. Four world lanes mark actual danger.
 vec4 quillRack(vec2 p, float charge) {
