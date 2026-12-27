@@ -36,6 +36,7 @@ export interface RibbonSegmentSpec {
   capEnd?: boolean;
   inkWidth?: number;
   hdr?: number;
+  /** Seconds until onset. Negative values start an already moving stroke mid-sweep. */
   delay?: number;
   midRgb?: readonly [number, number, number];
   coreRgb?: readonly [number, number, number];

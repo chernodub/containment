@@ -1020,18 +1020,34 @@ export class AttackEffects {
       this.vfx.stamps.spawn({kind:StampKind.ShockRing,palette,x:p.x,y:DECK_Y_BURST,z:p.z,
         scale0:.56,scale1:reach*2.08,life:.29,hdr:.90,orient:StampOrient.Deck});
     }else if(id==='reaper'){
-      const steps=this.options.tier==='low'?15:34;
+      // The hook crosses the centre line on the hit tick. Start the
+      // streak partway through its sweep so the edge is already there.
+      const low=this.options.tier==='low', steps=low?24:34;
       const arc=this.clawArc;
       arc.length=0;
       for(let j=0;j<=steps;j++){
-        const t=j/steps, a=angle+(2*t-1)*shape.halfAngle;
-        const radius=reach*(.41+.36*Math.sin(Math.PI*t));
-        arc.push(p.x+radius*Math.cos(a),.25+.39*(1-t),p.z+radius*Math.sin(a));
+        const t=j/steps, side=2*t-1, a=angle+side*shape.halfAngle;
+        const radius=reach*(.962-(side<0?.69:.52)*side*side);
+        arc.push(p.x+radius*Math.cos(a),.12+.32*(1-t),p.z+radius*Math.sin(a));
       }
-      this.vfx.ribbons.polyline(arc,palette,.057,.218,.193,{
-        profile:RibbonProfile.HostileStrike,
-        orient:RibbonOrient.DeckAligned,headDurationFrac:.55,tailStartFrac:.095,hdr:.84,
+      this.vfx.ribbons.polyline(arc,palette,.074,.293,.21,{
+        profile:RibbonProfile.HostileStrike,orient:RibbonOrient.DeckAligned,
+        headDurationFrac:.445,tailStartFrac:.147,hdr:.84,delay:-.058,
       });
+      if(!low){
+        // A short whisker joins the cutting claw to the outer sweep,
+        // curling into it and dying before the follow-through.
+        arc.length=0;
+        for(let j=0;j<=10;j++){
+          const t=j/10, a=angle+(-.03+.16*t)*shape.halfAngle;
+          const radius=reach*(.435+.49*t*(2-t));
+          arc.push(p.x+radius*Math.cos(a),.12+.32*(1-t),p.z+radius*Math.sin(a));
+        }
+        this.vfx.ribbons.polyline(arc,palette,.048,.175,.127,{
+          profile:RibbonProfile.HostileStrike,orient:RibbonOrient.DeckAligned,
+          headDurationFrac:.585,tailStartFrac:.58,hdr:.73,delay:-.072,
+        });
+      }
     }else if(id==='harrier'){
       // Fold the wing trails into the point of the dive. Keep the outside
       // edges clear so the two safe flanks remain readable through release.
