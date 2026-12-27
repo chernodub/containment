@@ -305,3 +305,15 @@
   #overlay .debrief-panel.cf-ending .debrief-heading > div:has(.last-stand) { max-width: 78%; }
   #overlay .debrief-panel.cf-ending:has(.result-details[open]) .debrief-heading > div:has(.last-stand) { max-width: 100%; }
 }
+
+/* Let the memorial lead. Interaction immediately restores full contrast. */
+@media (prefers-reduced-motion: no-preference) {
+  #overlay .debrief-panel:has([data-ending=sacrifice]):not(:focus-within)
+    > :is(.hq-return,.result-actions):not(:hover) {
+    animation: memorial-return 2.4s ease-out backwards;
+  }
+}
+@keyframes memorial-return {
+  0%, 45% { opacity: .55; }
+  100% { opacity: 1; }
+}

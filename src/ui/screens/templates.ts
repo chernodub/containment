@@ -1409,12 +1409,16 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const report = complete ? undefined : incomingDamageReport(game, stats);
   const dialogue=game.campaign?pauseRoomRecords(game, playback):'';
   const folded=`${report?.details??''}${dialogue}${aside?.fold??''}${goalFirst}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
+  const milestone = !game.storyRoom || game.node.depth < 10 ? '' :
+    game.campaign?.authorized || game.node.templateId === 'overload-floor'
+      ? 'Both keys turned. The relays fell before overload locked.'
+      : 'New Earth received the warning. Meridian is still on course.';
   const heading = report ? `<div class="defeat-summary">
     <header class="defeat-scene">
       ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','defeat-marine')}
       <div class="defeat-location">
         <span class="defeat-label">Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}</span>
-        <h2>Expedition Lost</h2>
+        <h2>Expedition Lost</h2>${milestone ? `<span class="defeat-label">${milestone}</span>` : ''}
       </div>
       <dl class="defeat-stats">
         <div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
