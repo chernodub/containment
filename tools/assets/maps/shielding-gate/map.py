@@ -57,3 +57,9 @@ FINISHES = {
 }
 
 PARTS = ['deck', 'slide', 'loader', 'lock', 'cover', 'hull', 'growth', 'regulator']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (807, 460, 148, 23, 714, 0.74),  # Overhead teeth of the field generator
+    (444, 684, 74, 13, 348, 0.5),  # Low light over the stranded truck
+]

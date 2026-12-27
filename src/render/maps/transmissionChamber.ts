@@ -288,6 +288,7 @@ export const transmissionChamber:MapBuilder=plan=>{
  return {
   // The dish glazing projects across the receiver. The outer arms remain in eclipse.
   deckLight:{
+   beyond:0xb7fff9,
    shade:0x38455b,
    pools:[[345,579,236,213,0x96532a],[926,573,258,277,0x376785],[978,222,179,234,0x55528b],[978,914,205,296,0x57417a]],
    beams:[[510,299,771,937,424,3,0x69a1c9]],

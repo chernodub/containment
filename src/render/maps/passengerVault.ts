@@ -142,6 +142,7 @@ export const passengerVault:MapBuilder=plan=>{
  return {
   // Light escapes sideways from both tiers. The dark gap marks the stripped rack.
   deckLight:{
+   beyond:0xffc380,
    shade:0x39495d,
    pools:[[355,468,242,418,0x174e76],[800,430,185,304,0x505042],[550,895,429,240,0x306771],[546,134,224,222,0x925429]],
    beams:[[344,870,144,1310,164,3,0x52859a],[752,848,922,1220,165,3,0x427192]],

@@ -187,6 +187,7 @@ export const coolantPlant:MapBuilder=plan=>{
  return {
   // Soft green return from flooded sumps with hard slats across the only dry crossing.
   deckLight:{
+   beyond:0x84c6ff,
    shade:0x354b53,
    pools:[[424,615,329,353,0x20604b],[921,374,412,284,0x296961],[855,843,329,228,0x185745],[132,601,220,214,0x864723]],
    beams:[[1133,407,620,767,240,4,0x8db073]],

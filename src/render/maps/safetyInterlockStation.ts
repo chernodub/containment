@@ -258,6 +258,7 @@ export const safetyInterlockStation:MapBuilder=plan=>{
  return {
   // Brass reflection on the protected side. Cool work light on the patrol path.
   deckLight:{
+   beyond:0x87ffde,
    shade:0x454452,
    pools:[[734,540,326,342,0x76451a],[816,695,237,184,0x9b6829],[234,426,248,382,0x375d62],[744,150,452,157,0x4d553d]],
    beams:[[1178,347,860,691,195,3,0x8b7b55]],

@@ -77,17 +77,43 @@ function bake(plan:MapPlan,light:DeckLight){
  return map;
 }
 
-type Binding={map:{value:T.Texture};scale:{value:T.Vector2}};
+type Binding={
+ map:{value:T.Texture};scale:{value:T.Vector2};
+ sill:{value:T.Vector4};spill:{value:T.Vector4};
+};
+
+/** The objective can be a long way in front of the actual doorway. Sample
+ * the two pivots instead. This follows the hand-cranked lift, too, including
+ * a partial turn, a skip, or a cached room coming back with motion reduced. */
+function threshold(root:T.Group,side:MapPlan['exit']['side'],color:number,field:Binding){
+ const a=root.getObjectByName('door-left'),b=root.getObjectByName('door-right');
+ if(!a||!b)return;
+ const x=(a.position.x+b.position.x)/2,z=(a.position.z+b.position.z)/2;
+ const along=side==='north'||side==='south'?'x':'z';
+ const closed=b.position[along]-a.position[along];
+ const sign=side==='west'||side==='north'?1:-1;
+ field.sill.value.set(x,z,along==='z'?sign:0,along==='x'?sign:0);
+ const tint=new T.Color(color).multiplyScalar(2.45);
+ field.spill.value.set(tint.r,tint.g,tint.b,0);
+ return ()=>{field.spill.value.w=Math.max(0,(b.position[along]-a.position[along]-closed)/2);};
+}
+
 const bindings=new WeakMap<T.Material,Binding>();
 
 /** One texture per prepared room, including inactive rooms. The binding is
  * material-local: warming or restoring another room can't change its light. */
 export function lightDeck(plan:MapPlan,scene:ReturnType<MapBuilder>):MapScene{
  const map=bake(plan,scene.deckLight);
- const field={map:{value:map},scale:{value:new T.Vector2(32/plan.width,32/plan.height)}};
+ const field:Binding={
+  map:{value:map},scale:{value:new T.Vector2(32/plan.width,32/plan.height)},
+  sill:{value:new T.Vector4(0,0,0,0)},spill:{value:new T.Vector4(0,0,0,0)},
+ };
+ let sampleDoor:ReturnType<typeof threshold>;
  return {
   ...scene,deckTexture:map,
   ready:scene.ready.then(async()=>{
+   const color=scene.deckLight.beyond;
+   if(color!==undefined)sampleDoor=threshold(scene.root,plan.exit.side,color,field);
    let png:string|undefined;
    scene.root.traverse(o=>{
     if(o.userData.deckOcclusion){
@@ -113,6 +139,11 @@ export function lightDeck(plan:MapPlan,scene:ReturnType<MapBuilder>):MapScene{
     map.needsUpdate=true;
    }
   }),
+  update(frame){
+   const moved=scene.update(frame);
+   if(moved)sampleDoor?.();
+   return moved;
+  },
   dispose(){map.dispose();scene.dispose();},
  };
 }

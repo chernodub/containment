@@ -33,3 +33,9 @@ FINISHES = {
 }
 
 PARTS = ['deck', 'hull', 'drive', 'branch', 'sleeve', 'service', 'basins', 'locks', 'return_valve']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (1133, 407, 197, 27, 812, 0.75),  # Slatted covers above the dry crossing
+    (476, 452, 113, 24, 496, 0.69),  # West column over the intake
+]

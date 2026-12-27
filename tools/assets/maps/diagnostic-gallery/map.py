@@ -34,3 +34,9 @@ FINISHES = {
 }
 
 PARTS = ['ship', 'bench', 'instruments', 'locks', 'cell', 'gallery', 'radiograph']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (293, 414, 79, 31, 660, 0.67),  # Cutaway on the west wall
+    (635, 426, 151, 29, 643, 0.54),  # Fan of light from the instrument bench
+]

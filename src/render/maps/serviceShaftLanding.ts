@@ -244,6 +244,7 @@ export const serviceShaftLanding:MapBuilder=plan=>{
  return {
   // Brake light over the well. A cold cage shadow cuts across the narrow span.
   deckLight:{
+   beyond:0xffd085,
    shade:0x324158,
    pools:[[883,530,303,240,0x775135],[298,587,306,364,0x284058],[795,215,500,174,0x193457],[834,898,489,203,0x28385c]],
    beams:[[1053,387,584,854,308,3,0x5883b5],[153,416,495,641,158,1,0x99492c]],

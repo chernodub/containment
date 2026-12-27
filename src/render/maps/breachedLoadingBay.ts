@@ -58,6 +58,7 @@ export const breachedLoadingBay:MapBuilder=plan=>{
  return {
   // Starlight through the graft fans over the apron between two red dock lamps.
   deckLight:{
+   beyond:0x85d7ff,
    shade:0x42425c,
    pools:[[906,412,325,227,0x504880],[323,393,277,274,0x89251b],[1265,478,284,223,0x732024],[706,868,408,173,0x334a60]],
    beams:[[989,305,557,911,390,3,0x719ccf]],

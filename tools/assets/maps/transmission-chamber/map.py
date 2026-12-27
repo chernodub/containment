@@ -28,3 +28,9 @@ FINISHES = {
 
 PARTS = ['antenna', 'deck', 'hull', 'locks', 'receiver', 'aperture', 'machinery',
          'service', 'returns', 'recess', 'watch', 'conduits', 'matcher']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (510, 299, 149, 25, 917, 0.84),  # Daylight from the array window
+    (1127, 500, 86, 17, 355, 0.55),  # Niche at the other end of the sight line
+]

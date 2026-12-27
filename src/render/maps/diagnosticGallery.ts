@@ -243,6 +243,7 @@ export const diagnosticGallery:MapBuilder=plan=>{
  return {
   // A blue cutaway reflection crosses the probe benches and dies on the test cell.
   deckLight:{
+   beyond:0xffbf77,
    shade:0x3e4955,
    pools:[[340,399,313,232,0x427fa3],[530,748,242,188,0x874c22],[832,135,263,210,0x377580]],
    beams:[[635,426,973,871,402,2,0x579194],[460,279,793,168,173,1,0x8f5429]],

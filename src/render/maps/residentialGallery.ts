@@ -231,6 +231,7 @@ export const residentialGallery:MapBuilder=plan=>{
  return {
   // Three tungsten doorways cast different lengths of light onto the unpowered street.
   deckLight:{
+   beyond:0xffae75,
    shade:0x404d63,
    pools:[[436,748,309,246,0x6a3718],[990,208,484,238,0x66371d],[1398,553,237,192,0x2d6872]],
    beams:[[680,269,837,748,134,1,0xa06036],[1023,249,934,599,129,2,0xb06424],[1326,276,1141,701,126,1,0x8e4523]],

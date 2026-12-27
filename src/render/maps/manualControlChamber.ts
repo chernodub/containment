@@ -321,6 +321,7 @@ export const manualControlChamber:MapBuilder=plan=>{
  return {
   // A single reading lamp catches the empty chair. A thin blue return outlines the isolator.
   deckLight:{
+   beyond:0xff884b,
    shade:0x3d4159,
    pools:[[369,397,236,224,0xa7602c],[729,350,184,248,0x33628c],[542,133,230,182,0x504869]],
    beams:[[178,343,424,598,126,1,0x865032]],

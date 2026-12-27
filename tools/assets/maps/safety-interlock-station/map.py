@@ -35,3 +35,9 @@ FINISHES = {
     'sleeper': ('glow', 0x50CAD1),
 }
 PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments', 'bolts', 'archive', 'accumulator', 'repairs', 'escapement']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (803, 636, 96, 16, 425, 0.78),  # Lamp over the record
+    (196, 401, 111, 12, 538, 0.74),  # Side light over the latch
+]

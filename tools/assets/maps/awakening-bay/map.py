@@ -34,3 +34,10 @@ FINISHES = {
 }
 
 PARTS = ["floor", "pod", "gantry", "well", "hall", "medical", "walls", "hatches", "cradles", "west", "door", "litter"]
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (1171, 256, 400, 35, 815, 0.77),  # Morning lamp over the litter
+    (531, 531, 134, 30, 287, 0.57),  # Open pod
+    (1136, 944, 288, 36, 448, 0.58),  # Walking rails
+]

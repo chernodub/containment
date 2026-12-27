@@ -162,6 +162,7 @@ export const shieldingGate:MapBuilder=plan=>{
  return {
   // Violet light from the pinch reaches the last barricade. Beyond the breach is clean steel.
   deckLight:{
+   beyond:0xc5bdff,
    shade:0x414462,
    pools:[[728,548,353,210,0x6935a9],[760,220,375,223,0x426681],[873,821,324,213,0x86432b],[280,847,228,208,0x36475b]],
    beams:[[807,460,547,962,235,2,0x967ad3]],

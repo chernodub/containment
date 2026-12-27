@@ -145,6 +145,7 @@ export const awakeningBay:MapBuilder=plan=>{
  return {
   // The hoist throws three cold panes across the thaw rail. The therapy lamp stays warm.
   deckLight:{
+   beyond:0x85dcff,
    shade:0x424f60,
    pools:[[540,514,335,220,0x36628e],[1036,264,238,361,0x633117],[1040,740,290,378,0x291e14]],
    beams:[[373,421,749,957,335,3,0x537899],[1240,126,816,485,170,2,0x904d1b]],

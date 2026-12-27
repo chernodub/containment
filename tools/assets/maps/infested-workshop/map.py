@@ -43,3 +43,9 @@ FINISHES = {
 
 PARTS = ['deck', 'lift', 'mill', 'benches', 'hull', 'tram', 'tooling', 'extractor', 'workholding', 'finishing',
          'cooling_rack']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (401, 173, 164, 18, 747, 0.75),  # Louvers above the casting table
+    (983, 427, 107, 20, 768, 0.67),  # Coolant spill from the stock bed
+]

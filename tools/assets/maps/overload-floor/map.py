@@ -22,3 +22,9 @@ FINISHES = {
 }
 
 PARTS = ['deck', 'reactor', 'leaves', 'hull', 'well', 'bus', 'service', 'magazines', 'busbar']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (1028, 325, 171, 24, 696, 0.49),  # Cold gantry above the last bank
+    (630, 527, 118, 22, 737, 0.86),  # Heat rising out of the open bore
+]

@@ -30,3 +30,10 @@ FINISHES = {
 }
 
 PARTS = ["floor", "service", "pods", "chasm", "walls", "hatches", "props", "door", "winch"]
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (344, 870, 142, 24, 642, 0.59),  # Lower tier, port refrigeration banks
+    (752, 848, 142, 21, 573, 0.71),  # Starboard light over the empty clamp
+    (560, 83, 141, 16, 317, 0.58),  # North return lamp
+]

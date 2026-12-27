@@ -45,6 +45,7 @@ export const freightHold:MapBuilder=plan=>{
  return {
   // The gantry splits the sodium light. The port chute stays cold.
   deckLight:{
+   beyond:0x93c9ff,
    shade:0x494555,
    pools:[[830,657,345,306,0x854020],[260,466,234,300,0x275877],[981,244,374,171,0x57321c]],
    beams:[[532,88,896,941,338,3,0xae6b2b],[322,193,501,645,156,2,0x804322]],

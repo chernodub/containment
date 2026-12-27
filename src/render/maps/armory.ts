@@ -45,6 +45,7 @@ export const armory:MapBuilder=plan=>{
  return {
   // Light leaks between the teeth of the vault and catches the press shavings.
   deckLight:{
+   beyond:0xff9c4a,
    shade:0x38485b,
    pools:[[435,409,277,224,0x85542b],[914,350,240,301,0x794b20],[774,134,184,158,0x674634]],
    beams:[[145,432,661,615,243,3,0x719cb8],[938,439,700,721,173,2,0x865933]],

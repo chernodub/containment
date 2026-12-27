@@ -37,3 +37,9 @@ FINISHES = {
 }
 
 PARTS = ['deck', 'span', 'well', 'hull', 'gallery', 'brake', 'hoist', 'car', 'eye', 'governor', 'outlets']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (1053, 387, 144, 26, 679, 0.75),  # Lift cage light
+    (153, 416, 91, 16, 457, 0.72),  # Side light at the brake
+]

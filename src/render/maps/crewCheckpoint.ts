@@ -46,6 +46,7 @@ export const crewCheckpoint:MapBuilder=plan=>{
  return {
   // Crossed beams from the watch and the fallen flood. The rear approach is in shadow.
   deckLight:{
+   beyond:0xffcda2,
    shade:0x394759,
    pools:[[636,688,320,220,0x40525d],[1049,215,203,177,0x856439],[1188,532,220,170,0x6a401b]],
    beams:[[832,472,312,313,196,2,0x98afb2],[277,556,528,899,136,1,0xb5723b],[248,509,18,661,91,3,0xbae8ff]],

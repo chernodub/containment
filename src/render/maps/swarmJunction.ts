@@ -146,6 +146,7 @@ export const swarmJunction:MapBuilder=plan=>{
  return {
   // Warm tram windows rake the boarding edge. Cold light returns from the split tendon.
   deckLight:{
+   beyond:0xbb9bff,
    shade:0x514054,
    pools:[[385,440,378,248,0x9a3e22,-.33],[1008,476,278,314,0x236954],[877,131,231,236,0x6b5488],[377,752,284,197,0x612439]],
    beams:[[326,375,534,793,269,4,0xc7662c]],

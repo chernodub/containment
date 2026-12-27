@@ -375,6 +375,7 @@ export const communalAtrium:MapBuilder=plan=>{
  return {
   // Sunset reaches under the crown. The four exposed canals return a cooler light.
   deckLight:{
+   beyond:0xbee5ff,
    shade:0x50455b,
    pools:[[533,561,284,352,0x1f5854],[854,725,289,330,0x194f45],[663,128,175,236,0x98814a],[343,800,255,262,0x804523],[1106,620,218,343,0x4d3025]],
    beams:[[1129,266,630,1017,530,4,0xba6737],[567,199,164,784,228,2,0x894026]],

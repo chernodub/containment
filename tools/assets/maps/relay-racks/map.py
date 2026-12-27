@@ -23,3 +23,10 @@ FINISHES = {
 }
 
 PARTS = ['deck', 'skin', 'plenum', 'locks', 'banks', 'trunk', 'splice', 'signals', 'shutter', 'patch_bay']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (973, 85, 131, 32, 635, 0.64),  # Live bank over the cable trench
+    (753, 420, 72, 17, 357, 0.69),  # Light on the cut splice
+    (424, 728, 94, 15, 523, 0.75),  # Status lamps along the return
+]

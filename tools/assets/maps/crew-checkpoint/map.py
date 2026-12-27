@@ -23,3 +23,10 @@ FINISHES = {
 }
 
 PARTS = ["deck", "hull", "gate", "equipment", "shields", "reload", "plenum", "floodlight"]
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (822, 364, 96, 11, 483, 0.73),  # Searchlight on the watch platform
+    (312, 644, 74, 10, 377, 0.68),  # Portable flood beside the barrier
+    (1236, 486, 154, 17, 435, 0.45),  # Inspection light through the far grille
+]

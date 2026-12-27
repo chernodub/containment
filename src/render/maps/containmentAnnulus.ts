@@ -161,6 +161,7 @@ export const containmentAnnulus:MapBuilder=plan=>{
  return {
   // The shield reflects across the inside lane. The berth repeater stands in a cooler pool.
   deckLight:{
+   beyond:0xffcf9f,
    shade:0x444662,
    pools:[[572,451,403,402,0x7546a9],[228,319,197,222,0x377781],[955,439,155,201,0x967050],[586,245,325,158,0x5683a6]],
   },

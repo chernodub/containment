@@ -89,6 +89,11 @@ function rolledSteel(mill:number,load:Load){
        +.55*spread(plan-vec2(1040.,360.),vec2(144.,124.));
    float contact=spread(plan-vec2(1115.,644.),vec2(145.,85.))
        +spread(plan-vec2(669.,257.),vec2(100.,114.));
+   // The open copper straps on the north carriage end at the porcelain
+   // return. Their light rolls over the brushed steel beside each rail.
+   vec2 strap=abs(plan-vec2(770.,274.));
+   float reflection=spread(vec2(max(0.,strap.x-31.),strap.y-17.2),vec2(67.,53.));
+   contact+=reflection*(.62+.72*brush);
    totalEmissiveRadiance+=vec3(.09,.034,.012)*well;
    totalEmissiveRadiance+=radiance(plan)*(.18*well+.15*hotEdge+.09*contact)*(.69+.46*grainValue);
  `);

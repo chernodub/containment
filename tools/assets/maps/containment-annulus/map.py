@@ -49,3 +49,9 @@ FINISHES = {
 }
 
 PARTS = ['core', 'shield', 'gallery', 'reader', 'lock', 'deck', 'inductor']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (572, 451, 159, 26, 791, 0.82),  # Return from the upper shield
+    (228, 319, 105, 13, 382, 0.55),  # Berth repeater
+]

@@ -37,6 +37,8 @@ export type DeckLight=Readonly<{
  shade:number;
  pools:readonly DeckPool[];
  beams?:readonly DeckBeam[];
+ /** Light from the next compartment, admitted through the exit leaves. */
+ beyond?:number;
 }>;
 
 export type MapFrame=Readonly<{

@@ -88,12 +88,29 @@ surfaces count more than distant ones and the ray ends at 2.4 m. Moving groups, 
 and glow faces leave the field open. Keep doors and moving lifts in their pivot groups
 so the open position has no baked shadow from the closed one.
 
+For a fixed work light or a high window, the optional `AREA_LIGHTS` in
+`map.py` casts a soft shadow from the same geometry. For example, the
+morning lamp over the litter is `(1171, 256, 400, 35, 815, .77)`. The first
+two values are its position on the plan. Then come height above the deck,
+radius of the luminous face and horizontal reach, all in plan units. The last
+value is the fraction of light it supplies at its centre. Place the disc
+below its housing so it can see the floor. Each probe samples 32 points on
+the disc. The four probes in a square use different parts of a 128-point
+pattern. A filter blends their results into the same greyscale image as the
+contact shadows.
+
 In the scene's `deckLight`, set a base shade, then place the light pools and panes
 in **plan units**. Pool sizes are radii. Angles are in radians. A beam runs from the
 first point to the second. RGB values are linear gains with `0x707070` neutral.
 [deckLight.ts](../../../src/render/maps/deckLight.ts) folds the occlusion into that
 field before readiness. Only the upward surfaces near deck level receive it. The field
 belongs to the prepared room and remains the same on High and Low.
+
+Set `deckLight.beyond` to the colour of the compartment on the other side of a
+sliding door. The light spreads onto the threshold as the leaves separate.
+Keep the `door-left` and `door-right` pivots symmetric about the opening, in
+room space. Their actual travel sets the opening, even when a crank controls
+the door. The objective coordinates can sit well inside the room.
 
 ## Checking the packed room
 

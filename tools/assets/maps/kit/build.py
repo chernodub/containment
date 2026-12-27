@@ -42,7 +42,7 @@ def load(path):
     return module
 
 
-def build(map_id, parts=None):
+def build(map_id, parts=None, *, bake=False):
     """Empty the scene and build the named parts, or all of them. Returns the objects."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     info = MAPS / map_id / "map.py"
@@ -56,7 +56,13 @@ def build(map_id, parts=None):
         started = time.time()
         load(MAPS / map_id / "parts" / f"{name}.py").build(kit)
         print(f"  {name}: {time.time() - started:.1f} s")
-    return kit.finish()
+    objects = kit.finish()
+    if bake:
+        bpy.context.view_layer.update()
+        mask = deck_occlusion(objects, getattr(info, "AREA_LIGHTS", ()))
+        if mask:
+            bpy.context.scene["deckOcclusion"] = mask
+    return objects
 
 
 def export(objects, path, *, vertex_color="MATERIAL"):
@@ -81,13 +87,9 @@ if __name__ == "__main__":
     if not args:
         sys.exit("Usage: blender -b -P build.py -- <map>")
     try:
-        objects = build(args[0])
+        objects = build(args[0], bake=True)
         if not objects:
             sys.exit(f"{args[0]}/map.py lists no PARTS yet")
-        bpy.context.view_layer.update()
-        mask = deck_occlusion(objects)
-        if mask:
-            bpy.context.scene["deckOcclusion"] = mask
         export(objects, ROOT / "public/assets/maps" / f"{args[0]}.glb")
     except Exception:
         import traceback

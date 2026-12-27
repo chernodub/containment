@@ -140,6 +140,7 @@ export const infestedWorkshop:MapBuilder=plan=>{
  return {
   // The copying bed and still-live bench lights fight the green vat glow.
   deckLight:{
+   beyond:0xff9968,
    shade:0x454256,
    pools:[[608,338,326,277,0x855139],[983,427,302,255,0x256654],[493,699,296,267,0x6a293c],[1223,557,205,163,0x678550]],
    beams:[[401,173,722,634,263,3,0x93a366]],

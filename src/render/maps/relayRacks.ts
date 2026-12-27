@@ -108,6 +108,7 @@ export const relayRacks:MapBuilder=plan=>{
  return {
   // The live navigation bank lights the cross aisle. The splice is the only warm source.
   deckLight:{
+   beyond:0x9aceff,
    shade:0x38415c,
    pools:[[762,485,273,179,0x995329],[290,577,215,356,0x206770],[391,118,243,174,0x599180],[884,782,327,244,0x36466d]],
    beams:[[973,85,1105,626,304,4,0x4c9586],[282,721,608,840,138,2,0x337486]],

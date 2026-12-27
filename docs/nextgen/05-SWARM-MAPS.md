@@ -12,6 +12,10 @@ Three ideas informed the layouts.
 
 A hatch has two locations. The opening is part of the model. The landing is where the encounter places arrivals, normally 56 game units in front of the opening. The warning reads pending arrivals from the simulation. Moving a light or turning down motion can never change a hit.
 
+Watch the shadows as the marine passes a machine. In the Atrium, light passes between branches and breaks across the path. In the hold, a high sodium lamp throws the shape of the tow head onto the turning lane. The models carry these shadows so the same cues survive on Low.
+
+At an open lock, the next room colours the threshold. In Awakening Bay, cold blue from the passenger vault cuts into the amber recovery hall. At the last pressure door the light comes from two hot conductors beneath the inspection covers. The gap between the moving leaves sets the width of the light, including while the marine cranks the lift by hand.
+
 ## The twenty story rooms
 
 The [map plan](../../src/game/maps/contract.ts) names pairs of hatches in wave order. The third value in each pair is how many crawlers enter before the group switches sides. The [director](../../src/game/waves/EncounterDirector.ts) resolves named entries against the open breaches. If one is closed, the original seeded split takes over for that wave. At Service Shaft Landing, the two side galleries take priority to avoid a long detour around the lift. The strip beneath each gallery vents pressure opposite the actual landing. If all three positions on the rail are blocked, the group can enter at its assigned hatch. The opening, scripted packs, counts, timing and encounter rewards keep their own rules. Awakening Bay retains its tutorial.
