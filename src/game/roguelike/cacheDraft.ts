@@ -401,7 +401,8 @@ function draftDivision(build: BuildState, division: CoreDivisionId, context: Cac
   }
   // A Tactical whose headline needs a status the build cannot apply yet (Flashfire without burn) is shown a card that supplies it.
   const need = !context.bonus && statusSupplier(build) === division ? STARTER_NEEDS[kitOf(build).tactical!] : undefined;
-  if (need) take(pool.filter(({ offer }) => !isCapstone(offer) && canApply(applyOffer(build, { ...offer, tier: 0 }), need.status)));
+  if (need) take(pool.filter(({ offer }) => !isCapstone(offer) && keepsTools(build, offer) &&
+    canApply(applyOffer(build, { ...offer, tier: 0 }), need.status)));
   const emptyCores = pool.filter(({ offer }) => trulyEmpty(build, offer));
   if (emptyCores.length) take(emptyCores);
   // A capstone only ever arrives through this roll, so its odds stay readable: Singular first, then Cross-link.
@@ -449,16 +450,19 @@ function unfittedAugments(build: BuildState, depth: number): Candidate[] {
  * augment for one, which changes the button the player already likes, then a Logistics move.
  */
 function lateHold(build: BuildState, depth: number, deep: boolean): Candidate[] {
-  const unfitted = unfittedAugments(build, depth);
+  const unfitted = unfittedAugments(build, depth).filter(({ offer }) => keepsTools(build, offer));
   if (unfitted.length || !deep) return unfitted;
   const equipped = new Set(equippedAbilities(build).map(abilityKey));
-  const second = CORE_DIVISION_IDS.flatMap((id) => boonCandidates(build, id, depth)).filter(({ offer }) => offer.class === 'augment' && !!BOON_META[offer.mutation!]?.needs?.some((key) => equipped.has(key)));
+  const second = CORE_DIVISION_IDS.flatMap((id) => boonCandidates(build, id, depth)).filter(({ offer }) =>
+    offer.class === 'augment' && keepsTools(build, offer) && !!BOON_META[offer.mutation!]?.needs?.some((key) => equipped.has(key)));
   return second.length ? second : boonCandidates(build, 'logistics', depth).filter(({ offer }) => LATE_MOVES.includes(offer.mutation!));
 }
 /** Transformative augments the kit can take now, in slot order. `tieSeed` rotates the choices within a slot. */
 export function legalTransformativeAugments(build: BuildState, tieSeed?: number): AugmentId[] {
   const kit = kitOf(build);
-  const legal = TRANSFORMATIVE_AUGMENT_IDS.filter((id) => !TRANSFORMATIVE_AUGMENT_PAIRS[BOON_META[id]!.division as RigId].some((other) => build.mutations.includes(other)) && requirementsMet(id, build));
+  const legal = TRANSFORMATIVE_AUGMENT_IDS.filter((id) =>
+    !TRANSFORMATIVE_AUGMENT_PAIRS[BOON_META[id]!.division as RigId].some((other) => build.mutations.includes(other)) &&
+    requirementsMet(id, build) && (!build.stationCards?.length || isValidBuildState({...build, mutations: [...build.mutations, id]})));
   return (['tactical', 'power', 'dash', 'overdrive'] as const).flatMap((slot) => {
     const choices = legal.filter((id) => kit[slot] && BOON_META[id]?.needs?.includes(abilityKey(kit[slot]!)));
     if (tieSeed === undefined || choices.length < 2) return choices;
@@ -663,6 +667,7 @@ function holdLateMove(build: BuildState, context: CacheContext, offers: DraftOff
       const take = drawer(random, context.exclude ?? [], picked);
       while (take(candidates)) {
         const card = picked.at(-1)!;
+        if (!keepsTools(build, card)) continue;
         const tier = scalable(card) ? cardTier(random, card, context) : card.replaces ? 1 : 0;
         const next = { ...card, tier };
         if (lockout && !levelableKeys(applyOffer(build, next)).length) continue;
@@ -700,6 +705,8 @@ function partCandidates(build: BuildState, link: StationLinkId, depth: number, e
     ...(partner === 'logistics' ? [] : coreCandidates(build, partner)),
     ...boonCandidates(build, partner, depth).filter(({ offer }) => !isCapstone(offer)),
   ].filter(({ offer }) => {
+    // A follow-up preview fits each part before the final spread can replace unusable cards.
+    if (!keepsTools(build, offer)) return false;
     let next = applyOffer(build, { ...offer, tier: 0 });
     // A recipe that names a fit is supplied by the card that can take it.
     for (const requirement of definition.requiresAll)
