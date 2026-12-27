@@ -135,7 +135,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   game.update=(dt,input)=>{nativeRealtimeUiDt=null;if(!realtime||nativeInput&&!canStepNative())return;if(nativeInput){const intent=input??nativeRead!();nativeRealtimeUiDt=dt/1000;if(presentationEnabled&&presentation)presentation.step(dt,intent,update);else update(dt,intent);}else update(dt,controls);};
   renderer.render=(g,dt,menu,frameMs,fastDisplay)=>{render(g,realtime?dt:0,menu,realtime?frameMs:undefined,fastDisplay);if(realtime){const uiDt=nativeInput?(canStepNative()?nativeRealtimeUiDt??0:0):dt;nativeRealtimeUiDt=null;advanceUi(uiDt);}};
   game.hurt=(amount,origin,source={source:'scripted'},guardian,fatalOwner)=>{
-    if(!immune)hurt(Number.isFinite(amount)?amount*incomingDamageScale:amount,origin,source,guardian,fatalOwner);
+    if(!immune)return hurt(Number.isFinite(amount)?amount*incomingDamageScale:amount,origin,source,guardian,fatalOwner);
   };
  }
  const refresh=()=>{render(game,0,game.status==='menu');sync();advanceUi(0);};
