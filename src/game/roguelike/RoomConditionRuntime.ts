@@ -89,9 +89,9 @@ export class RoomConditionRuntime {
     }
   }
 
-  get ventLive(){const t=this.elapsed%12000;return this.elapsed>=12000&&t<2500;}
-  get ventWarning(){return this.elapsed%12000>=10500;}
-  get conduitLive(){return this.elapsed%4000>=3000;}
+  get ventLive(){const t=this.elapsed%12000;return this.condition.id==='vent'&&this.elapsed>=12000&&t<2500;}
+  get ventWarning(){return this.condition.id==='vent'&&this.elapsed%12000>=10500;}
+  get conduitLive(){return this.condition.id==='conduit'&&this.elapsed%4000>=3000;}
   get countdown(){
     switch(this.condition.id){
       case 'vent':return this.ventLive?2500-this.elapsed%12000:12000-this.elapsed%12000;
