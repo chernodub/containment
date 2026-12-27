@@ -1,4 +1,3 @@
-import {hasClearExpeditionShot} from './game/world/expeditionGeometry';
 import {aimPointer} from './aimPointer';
 import {ranged} from './game/enemies/speciesTactics';
 import type {DepthGame,GameInput} from './DepthGame';
@@ -106,7 +105,7 @@ export class InputController {
      if(!(enemy&&ranged(enemy.type)||enemy?.pendingAttack||enemy?.chargeMs||
       enemy?.meleePhase==='windup'||enemy?.meleePhase==='strike'||t.id===-1))continue;
     }
-    if(!hasClearExpeditionShot(this.game.geometry,player,t))continue;
+    if(!this.game.hasClearShot(player,t))continue;
     nearest=distance;selectedId=t.id;angle=Math.atan2(dy,dx);
    }
   }

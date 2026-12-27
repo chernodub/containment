@@ -1804,6 +1804,7 @@ export class DepthRenderer {
    this.tumbles.get(e.id)?.restore(model);
    const position=this.motion.enemy(e);
    model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);
+   if(e.fodder&&swarms(e.type))this.actorPool.setSwarmBite(model,!!e.strongBite,e.meleePhase==='windup'?e.meleeProgress:0);
    const distanceToSuit=blackout?Math.hypot(e.x-p.x,e.y-p.y):0;
    model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(distanceToSuit,170,260):1);
    // Catch the edges of overlapping shells in the suit lamp. Keep the falloff
@@ -1931,7 +1932,7 @@ export class DepthRenderer {
    }
    for(const b of game.bullets)if(b.kind==='grenade'){
     const position=this.motion.projectile(b);
-    this.contacts.add(position.x/UNIT,position.y/UNIT,.21+.045*grenadeHeight(b.life));
+    this.contacts.add(position.x/UNIT,position.y/UNIT,.21+.045*grenadeHeight(b.life,b.supportingCover?.coverHeightM));
    }
    for(const c of this.corpses){
     if(!blackout&&this.contacts.brood.add(c.model,.92*(1-corpseFade(c))))continue;
@@ -2092,7 +2093,7 @@ export class DepthRenderer {
    else if(id==='plasma'){if(plasmaCount>=160)continue;poolMesh=this.plasmaMesh;slot=plasmaCount;}
    else{if(bulletCount>=320)continue;poolMesh=this.bulletMesh;slot=bulletCount;}
    const position=this.motion.projectile(b);
-   this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life):b.visualMuzzle?.y??.95,position.y/UNIT);
+   this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life,b.supportingCover?.coverHeightM):b.visualMuzzle?.y??.95,position.y/UNIT);
    this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);
    const heat=T.MathUtils.clamp(b.request.heatFraction??0,0,1);
    const spec=b.kind==='player'?b.request.spec:undefined;

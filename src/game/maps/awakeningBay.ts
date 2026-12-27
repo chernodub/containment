@@ -23,7 +23,7 @@ export const AWAKENING_BAY=defineMap({
  // The guard rail around the well. The opening itself sits one kerb further in.
  pits:[[[304,290],[790,290],[790,520],[304,520]]],
  // Two banks of empty cradles with the porters' way between them.
- cover:[[298,730,186,110],[642,730,158,110]],
+ cover:[[298,730,186,110,.8],[642,730,158,110,.8]],
  solids:[
   // The gantry's legs, parked on their rails at both ends of the well.
   [274,398,30,122],[790,398,30,122],

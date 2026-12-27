@@ -107,6 +107,7 @@ export class FieldworksRuntime implements StationHandler {
   private pileDriver(site:Post, actorId:number, now:number, host:StationHost): void {
     const seed = host.targets().find(t => t.id === actorId && t.health > 0 && !t.arrivalProtected);
     if (!seed) return;
+    const stopped = host.controlLaunch(actorId);
     this.pileReadyAt = now + pile.cooldown;
     site.firedAt = now;
     const others = host.targets().filter(t => t.id > 0 && t.id !== seed.id && t.health > 0 && !t.arrivalProtected &&
@@ -124,7 +125,7 @@ export class FieldworksRuntime implements StationHandler {
       }
     }
     host.effect('impact', site.at, undefined, pile['blast radius'], 340);
-    host.settled({ link: 'pile-driver', outcome: `Stopped launch, hit ${Math.min(4, hit.length)}`, shotId,
+    host.settled({ link: 'pile-driver', outcome: `${stopped ? 'Stopped launch, hit' : 'Hit'} ${Math.min(4, hit.length)}`, shotId,
       origin: { x: site.at.x, y: site.at.y }, endpoint: { x: seed.x, y: seed.y }, recipients: hit.map(t => t.id), points, chilled: 0, damage });
   }
 

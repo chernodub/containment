@@ -90,6 +90,17 @@ export class ActorPool {
   model.springs?.setMass(model.bodyClass.kg);
   return model;
  }
+ /** Apply the warning pose relative to the original rig every frame. A
+  * recycled swarm actor can change both size and bite on the next borrow. */
+ setSwarmBite(model:ActorModel,strong:boolean,windup:number){
+  const baseline=this.baselines.get(model);
+  if(!baseline)return;
+  const scale=model.root.scale.copy(baseline.rootScale).multiplyScalar(FODDER_VISUAL_SCALE);
+  if(strong){
+   scale.x*=1.24;
+   scale.y*=1.24+.22*windup;
+  }
+ }
  release(model:ActorModel){
   model.root.removeFromParent();const key=this.keys.get(model)?.key;if(!key){disposeModel(model.root);return;}
   const list=this.free.get(key)??[];if(list.includes(model))return;

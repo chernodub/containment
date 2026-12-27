@@ -55,6 +55,7 @@ export interface StationHost {
   deckPaid(card: 'return-pad'|'cold-crossing', at: Point, outcome: string, recipients: readonly number[], frozen: number, points: readonly Point[]): void;
   strike(card: StationCardId, target: MutationTarget, damage: number): {damage: number; died: boolean};
   stagger(target: MutationTarget, duration: number): boolean;
+  controlLaunch(id:number, velocity?:Point):boolean;
   launch(target: MutationTarget, velocity: Point): boolean;
   /** An ordinary burn set by a station link. True when the body was not already burning. */
   ignite(target: MutationTarget, tickDamage: number, duration: number, id: string): boolean;

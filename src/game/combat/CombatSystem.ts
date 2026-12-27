@@ -448,6 +448,7 @@ export class CombatSystem {
 
   resetMutationEncounter(): void {
     this.#mutationState.reset();
+    this.#grenadeCooldownRemainingMs = 0;
     for (const ammo of Object.values(this.#ammo)) {
       ammo.bloomRadians = 0;
       ammo.shotSequence = 0;
@@ -630,7 +631,8 @@ export class CombatSystem {
     return true;
   }
 
-  update(deltaMs: number, triggerHeld = false): void {
+  update(deltaMs: number, triggerHeld = false): WeaponId[] | undefined {
+    let loaded: WeaponId[] | undefined;
     if (!Number.isFinite(deltaMs) || deltaMs < 0) return;
 
     let changed = this.#swapRemainingMs > 0;
@@ -646,7 +648,7 @@ export class CombatSystem {
         if (!ammo.reloadRemainingMs) {
           delete ammo.reloadRemainingMs;
           delete ammo.reloadDurationMs;
-          this.#completeReload(weaponId);
+          if (this.#completeReload(weaponId)) (loaded ??= []).push(weaponId);
           changed = true;
         }
       }
@@ -681,10 +683,11 @@ export class CombatSystem {
     if (this.#reloading && deltaMs > 0) {
       this.#reloadRemainingMs = Math.max(0, this.#reloadRemainingMs - deltaMs);
       changed = true;
-      if (this.#reloadRemainingMs === 0) this.#completeReload();
+      if (this.#reloadRemainingMs === 0 && this.#completeReload()) (loaded ??= []).push(this.#weaponId);
     }
 
     if (changed) this.#emit();
+    return loaded;
   }
 
   get #nextRound() {
@@ -934,10 +937,8 @@ export class CombatSystem {
     const healthDamage = Math.min(lethal && onLethal ? Math.max(0,this.#health-1) : this.#health, amount - absorbedByArmor);
     this.#health = Math.max(0, this.#health - healthDamage);
     const died = this.#health === 0;
-    if (died) {
-      this.#dead = true;
-      this.#cancelReload();
-    }
+    // Revive can resolve synchronously on this hit. Run reset owns reload cleanup.
+    if (died) this.#dead = true;
 
     const result = Object.freeze({ absorbedByArmor, healthDamage, died });
     this.#emit();
@@ -1094,7 +1095,7 @@ export class CombatSystem {
     return INITIAL_MAX_ARMOR + this.#modifiers.maxArmorBonus;
   }
 
-  #completeReload(weapon = this.#weaponId): void {
+  #completeReload(weapon = this.#weaponId): boolean {
     const ammo = this.#ammo[weapon];
     const missingRounds = ammo.capacity - ammo.magazine;
     const transferred =
@@ -1107,6 +1108,7 @@ export class CombatSystem {
     const id = this.nextMutationEventId('reload');
     this.resolveMutationEvent({ id, cause: { chainId: id, depth: 0 }, type: 'reload', weapon, roundsLoaded: transferred });
     if (weapon === this.#weaponId) this.#cancelReload();
+    return transferred > 0;
   }
 
   #mutationHeal(amount: number): void {

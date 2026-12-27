@@ -83,7 +83,7 @@ export class FlightDeckRuntime implements StationHandler {
     this.reboundReadyAt = now + rebound.cooldown;
     const dx = site.landing.x - seed.x, dy = site.landing.y - seed.y, span = Math.hypot(dx, dy) || 1;
     const ux = dx / span, uy = dy / span;
-    host.launch(seed, { x: ux * rebound.speed, y: uy * rebound.speed });
+    const redirected = host.controlLaunch(actorId, { x: ux * rebound.speed, y: uy * rebound.speed });
     const laneTargets = host.targets().filter(t => {
       if (t.id <= 0 || t.id === seed.id || t.health <= 0 || t.arrivalProtected || !host.visible(seed, t)) return false;
       const x = t.x - seed.x, y = t.y - seed.y, along = x * ux + y * uy;
@@ -94,8 +94,7 @@ export class FlightDeckRuntime implements StationHandler {
     let damage = 0;
     for (const target of hit) damage += host.strike('rebound', target, rebound.damage).damage;
     host.effect('impact', seed, { x: seed.x + ux * rebound.length, y: seed.y + uy * rebound.length }, rebound.width / 2, 320);
-    const others = Math.min(3, Math.max(1, hit.length));
-    host.settled({ link: 'rebound', outcome: `Rebounded ${others}`, shotId, origin: { x: seed.x, y: seed.y },
+    host.settled({ link: 'rebound', outcome: redirected ? `Rebounded 1, hit ${hit.length}` : `Hit ${hit.length}`, shotId, origin: { x: seed.x, y: seed.y },
       endpoint: { x: seed.x + ux * rebound.length, y: seed.y + uy * rebound.length }, recipients: hit.map(t => t.id), points, chilled: 0, damage });
   }
 

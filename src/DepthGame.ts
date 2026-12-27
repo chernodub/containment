@@ -1,4 +1,5 @@
 import { MORTAR_DELAY_MS, MORTAR_POOL_SECONDS, MORTAR_RADIUS, QUILL_ANGLES, QUILL_SPEED, QUILL_RADIUS, lightHunter, ranged, swarms, plated, type Shooter } from './game/enemies/speciesTactics';
+import {grenadeHeight} from './game/combat/grenadeArc';
 import type { StationHost, StationInput } from './game/roguelike/stations/events';
 import { createReentry } from './game/infinite/arena';
 import { advanceInfiniteProgression } from './game/infinite/progression';
@@ -118,7 +119,7 @@ export type GameEffect={
  magazine?:number; magazineCapacity?:number;
  /** Presentation-only flag marking a hand-thrown grenade blast/hit. */
  grenade?:true;
- postPayment?:{card:'survey-post';recipients:readonly number[]};flightDeckPayment?:{card:'return-pad'|'cold-crossing';recipients:readonly number[];frozen:number;points?:readonly {x:number;y:number}[]};quietTracer?:true;returnAccent?:{x:number;y:number};stationReceipt?:StationReceipt;outcome?:string;protocol?:import('./game/roguelike/checkpoints').CapstoneId;firstProtocolTrigger?:true;protocolNote?:import('./game/combat/CombatSystem').ProtocolNote;pod?:boolean;guardian?:'warden'|'matron';grilleEscorts?:number;arrivalSwing?:'strike'|'recovery';reserveCut?:{count:number;family:StandardEnemyId;closedEntry?:string};shutterBroken?:true;plateBroken?:true;shellGuard?:true;exposedHit?:true;floorChoice?:string;planReaction?:true;selfBlast?:{distance:number;radius:number};incomingSource?:IncomingDamageOrigin['source'];encounterCue?:'flank'|'crossfire'|'priority'|'escort-broken'|'pincer-broken';cueX?:number;cueY?:number;meleeShape?:MeleeStrikeShape;dangerWeight?:'low';sourceX?:number;sourceY?:number;ability?:AbilityEvent;damage?:number;lethal?:boolean;source?:DamageSource;card?:DamageCardKey;impulse?:number;contact?:'damage'|'armor'|'blocked'|'wall';rocketUnarmed?:true;wall?:{x:number;y:number};shotId?:string;type:'brood-heal'|'elemental-impact'|'landing'|'protocol-trigger'|'breach-departure'|'spitter-escort-arrived'|'guardian-reserve-committing'|'guardian-reserve-held'|'story-hold-grace'|'recovery-grille-closed'|'recovery-escort-entered'|'ability'|'melee-miss'|'recovery-stagger'|'wall-slam'|'shot'|'hit'|'corpse'|'explosion'|'acid'|'hurt'|'pickup'|'sync-corpse'|'ambush'|'enemy-attack'|'enemy-warning'|'arrival-recovery'|'arrival-wound'|'reserve-cut'|'boon'|'card-paid';boon?:BoonEffect;elements?:readonly ('ice'|'poison'|'fire')[];x:number;y:number;id?:number;vx?:number;vy?:number;radius?:number;weapon?:WeaponId;family?:StandardEnemyId;elite?:boolean;angle?:number;targetId?:number;targetX?:number;targetY?:number;durationMs?:number};
+ postPayment?:{card:'survey-post';recipients:readonly number[]};flightDeckPayment?:{card:'return-pad'|'cold-crossing';recipients:readonly number[];frozen:number;points?:readonly {x:number;y:number}[]};quietTracer?:true;returnAccent?:{x:number;y:number};stationReceipt?:StationReceipt;outcome?:string;protocol?:import('./game/roguelike/checkpoints').CapstoneId;firstProtocolTrigger?:true;protocolNote?:import('./game/combat/CombatSystem').ProtocolNote;pod?:boolean;guardian?:'warden'|'matron';grilleEscorts?:number;arrivalSwing?:'strike'|'recovery';reserveCut?:{count:number;family:StandardEnemyId;closedEntry?:string};shutterBroken?:true;plateBroken?:true;shellGuard?:true;exposedHit?:true;floorChoice?:string;planReaction?:true;selfBlast?:{distance:number;radius:number};incomingSource?:IncomingDamageOrigin['source'];encounterCue?:'flank'|'crossfire'|'priority'|'escort-broken'|'pincer-broken';cueX?:number;cueY?:number;meleeShape?:MeleeStrikeShape;strongBite?:boolean;dangerWeight?:'low';sourceX?:number;sourceY?:number;ability?:AbilityEvent;damage?:number;lethal?:boolean;source?:DamageSource;card?:DamageCardKey;impulse?:number;contact?:'damage'|'armor'|'blocked'|'wall';rocketUnarmed?:true;wall?:{x:number;y:number};shotId?:string;type:'brood-heal'|'elemental-impact'|'landing'|'protocol-trigger'|'breach-departure'|'spitter-escort-arrived'|'guardian-reserve-committing'|'guardian-reserve-held'|'story-hold-grace'|'recovery-grille-closed'|'recovery-escort-entered'|'ability'|'melee-miss'|'recovery-stagger'|'wall-slam'|'shot'|'hit'|'corpse'|'explosion'|'acid'|'hurt'|'pickup'|'sync-corpse'|'ambush'|'enemy-attack'|'enemy-warning'|'arrival-recovery'|'arrival-wound'|'reserve-cut'|'boon'|'card-paid';boon?:BoonEffect;elements?:readonly ('ice'|'poison'|'fire')[];x:number;y:number;id?:number;vx?:number;vy?:number;radius?:number;weapon?:WeaponId;family?:StandardEnemyId;elite?:boolean;angle?:number;targetId?:number;targetX?:number;targetY?:number;durationMs?:number};
 type DamageHitDetails={applied:boolean;died:boolean;absorbedByArmor:number;healthDamage:number;damage:number;overkill:number;damageRatio?:number;healthFraction?:number;plateBroken?:true;shellGuard?:true;exposedHit?:true;critKind?:GameEffect['critKind'];critMultiplier?:number;knockbackApplied?:{readonly x:number;readonly y:number};family?:StandardEnemyId;elite?:boolean;guardian?:'warden'|'matron';pod?:boolean};
 type DamageHitMeta={angle?:number;hitNormal?:{readonly x:number;readonly y:number};blastFalloff?:number;sourceX?:number;sourceY?:number;finisher?:boolean;critKind?:GameEffect['critKind'];critMultiplier?:number;grenade?:true;onBeforeEvents?:(details:DamageHitDetails)=>void};
 const CRIT_PRIORITY:Readonly<Record<NonNullable<GameEffect['critKind']>,number>>=Object.freeze({
@@ -127,7 +128,7 @@ const CRIT_PRIORITY:Readonly<Record<NonNullable<GameEffect['critKind']>,number>>
 export type GameInput={x:number;y:number;fire:boolean;angle:number|null;autoAim:boolean;aimPoint?:{x:number;y:number}|null};
 type CrossfireContact={shot:string;target:MutationTarget;weapon:WeaponId;swap:number;at:number};
 type ShotReceipt=import('./game/roguelike/EvolutionRuntime').Volley & {hit:boolean;swap:number;stationPrimaryId?:number;crossfireUsed?:true;support?:SupportShot};
-export type Bullet={spitTarget?:{x:number;y:number};returnContacts?:number[];stationFirst?:{id:number;died:boolean};lastExit?:{x:number;y:number};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;hostileFamily?:Shooter;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
+export type Bullet={spitTarget?:{x:number;y:number};supportingCover?:ReturnType<typeof createExpeditionGeometry>['blockers'][number];returnContacts?:number[];stationFirst?:{id:number;died:boolean};lastExit?:{x:number;y:number};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;hostileFamily?:Shooter;firedAt?:number;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
 export type Pool={id:number;x:number;y:number;radius:number;life:number;warning:number;damage:number;tick:number;mortarOwner?:number;fromX?:number;fromY?:number;spitterOpening?:true;leak?:true};
 const IDLE:GameInput={x:0,y:0,fire:false,angle:null,autoAim:false};
 const SPITTER_PROJECTILE_RADIUS=ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
@@ -151,12 +152,13 @@ export class DepthGame {
  private settlingStation = false;
  private readonly stationHost: StationHost = {
   player: ()=>this.player,
+  controlLaunch: (id,velocity)=>this.mutations.controlLaunch(id,velocity),
   launched: id=>this.mutations.isLaunched(id),
   owns: id=>!!this.combat.build.stationCards?.includes(id),
   mark: now=>this.stations.projectileMarkId(now),
   site: id=>this.stations.site(id),
   targets: ()=>this.targets(),
-  visible: (from,to)=>hasClearExpeditionShot(this.geometry,from,to),
+  visible: (from,to)=>this.hasClearShot(from,to),
   statuses: id=>this.mutations.statuses(id),
   cryoWitness: (id,horizon)=>!!this.mutations.cryoWitness(id,horizon),
   position: (target,ms)=>this.gunneryPosition(target,ms,true),
@@ -312,7 +314,7 @@ export class DepthGame {
      if(struck==='kills'&&!this.enemies.getSnapshot(t.id)?.armor)return 'kills';
      return struck&&!t.resistant&&!t.immovable?'throws':undefined;
     },
-    visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),cryo:(target,ms)=>!!this.mutations.cryoWitness(target,ms),
+    visible:(a,b)=>this.hasClearShot(a,b),cryo:(target,ms)=>!!this.mutations.cryoWitness(target,ms),
     thermal:(target,ms)=>this.mutations.thermalWitness(target,ms),grid:(target,ms)=>this.mutations.gridWitness(target,ms),
     burning:target=>this.mutations.statuses(target).burning})};
  }
@@ -320,13 +322,13 @@ export class DepthGame {
   if(this.spotterMarkId!==undefined||!this.combat.build.stationCards?.includes(ICE_STITCH.id))return [];
   const targets=this.targets();
   return this.stations.iceSetupCandidates(this.player,{
-   targets:()=>targets,visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),
+   targets:()=>targets,visible:(a,b)=>this.hasClearShot(a,b),
   });
  }
  /** Read-only Ice Stitch setup diagnostic for the campaign observer. */
  get iceStitchSetupStage(){
   return this.stations.iceSetupStage(this.elapsed*1000,this.player,{
-   targets:()=>this.targets(),visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),
+   targets:()=>this.targets(),visible:(a,b)=>this.hasClearShot(a,b),
    cryo:id=>!!this.mutations.cryoWitness(id),
   });
  }
@@ -500,7 +502,7 @@ export class DepthGame {
  private departures=new Map<number,{flinchMs:number;elapsedMs:number;stalledMs?:number;bestDistance?:number;approach?:{x:number;y:number};waypoint?:{x:number;y:number};escort:boolean;guardian?:true;breach:{x:number;y:number}}>();
  private breakAnnounced=false;
  private broodPodsDestroyed=0;
- private director:EncounterDirector;private mutations:MutationRuntime;private pending:Array<{type:StandardEnemyId;x:number;y:number;elite:boolean;delay:number;guardian?:'warden'|'matron';options?:EnemySpawnOptions;carrierChild?:true;shutterSpitter?:true;approachLeadMs?:number;chilledArrival?:true;crossingEnd?:{x:number;y:number};interceptionEscort?:true;delayedHatch?:string;clutchHoldUntil?:number;consoleHold?:true;grilleEscort?:true;grilleDelayedEscort?:true;attempts?:number}>=[];private clearRequested=false;private bossSlow=1;private hurtCooldown=0;private heavyHitGrace=0;private recentHits:{at:number;damage:number}[]=[];private grenadeRefunds=0;private tacticalLogisticsArmored=0;private overclockShots=0;private overclockLastTarget:number|undefined;private lastHitSwap=new Map<number,number>();private poolId=0;private suppressSave=false;private fodderKills=0;
+ private director:EncounterDirector;private mutations:MutationRuntime;private pending:Array<{type:StandardEnemyId;x:number;y:number;elite:boolean;delay:number;guardian?:'warden'|'matron';options?:EnemySpawnOptions;carrierChild?:true;shutterSpitter?:true;approachLeadMs?:number;chilledArrival?:true;crossingEnd?:{x:number;y:number};interceptionEscort?:true;delayedHatch?:string;clutchHoldUntil?:number;consoleHold?:true;grilleEscort?:true;grilleDelayedEscort?:true;attempts?:number}>=[];private clearRequested=false;private bossSlow=1;private hurtCooldown=0;private heavyHitGrace=0;private recentHits:{at:number;damage:number}[]=[];private grenadeRefunds=0;private firedSinceSwap=false;private tacticalLogisticsArmored=0;private overclockShots=0;private overclockLastTarget:number|undefined;private lastHitSwap=new Map<number,number>();private poolId=0;private suppressSave=false;private fodderKills=0;
  private siphonArmor=0;
  private counterattackKills=0;
  constructor(readonly emit:(e:GameEffect)=>void=()=>{},readonly storage:StorageLike|null=null,private readonly grilleOverride?:boolean|'release-only'|'staged-arc'|'staged-side'){
@@ -568,6 +570,10 @@ export class DepthGame {
  get relayShutter(){
   const frame=this.relayShutterFrame;
   return frame&&!frame.broken?frame:undefined;
+ }
+ hasClearShot(from:Point,to:Point){
+  const panel=this.relayShutter;
+  return (!panel||!segmentIntersectsRect(from,to,panel))&&hasClearExpeditionShot(this.geometry,from,to);
  }
  isShutterProtected(id:number){
   const shutter=this.rackShutter;
@@ -684,10 +690,8 @@ export class DepthGame {
   this.elapsed<this.guardianGroundUntil||this.bullets.some(b=>b.kind==='hazard'&&b.hostileOwner===id),
  streaming:!!this.survival,crawlerWallQueue:this.difficulty!=='story'||this.node.depth>=4,crawlerBiteCap:this.crawlerPressureRoom?2:undefined,readySeed:this.expedition.run.seed,spitWindupMs:this.condition?.id==='dark'?650:500,slick:p=>this.roomCondition?.slick(p)??false,
  difficulty,ordinaryIdleScale:this.difficulty!=='story'&&this.node.depth>=14?.85:1,
- openingWindup:!this.survival&&this.node.depth===0?1.5:1,lateDifficulty:this.node.depth>=10,canSeePlayer:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),launched:id=>this.mutations?.isLaunched(id)??false,immovables:()=>{const q=this.boss.snapshot;return q.active?[{x:q.x,y:q.y,radius:92,health:q.health},...q.nests.map(n=>({x:n.x,y:n.y,radius:28,health:n.health}))]:[];},balance:this.survival?.director.balance??progressionFor(this.node),roomSpeedMultiplier:this.activeHazard==='swift'?DRAFT_TUNING.hazard.enemySpeed:1,roomHealthMultiplier:this.activeHazard==='brood'?DRAFT_TUNING.hazard.enemyHealth:1,wardenOpeningAim:this.expedition.run.version===3?(enemy,player)=>{
-  const shutter=this.relayShutter;
-  if(!shutter)return wardenOpeningAim(this.geometry,enemy,player);
-  if(enemy.x>shutter.x+shutter.width&&player.x<shutter.x&&segmentIntersectsRect(enemy,player,shutter))return player;
+ openingWindup:!this.survival&&this.node.depth===0?1.5:1,lateDifficulty:this.node.depth>=10,canSeePlayer:(a,b)=>this.hasClearShot(a,b),launched:id=>this.mutations?.isLaunched(id)??false,immovables:()=>{const q=this.boss.snapshot;return q.active?[{x:q.x,y:q.y,radius:92,health:q.health},...q.nests.map(n=>({x:n.x,y:n.y,radius:28,health:n.health}))]:[];},balance:this.survival?.director.balance??progressionFor(this.node),roomSpeedMultiplier:this.activeHazard==='swift'?DRAFT_TUNING.hazard.enemySpeed:1,roomHealthMultiplier:this.activeHazard==='brood'?DRAFT_TUNING.hazard.enemyHealth:1,wardenOpeningAim:this.expedition.run.version===3?(enemy,player)=>{
+  if(!this.relayShutter)return wardenOpeningAim(this.geometry,enemy,player);
  }:undefined,canCommit:(enemy,player,others,attack,attempting)=>{
   if(this.storyFirstHold&&(enemy.type==='brute'||enemy.type==='carrier')&&
    [...others].some(other=>other.id!==enemy.id&&(other.type==='brute'||other.type==='carrier')&&
@@ -717,7 +721,21 @@ export class DepthGame {
     clear:point=>canTraverseExpedition(this.geometry,player,point,this.player.radius)&&
      !this.abilities?.blocksMovement(player,point,this.player.radius),
    }:undefined);
- },canAttack:(a,b)=>(ranged(a.type)?canTraverseExpedition(airspace(this.geometry),a,b,a.type==='quillback'?QUILL_RADIUS:SPITTER_PROJECTILE_RADIUS):hasClearExpeditionShot(this.geometry,a,b))&&!this.abilities?.blocksMovement(a,b,0),chargeObstacle:(id,from,to,radius)=>{
+ },canAttack:(a,b)=>{
+   const shutter=this.relayShutter;
+   if(shutter&&segmentIntersectsRect(a,b,shutter))return false;
+   return (ranged(a.type)?canTraverseExpedition(airspace(this.geometry),a,b,a.type==='quillback'?QUILL_RADIUS:SPITTER_PROJECTILE_RADIUS):hasClearExpeditionShot(this.geometry,a,b))&&
+     !this.abilities?.blocksMovement(a,b,0);
+ },chargeObstacleAim:(id,from,player)=>{
+   const shutter=this.relayShutter;
+   if(!shutter||id!==this.rackShutter?.wardenId||player.x>=shutter.x)return;
+   // Target the near face so ordinary sight and cover checks still apply.
+   const x=shutter.x+shutter.width+0.01;
+   if(from.x<=x||!segmentIntersectsRect(from,player,shutter))return;
+   const crossingY=from.y+(player.y-from.y)*(x-from.x)/(player.x-from.x);
+   const y=Math.max(shutter.y,Math.min(shutter.y+shutter.height,crossingY));
+   if(Math.hypot(x-from.x,y-from.y)<=ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000)return {x,y};
+ },chargeObstacle:(id,from,to,radius)=>{
    const shutter=this.relayShutter;
    if(!shutter||id!==this.rackShutter?.wardenId||!segmentIntersectsRect(from,to,
      {x:shutter.x-radius,y:shutter.y-radius,width:shutter.width+2*radius,height:shutter.height+2*radius}))return false;
@@ -741,7 +759,7 @@ export class DepthGame {
  private support=new SupportHandling(()=>this.combat,{
   player:()=>this.player,targets:()=>this.targets(),
   eligible:t=>t.health>0&&!t.arrivalProtected&&!this.isGuardianReserveEscort(t.id)&&!this.isShutterProtected(t.id),
-  visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),
+  visible:(a,b)=>this.hasClearShot(a,b),
   shotRadius:t=>{const e=this.enemies.getSnapshot(t.id);return e?enemyShotRadius(e.type,e.elite,e.radius,e.champion,{pod:e.pod,fodder:e.fodder}):t.radius;},
   traverse:(a,b,r)=>{const shutter=this.relayShutter;return (!shutter||!segmentIntersectsRect(a,b,shutter))&&canTraverseExpedition(airspace(this.geometry),a,b,r);},
   deck:point=>canOccupyExpedition(this.geometry,point,0),
@@ -821,7 +839,7 @@ export class DepthGame {
   signature:(signature,at,radius,durationMs,end,meta)=>{const info=SIGNATURE_META[signature];const id=meta?.id??info?.id;this.presentation.push({
    type:'boon',signature,x:at.x,y:at.y,radius,durationMs,targetX:end?.x,targetY:end?.y,
    meta:id?buildBoonMeta(this.combat.build,id,{...(info?{tier:info.tier}:{}),...meta}):meta,
-  });},stripArmor:(id,amount)=>id>0?this.enemies.stripArmor(id,amount):0,onShock:()=>{if(familyBonuses(this.combat.build).reactor)this.abilities.trimTacticalCooldown(350,600);},stationEvent:event=>this.stationEvent(event),restored:(card,amount)=>{const credit=this.runStats.recordRestore(card,amount);if(credit)this.cardPaid(`boon:${card}`,this.player.x,this.player.y,credit==='first',`Restored ${formatDamage(amount)} suit`);},cardWorked:(card,x,y,outcome)=>{if(this.status==='playing'){if(card==='shock-absorber'&&outcome)this.supportPaid(card,{x,y},outcome);else this.cardPaid(`boon:${card}`,x,y,false,outcome);}},player:()=>this.player,playerDashing:()=>this.abilities.dashing,targets:()=>this.targets(),damage:(id,n,source,card,outcome)=>this.damage(id,n,undefined,source??'boon',true,undefined,undefined,card,undefined,outcome),move:(id,x,y)=>this.shoveEnemy(id,x,y),onLaunch:id=>{if(id>0)this.enemies.clearKnockback(id);},moveCorpse:(t,x,y)=>{const m=this.moveCorpse(t,x,y,true);this.presentation.push({type:'sync-corpse',id:t.id,x:m.x,y:m.y});return m;},setSlow:(id,m)=>{if(id>0)this.enemies.setSlow(id,m);else if(id===-1)this.bossSlow=Math.max(.65,m);},launchCollision:(from,target,wall)=>{if(this.roomCondition?.slick(from)||this.roomCondition?.slick(target))this.damageOutsideMutation(target.id,wall?12:6,'boon');},canAffect:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),boonEffect:(boon,x,y,targetX,targetY,radius,durationMs,angle,metaId,tier,meta,victims)=>{
+  });},stripArmor:(id,amount)=>id>0?this.enemies.stripArmor(id,amount):0,onShock:()=>{if(familyBonuses(this.combat.build).reactor)this.abilities.trimTacticalCooldown(350,600);},stationEvent:event=>this.stationEvent(event),restored:(card,amount)=>{const credit=this.runStats.recordRestore(card,amount);if(credit)this.cardPaid(`boon:${card}`,this.player.x,this.player.y,credit==='first',`Restored ${formatDamage(amount)} suit`);},cardWorked:(card,x,y,outcome)=>{if(this.status==='playing'){if(card==='shock-absorber'&&outcome)this.supportPaid(card,{x,y},outcome);else this.cardPaid(`boon:${card}`,x,y,false,outcome);}},player:()=>this.player,playerDashing:()=>this.abilities.dashing,targets:()=>this.targets(),damage:(id,n,source,card,outcome,initiator)=>this.damage(id,n,undefined,source??'boon',true,undefined,undefined,card,undefined,outcome,undefined,undefined,undefined,initiator),move:(id,x,y)=>this.shoveEnemy(id,x,y),onLaunch:id=>{if(id>0)this.enemies.clearKnockback(id);},moveCorpse:(t,x,y)=>{const m=this.moveCorpse(t,x,y,true);this.presentation.push({type:'sync-corpse',id:t.id,x:m.x,y:m.y});return m;},setSlow:(id,m)=>{if(id>0)this.enemies.setSlow(id,m);else if(id===-1)this.bossSlow=Math.max(.65,m);},launchCollision:(from,target,wall)=>{if(this.roomCondition?.slick(from)||this.roomCondition?.slick(target))this.damageOutsideMutation(target.id,wall?12:6,'boon');},canAffect:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),boonEffect:(boon,x,y,targetX,targetY,radius,durationMs,angle,metaId,tier,meta,victims)=>{
    const id=meta?.id??metaId;
    // Base Breach Harvest reports the donor. Snapshot the suit at payment,
    // before further movement in this step can shift the end of the tether.
@@ -841,12 +859,12 @@ export class DepthGame {
   this.protectedStatuses.set(target.id,pending);
  }
  deckVisePreview(point:{x:number;y:number},ids?:ReadonlySet<number>){return this.mutations.deckVise(point,ids);}
- private makeAbilities(){return new AbilitySystem({potency:key=>this.combat.potency(key),roomDepth:()=>this.node.depth,enabled:()=>this.status==='playing',overdriveRoomLimit:()=>this.expedition.run.version===3&&this.node.depth!==9&&this.node.depth!==19?1:Infinity,placementRevision:()=>this.geometry,dashDistanceScale:p=>this.roomCondition?.slick(p)?1.5:1,chainThrough:(a,b)=>this.roomCondition?.condition.id==='conduit'&&this.roomCondition.zones.some(z=>onConditionZone(a,z)&&onConditionZone(b,z))||false,advance:ms=>this.mutations.update(ms),player:()=>this.player,targets:()=>this.targets(),visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),traverse:(a,b,r)=>canTraverseExpedition(this.geometry,a,b,r),movePlayer:(dx,dy)=>{const before={x:this.player.x,y:this.player.y},p=this.moveMarine(dx,dy,false);this.player.x=p.x;this.player.y=p.y;if(before.x!==p.x||before.y!==p.y){this.mutations.dashSegment(before,p);this.support.movement(before,p,'dash');this.stationEvent({kind:'dash-path',from:before,to:p});}return p.blocked;},damage:(target,n,ability,card,settled)=>{this.mutations.evolution.detonateFuse(target,true);const r=this.damage(target.id,n,undefined,'ability',true,undefined,undefined,card??`ability:${ability}`,undefined,settled?false:undefined);if(r.applied&&r.damage>0)settled?.(target);this.abilityPulseDamage+=r.damage;this.mutations.evolution.mirror(target,r.damage);if(r.died)this.mutations.kill(target,'direct');return r.died;},statuses:id=>this.mutations.statuses(id),consumeBurn:id=>this.mutations.consumeBurn(id),onBurnDetonate:t=>{this.mutations.checkThermalShock(t);this.mutations.burnDetonated(t);},impede:t=>this.mutations.impedeWithFire(t),stagger:(t,ms)=>{if(t.id>0)this.enemies.stagger(t.id,ms);},tarSlow:(t,ms)=>this.mutations.tarSlow(t,ms),cinderPool:(p,count)=>this.mutations.addCinderPool(p,count),onFireZone:(p,inAbilityZone)=>familyBonuses(this.combat.build).thermal&&(inAbilityZone||this.mutations.onFireZone(p)),status:(t,k,n,burnDamage,producer)=>this.applyRigStatus(t,k,n,burnDamage,isCryoChillProducer(producer)?producer:undefined,producer==='scorched-fan'||producer==='ember-relay'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='pyro'?'pyro':producer==='live-wire'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='arc'?'arc':undefined,producer),launch:(t,x,y,owner,producer)=>this.mutations.launchAbility(t,x,y,owner,producer),has:id=>this.combat.hasMutation(id),reactorSetBonus:()=>familyBonuses(this.combat.build).reactor,orderedDashContacts:()=>Boolean(handlingOf(this.combat.build,'phase-drain')),dashThrough:(t,d)=>{this.support.dashCross(t);const snap=this.enemies.getSnapshot(t.id);return this.mutations.dashThrough(t,d,this.punishableEnemy(snap)||snap?.meleePhase==='windup'||snap?.elitePower?.phase==='warning');},dashContact:(t,hit)=>this.mutations.dashContact(t.id,hit),dashCrossed:t=>this.support.dashCrossed(t),cardWorked:(card,at,outcome)=>{if(this.status==='playing')this.cardPaid(`boon:${card}`,at?.x??this.player.x,at?.y??this.player.y,false,outcome);},boonEffect:(id,x,y,extra)=>this.presentation.push({type:'boon',boon:id==='gravity-anchor'?'charge':'impact',x,y,targetX:extra?.targetX,targetY:extra?.targetY,radius:extra?.radius,angle:extra?.angle,durationMs:extra?.durationMs,meta:buildBoonMeta(this.combat.build,id,{tier:extra?.tier??2,stacks:extra?.stacks})}),coreWorked:(core,at,outcome)=>{if(this.status==='playing')this.cardPaid(`ability:${core}`,at.x,at.y,false,outcome);},powerExpired:(at,actor)=>this.stationEvent({kind:'power-expired',at,actor}),prepareDeckVise:p=>{this.stationEvent({kind:'power-placed',at:p});return this.mutations.prepareDeckVise(p);},dashEnded:(p,start,contact)=>{this.mutations.dashEnded(p,start,contact);this.support.dashEnd(p,start);this.stationEvent({kind:'dash-land',from:start,to:p});},onDash:(start,end)=>{this.support.dashStart();this.combat.armBullRush();this.mutations.onDash(start,end);this.stationEvent({kind:'dash-start',at:start});},upgraded:id=>this.expedition.build.augmentUpgrades?.includes(id)??false,reload:()=>{if(this.combat.instantReload()){this.support.interruptReload();this.mutations.completedReload(this.player);}},emit:(ability,x,y)=>{const measured=ability.targetIds&&['tick','impact','burst','link','dash-end'].includes(ability.phase);const totalDamage=measured?this.abilityPulseDamage:undefined;if(measured)this.abilityPulseDamage=0;this.observeRigDrill(ability);this.presentation.push({type:'ability',ability:totalDamage===undefined?ability:{...ability,totalDamage},x,y});}});}
+ private makeAbilities(){return new AbilitySystem({potency:key=>this.combat.potency(key),roomDepth:()=>this.node.depth,enabled:()=>this.status==='playing',overdriveRoomLimit:()=>this.expedition.run.version===3&&this.node.depth!==9&&this.node.depth!==19?1:Infinity,placementRevision:()=>this.geometry,dashDistanceScale:p=>this.roomCondition?.slick(p)?1.5:1,chainThrough:(a,b)=>this.roomCondition?.condition.id==='conduit'&&this.roomCondition.zones.some(z=>onConditionZone(a,z)&&onConditionZone(b,z))||false,advance:ms=>this.mutations.update(ms),player:()=>this.player,targets:()=>this.targets(),visible:(a,b)=>this.hasClearShot(a,b),traverse:(a,b,r)=>canTraverseExpedition(this.geometry,a,b,r),movePlayer:(dx,dy)=>{const before={x:this.player.x,y:this.player.y},p=this.moveMarine(dx,dy,false);this.player.x=p.x;this.player.y=p.y;if(before.x!==p.x||before.y!==p.y){this.mutations.dashSegment(before,p);this.support.movement(before,p,'dash');this.stationEvent({kind:'dash-path',from:before,to:p});}return p.blocked;},damage:(target,n,ability,card,settled)=>{this.mutations.evolution.detonateFuse(target,true);const r=this.damage(target.id,n,undefined,'ability',true,undefined,undefined,card??`ability:${ability}`,undefined,settled?false:undefined);if(r.applied&&r.damage>0)settled?.(target);this.abilityPulseDamage+=r.damage;this.mutations.evolution.mirror(target,r.damage);if(r.died)this.mutations.kill(target,'direct');return r.died;},statuses:id=>this.mutations.statuses(id),consumeBurn:id=>this.mutations.consumeBurn(id),onBurnDetonate:t=>{this.mutations.checkThermalShock(t);this.mutations.burnDetonated(t);},impede:t=>this.mutations.impedeWithFire(t),stagger:(t,ms)=>{if(t.id>0)this.enemies.stagger(t.id,ms);},tarSlow:(t,ms)=>this.mutations.tarSlow(t,ms),cinderPool:(p,count)=>this.mutations.addCinderPool(p,count),onFireZone:(p,inAbilityZone)=>familyBonuses(this.combat.build).thermal&&(inAbilityZone||this.mutations.onFireZone(p)),status:(t,k,n,burnDamage,producer)=>this.applyRigStatus(t,k,n,burnDamage,isCryoChillProducer(producer)?producer:undefined,producer==='scorched-fan'||producer==='ember-relay'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='pyro'?'pyro':producer==='live-wire'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='arc'?'arc':undefined,producer),launch:(t,x,y,owner,producer)=>this.mutations.launchAbility(t,x,y,owner,producer),has:id=>this.combat.hasMutation(id),reactorSetBonus:()=>familyBonuses(this.combat.build).reactor,orderedDashContacts:()=>Boolean(handlingOf(this.combat.build,'phase-drain')),dashThrough:(t,d)=>{this.support.dashCross(t);const snap=this.enemies.getSnapshot(t.id);return this.mutations.dashThrough(t,d,this.punishableEnemy(snap)||snap?.meleePhase==='windup'||snap?.elitePower?.phase==='warning');},dashContact:(t,hit)=>this.mutations.dashContact(t.id,hit),dashCrossed:t=>this.support.dashCrossed(t),cardWorked:(card,at,outcome)=>{if(this.status==='playing')this.cardPaid(`boon:${card}`,at?.x??this.player.x,at?.y??this.player.y,false,outcome);},boonEffect:(id,x,y,extra)=>this.presentation.push({type:'boon',boon:id==='gravity-anchor'?'charge':'impact',x,y,targetX:extra?.targetX,targetY:extra?.targetY,radius:extra?.radius,angle:extra?.angle,durationMs:extra?.durationMs,meta:buildBoonMeta(this.combat.build,id,{tier:extra?.tier??2,stacks:extra?.stacks})}),coreWorked:(core,at,outcome)=>{if(this.status==='playing')this.cardPaid(`ability:${core}`,at.x,at.y,false,outcome);},powerExpired:(at,actor)=>this.stationEvent({kind:'power-expired',at,actor}),prepareDeckVise:p=>{this.stationEvent({kind:'power-placed',at:p});return this.mutations.prepareDeckVise(p);},dashEnded:(p,start,contact)=>{this.mutations.dashEnded(p,start,contact);this.support.dashEnd(p,start);this.stationEvent({kind:'dash-land',from:start,to:p});},onDash:(start,end)=>{this.support.dashStart();this.combat.armBullRush();this.mutations.onDash(start,end);this.stationEvent({kind:'dash-start',at:start});},upgraded:id=>this.expedition.build.augmentUpgrades?.includes(id)??false,reload:()=>{if(this.combat.instantReload()){this.support.interruptReload();this.mutations.completedReload(this.player);}},emit:(ability,x,y)=>{const measured=ability.targetIds&&['tick','impact','burst','link','dash-end'].includes(ability.phase);const totalDamage=measured?this.abilityPulseDamage:undefined;if(measured)this.abilityPulseDamage=0;this.observeRigDrill(ability);this.presentation.push({type:'ability',ability:totalDamage===undefined?ability:{...ability,totalDamage},x,y});}});}
  /** World-space cursor point for placed abilities; null falls back to aim and maximum range. */
  get currentAimPoint(){return this.aimPoint && Object.freeze({...this.aimPoint});}
  setAimPoint(point:{x:number;y:number}|null){this.aimPoint=point&&Number.isFinite(point.x)&&Number.isFinite(point.y)?{...point}:null;this.abilities.setIntent(this.player.vx,this.player.vy,this.aimPoint);}
  /** Activate the current rig slot from keyboard or presentation controls. */
- useAbility(slot:AbilitySlot):boolean{if(this.inScene)return false;const lock=this.hazardLock;if(lock&&kitOf(this.expedition.build)[slot]===lock)return false;const used=this.abilities.use(slot,this.status==='playing');if(used){if(slot==='overdrive')this.mutations.evolution.overdrive();else if(slot==='tactical'&&this.combat.hasMutation('red-giant')){if(this.abilities.overdriveSpent&&this.abilities.consumeOverdriveCharge())this.mutations.evolution.meteorBarrage(5);else this.mutations.evolution.redGiantTactical();}this.runStats.recordAbilityUse(slot);this.syncOverclock();}return used;}
+ useAbility(slot:AbilitySlot):boolean{if(this.inScene)return false;const lock=this.hazardLock;if(lock&&kitOf(this.expedition.build)[slot]===lock)return false;const used=this.abilities.use(slot,this.status==='playing');if(used){if(slot==='overdrive')this.mutations.evolution.overdrive();else if(slot==='tactical'&&this.combat.hasMutation('red-giant')){if(this.abilities.overdriveSpent&&this.abilities.overdriveAllowance().charge>=1)this.mutations.evolution.meteorBarrage(5,()=>this.abilities.consumeOverdriveCharge());else this.mutations.evolution.redGiantTactical();}this.runStats.recordAbilityUse(slot);this.syncOverclock();}return used;}
  /** Select a rig during an explicitly requested rig-select phase. */
  chooseRig(id:RigId):boolean{if(this.status!=='reward'||this.expedition.run.phase!=='rig-select')return false;try{this.expedition=chooseExpeditionRig(this.expedition,id);this.combat.setBuild(this.expedition.build);this.syncKit(0);if(this.checkpointState!=='clear-failed')this.save();return true;}catch{return false;}}
  private syncOverclock(active=this.abilities.overclocked){const before=this.combat.snapshot;this.combat.setOverclock(active);if(!active){this.overclockShots=0;this.overclockLastTarget=undefined;}if(this.combat.snapshot.magazine>before.magazine)this.mutations.completedReload(this.player);}
@@ -1209,7 +1227,7 @@ export class DepthGame {
   // One earned level is a room for perk budgets. Crossing a tile or taking an
   // extra Install pick never refills them, and combat itself remains live.
   this.mutations.resetRecoveryLimits();this.debtSpent=false;
-  this.grenadeRefunds=0;this.tacticalLogisticsArmored=0;this.overclockShots=0;this.overclockLastTarget=undefined;this.lastHitSwap.clear();
+  this.grenadeRefunds=0;this.firedSinceSwap=false;this.tacticalLogisticsArmored=0;this.overclockShots=0;this.overclockLastTarget=undefined;this.lastHitSwap.clear();
   this.abilities.resetOverdriveLimit();
   this.combat.setWave(this.node.depth+1);
   if(familyBonuses(this.combat.build).recovery)this.combat.restoreArmor(6);
@@ -1336,7 +1354,7 @@ export class DepthGame {
    }
   }
  }
- const condition=this.condition;this.roomCondition=condition?new RoomConditionRuntime(condition,this.geometry,this.expedition.run.seed+this.node.depth):null;this.enemies=this.makeEnemies();this.boss.reset();this.bossSlow=1;this.pickups.reset(this.expedition.run.seed+this.node.depth,!!this.survival);this.bullets=[];this.pools=[];this.pending=[];this.clearRequested=false;this.grenadeRefunds=0;this.tacticalLogisticsArmored=0;this.overclockShots=0;this.overclockLastTarget=undefined;this.lastHitSwap.clear();this.hurtCooldown=0;this.heavyHitGrace=0;this.recentHits=[];this.mutations=this.makeMutations();this.director=this.makeDirector();this.combat.setBuild(this.expedition.build);this.combat.setWave(this.node.depth+1);this.lastWeaponDischargeAt=-Infinity;Object.assign(this.player,this.geometry.playerSpawn,{angle:0,moving:false,vx:0,vy:0,firing:false,reloading:false});this.roomRevision++;this.status='playing';
+ const condition=this.condition;this.roomCondition=condition?new RoomConditionRuntime(condition,this.geometry,this.expedition.run.seed+this.node.depth):null;this.enemies=this.makeEnemies();this.boss.reset();this.bossSlow=1;this.pickups.reset(this.expedition.run.seed+this.node.depth,!!this.survival);this.bullets=[];this.pools=[];this.pending=[];this.clearRequested=false;this.grenadeRefunds=0;this.firedSinceSwap=false;this.tacticalLogisticsArmored=0;this.overclockShots=0;this.overclockLastTarget=undefined;this.lastHitSwap.clear();this.hurtCooldown=0;this.heavyHitGrace=0;this.recentHits=[];this.mutations=this.makeMutations();this.director=this.makeDirector();this.combat.setBuild(this.expedition.build);this.combat.setWave(this.node.depth+1);this.lastWeaponDischargeAt=-Infinity;Object.assign(this.player,this.geometry.playerSpawn,{angle:0,moving:false,vx:0,vy:0,firing:false,reloading:false});this.roomRevision++;this.status='playing';
  if(arrival)Object.assign(this.player,arrival);
  // Build each scheduled body's clearance grid once, before the first
  // combat tick. Unscheduled arrivals still use the same lazy fallback.
@@ -1795,7 +1813,7 @@ export class DepthGame {
   const live=this.enemies.snapshot.enemies;
   return live.length>0&&live.every(enemy=>this.departures.get(enemy.id)?.escort);
  }
- get encounterObjective(){if(this.status!=='playing')return '';if(this.elapsed<this.guardianGroundUntil)return this.guardianIngressClosure?'Reserve cut · finish the escort':'Ingress sealed · finish the escort';if(this.guardianReserve)return this.guardianReserve.heldAt!==undefined?'Escort held at the hatch · finish the guardian':'Escort at the hatch · interrupt the guardian';if(this.usesManualGrilleLane&&this.recoveryGrille?.state==='closed')return this.recoveryGrille.grilleReserveCount?'Grille sealed · later reserves cut':'Grille sealed';if(this.usesManualGrilleLane&&this.recoveryGrille?.state==='waiting')return 'Use the console as cover against the escort, or round the corner and shoot the recovering Brute';if(this.elapsed<this.escortInterceptUntil)return 'Spitter escort incoming · intercept it at the marked hatch';if(this.escortExitOpen)return 'Exit open · escorts retreating';if(this.dodgeDrill)return this.dodgeDrill.confirmation>0?(this.dodgeDrill.earned?'Punished · 20 CR':'Drill ended'):(this.dodgeDrill.caught?'Practice strike — no damage. Step across the red edge sooner, then shoot the recovering body.':'Bonus drill · 20 CR — Step across the red edge, then shoot the recovering body.');if(this.rigDrill)return this.rigDrill.won?'Augment demonstrated · 15 CR':this.drillPlan(this.rigDrill.augment).prompt;if(this.director.objectiveBroken)return this.encounter.grammar==='pincer'?'PINCER BROKEN — flank sealed':'Escort is breaking';const {pincer,reserve}=this.encounter;if(reserve)return `Reserve breach · ${Math.ceil(reserve.remainingMs/1000)}s · Kill the marked ${reserve.leader}`;if(this.floorControls.some(pad=>pad.kind==='gate'))return 'Hold either floor control to seal its flank';if(pincer?.state==='staging')return `Flank massing · ${Math.ceil(pincer.remainingMs/1000)}s to break the screen`;if(pincer?.state==='open')return 'Flank gate open';const siege=this.siege;if(siege){if(siege.choosing)return 'Relay bank failing · Short · exposed / Long · covered';if(this.relayCoverPreview)return 'Next bank · Short · exposed / Long · covered';if(siege.remainingMs<=0)return 'Relay charged — clear the remaining attackers.';return `${Math.hypot(this.player.x-siege.x,this.player.y-siege.y)<=siege.radius?'Hold':'Reach'} the exit relay: ${Math.ceil(siege.remainingMs/1000)}s charge remaining.`;}const brood=this.broodInterruption;if(brood)return brood.canceled?`BROOD INTERRUPTED — ${brood.canceled} arrivals stopped`:'BROOD INTERRUPTED — punish the Matron';const threats=this.enemies.snapshot.enemies;if(threats.some(enemy=>enemy.champion==='warden'&&(enemy.stunRemainingMs??0)>0))return 'Warden stunned by the wall — punish the opening.';if(this.relayShutter&&threats.some(enemy=>enemy.champion==='warden'))return 'Rack shutter · Bait the Warden’s ram into the marked panel';if(threats.some(enemy=>enemy.champion==='matron'&&(enemy.broodRemainingMs??0)>0))return 'Matron is brooding — focus fire to interrupt.';if(threats.some(enemy=>enemy.pod))return 'Destroy the brood pods before they hatch.';const encounter=this.director.snapshot;if(this.node.templateId==='overload-floor'&&!siege&&!(encounter.lullRemainingMs??0)&&this.hiddenEnemiesMs>=10000)return 'Sweep around the reactor to reach the remaining attackers';if((encounter.canceledReinforcements??0)>0&&!(encounter.lullRemainingMs??0))return `Reinforcements stopped · ${encounter.canceledReinforcements} arrivals canceled`;return (encounter.lullRemainingMs??0)>0?`Regroup · next wave in ${Math.ceil(encounter.lullRemainingMs!/1000)}s`:(encounter.beatLabel??'');}
+ get encounterObjective(){if(this.status!=='playing')return '';if(this.elapsed<this.guardianGroundUntil)return this.guardianIngressClosure?'Reserve cut · finish the escort':'Ingress sealed · finish the escort';if(this.guardianReserve)return this.guardianReserve.heldAt!==undefined?'Escort held at the hatch · finish the guardian':'Escort at the hatch · interrupt the guardian';if(this.usesManualGrilleLane&&this.recoveryGrille?.state==='closed')return this.recoveryGrille.grilleReserveCount?'Grille sealed · later reserves cut':'Grille sealed';if(this.usesManualGrilleLane&&this.recoveryGrille?.state==='waiting')return 'Use the console as cover against the escort, or round the corner and shoot the recovering Brute';if(this.elapsed<this.escortInterceptUntil)return 'Spitter escort incoming · intercept it at the marked hatch';if(this.escortExitOpen)return 'Exit open · escorts retreating';if(this.dodgeDrill)return this.dodgeDrill.confirmation>0?(this.dodgeDrill.earned?'Punished · 20 CR':'Drill ended'):(this.dodgeDrill.caught?'Practice strike — no damage. Step across the red edge sooner, then shoot the recovering body.':'Bonus drill · 20 CR — Step across the red edge, then shoot the recovering body.');if(this.rigDrill)return this.rigDrill.won?'Augment demonstrated · 15 CR':this.drillPlan(this.rigDrill.augment).prompt;if(this.director.objectiveBroken)return this.encounter.grammar==='pincer'?'PINCER BROKEN — flank sealed':'Escort is breaking';const {pincer,reserve}=this.encounter;if(reserve)return `Reserve breach · ${Math.ceil(reserve.remainingMs/1000)}s · Kill the marked ${reserve.leader}`;if(this.floorControls.some(pad=>pad.kind==='gate'))return 'Hold either floor control to seal its flank';if(pincer?.state==='staging')return `Flank massing · ${Math.ceil(pincer.remainingMs/1000)}s to break the screen`;if(pincer?.state==='open')return 'Flank gate open';const siege=this.siege;if(siege){if(siege.choosing)return 'Relay bank failing · Short · exposed / Long · covered';if(this.relayCoverPreview)return 'Next bank · Short · exposed / Long · covered';if(siege.remainingMs<=0)return 'Relay charged — clear the remaining attackers.';return `${Math.hypot(this.player.x-siege.x,this.player.y-siege.y)<=siege.radius?'Hold':'Reach'} the exit relay: ${Math.ceil(siege.remainingMs/1000)}s charge remaining.`;}const brood=this.broodInterruption;if(brood)return brood.canceled?`BROOD INTERRUPTED — ${brood.canceled} arrivals stopped`:'BROOD INTERRUPTED — punish the Matron';const threats=this.enemies.snapshot.enemies;if(threats.some(enemy=>enemy.champion==='warden'&&enemy.wallStunAngle!==undefined))return 'Warden stunned by the wall — punish the opening.';if(this.relayShutter&&threats.some(enemy=>enemy.champion==='warden'))return 'Rack shutter · Bait the Warden’s ram into the marked panel';if(threats.some(enemy=>enemy.champion==='matron'&&(enemy.broodRemainingMs??0)>0))return 'Matron is brooding — focus fire to interrupt.';if(threats.some(enemy=>enemy.pod))return 'Destroy the brood pods before they hatch.';const encounter=this.director.snapshot;if(this.node.templateId==='overload-floor'&&!siege&&!(encounter.lullRemainingMs??0)&&this.hiddenEnemiesMs>=10000)return 'Sweep around the reactor to reach the remaining attackers';if((encounter.canceledReinforcements??0)>0&&!(encounter.lullRemainingMs??0))return `Reinforcements stopped · ${encounter.canceledReinforcements} arrivals canceled`;return (encounter.lullRemainingMs??0)>0?`Regroup · next wave in ${Math.ceil(encounter.lullRemainingMs!/1000)}s`:(encounter.beatLabel??'');}
  private storySkipped=false;
  get storyPresentation(){return this.storySkipped||this.meridian?undefined:this.storyRoom?.story;}
  skipStory(){this.storySkipped=true;}
@@ -2450,8 +2468,8 @@ export class DepthGame {
   const {outfit,completedNodeIds}=this.expedition.run;
   if(!outfit)return;
   const {weld,press}=outfit.ranks;
-  if(weld)this.combat.restoreArmor(PERKS.weld.values[weld]);
-  if(press&&(completedNodeIds.length+1)%PERKS.press.values[press]===0)this.combat.addGrenades(1);
+  if(weld)this.runStats.recordWeld(this.combat.restoreArmor(PERKS.weld.values[weld]));
+  if(press&&(completedNodeIds.length+1)%PERKS.press.values[press]===0)this.runStats.recordPress(this.combat.addGrenades(1));
  }
  private clearRoom(){
   if(this.inScene||this.combat.snapshot.dead||this.expedition.run.phase!=='combat')return;
@@ -2686,7 +2704,7 @@ export class DepthGame {
    this.presentation.push({type:'brood-heal',id:e.enemyId,targetId:e.enemyId,family:'leech',
     x:attacker.x,y:attacker.y,fromX:this.player.x,fromY:this.player.y});
   }
- }else if(e.type==='melee-warning'){this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,elite:e.elite,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low',durationMs:e.durationMs});}else if(e.type==='melee-strike'){const drill=this.dodgeDrill;if(drill?.id===e.enemyId)drill.evaded=drill.entered&&!meleeStrikeContains(e.shape,e.x,e.y,e.angle,this.player.x,this.player.y,this.player.radius);this.presentation.push({type:'enemy-attack',arrivalSwing:e.arrivalSwing?'strike':undefined,id:e.enemyId,family:e.enemyType,elite:e.elite,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low'});}else if(e.type==='spawn-request'){
+ }else if(e.type==='melee-warning'){this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,elite:e.elite,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,strongBite:this.enemies.getSnapshot(e.enemyId)?.strongBite,dangerWeight:'low',durationMs:e.durationMs});}else if(e.type==='melee-strike'){const drill=this.dodgeDrill;if(drill?.id===e.enemyId)drill.evaded=drill.entered&&!meleeStrikeContains(e.shape,e.x,e.y,e.angle,this.player.x,this.player.y,this.player.radius);this.presentation.push({type:'enemy-attack',arrivalSwing:e.arrivalSwing?'strike':undefined,id:e.enemyId,family:e.enemyType,elite:e.elite,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,strongBite:this.enemies.getSnapshot(e.enemyId)?.strongBite,dangerWeight:'low'});}else if(e.type==='spawn-request'){
  const broodChoice=e.pod&&this.node.templateId==='swarm-junction'&&!this.broodChoiceUsed;
  const point=broodChoice?this.stageBroodChoice(e.requestIndex,e):e;
  // The only non-pod spawn requests are the Carrier's reserved children on death.
@@ -2736,7 +2754,7 @@ export class DepthGame {
    canTraverseExpedition(airspace(this.geometry),{x:e.sourceX,y:e.sourceY},target,SPITTER_PROJECTILE_RADIUS);
   const quills=e.enemyType==='quillback';
   const rays=quills?QUILL_ANGLES:e.spread?[-e.spread,-e.spread/2,0,e.spread/2,e.spread]:[0];
-  for(const ray of rays)this.bullets.push({hostileOwner:e.enemyId,hostileFamily:e.enemyType,
+  for(const ray of rays)this.bullets.push({firedAt:this.elapsed,hostileOwner:e.enemyId,hostileFamily:e.enemyType,
    sourceX:e.sourceX,sourceY:e.sourceY,x:e.sourceX,y:e.sourceY,
    spitTarget:carriesAcid&&ray===0?target:undefined,
    life:ENEMY_ATTACK_SHAPES.spitterProjectileLife,kind:'hazard',
@@ -2786,7 +2804,7 @@ export class DepthGame {
   return{x:from.x+dx*t-normal.x*radius,y:from.y+dy*t-normal.y*radius,normal};
  }
  observeWeaponDamage?: (weapon: WeaponId, family: string, damage: number, lethal: boolean) => void;
- damage(id:number,amount:number,impulse?:{x:number;y:number},source:DamageSource='weapon',feedback=true,weapon?:WeaponId,shot?:Pick<Bullet,'sourceX'|'sourceY'>&{request?:{mutationShotId?:string;bullRushBonus?:number;bullRushFlat?:number}},card?:DamageCardKey,unboosted?:number,outcome?:string|false,piercing?:{nominal:number;label:string},bonusCard:DamageCardKey='boon:bull-rush',hitMeta?:DamageHitMeta){if(this.isGuardianReserveEscort(id)||this.isShutterProtected(id))return {applied:false,died:false,absorbedByArmor:0,damage:0,exposedHit:undefined};if(source==='weapon'&&this.activeHazard==='misfire'&&!this.replayingWound){amount*=DRAFT_TUNING.hazard.weaponDamage;if(unboosted!==undefined)unboosted*=DRAFT_TUNING.hazard.weaponDamage;if(piercing)piercing.nominal*=DRAFT_TUNING.hazard.weaponDamage;}const target=this.targets().find(t=>t.id===id),frozen=target?this.mutations.statuses(id).frozen||this.mutations.shatteredNow(id,shot?.request?.mutationShotId):false;this.targetCache=null;let applied=false,died=false,absorbedByArmor=0,healthDamage=0,damage=0,overkill=0;let exposedHit: true|undefined,shellGuard: true|undefined;let ambush=false,brittle=false,exposedMult=1;let knockbackApplied:{readonly x:number;readonly y:number}|undefined;let pendingEnemyEvents:readonly EnemyEvent[]|undefined,pendingQueenEvents:readonly QueenBossEvent[]|undefined;
+ damage(id:number,amount:number,impulse?:{x:number;y:number},source:DamageSource='weapon',feedback=true,weapon?:WeaponId,shot?:Pick<Bullet,'sourceX'|'sourceY'>&{request?:{mutationShotId?:string;bullRushBonus?:number;bullRushFlat?:number}},card?:DamageCardKey,unboosted?:number,outcome?:string|false,piercing?:{nominal:number;label:string},bonusCard:DamageCardKey='boon:bull-rush',hitMeta?:DamageHitMeta,initiator?:string){if(this.isGuardianReserveEscort(id)||this.isShutterProtected(id))return {applied:false,died:false,absorbedByArmor:0,damage:0,exposedHit:undefined};if(source==='weapon'&&this.activeHazard==='misfire'&&!this.replayingWound){amount*=DRAFT_TUNING.hazard.weaponDamage;if(unboosted!==undefined)unboosted*=DRAFT_TUNING.hazard.weaponDamage;if(piercing)piercing.nominal*=DRAFT_TUNING.hazard.weaponDamage;}const target=this.targets().find(t=>t.id===id),frozen=target?this.mutations.statuses(id).frozen||this.mutations.shatteredNow(id,shot?.request?.mutationShotId):false;this.targetCache=null;let applied=false,died=false,absorbedByArmor=0,healthDamage=0,damage=0,overkill=0;let exposedHit: true|undefined,shellGuard: true|undefined;let ambush=false,brittle=false,exposedMult=1;let knockbackApplied:{readonly x:number;readonly y:number}|undefined;let pendingEnemyEvents:readonly EnemyEvent[]|undefined,pendingQueenEvents:readonly QueenBossEvent[]|undefined;
   const before=id>0?this.enemies.getSnapshot(id):undefined;
   const boons=!this.survival&&this.expedition.run.version===3?EXPEDITION_BOONS[this.difficulty]:undefined;
   const drill=this.dodgeDrill;
@@ -2886,7 +2904,8 @@ export class DepthGame {
    if(ambush)pickCrit('ambush',1.3);
    if(exposedHit)pickCrit('exposed',exposedMult);
    if(drilled>0&&piercing&&target){const credit=this.runStats.recordDamage('weapon',drilled,'boon:piercing-rounds');if(credit)this.supportPaid('piercing-rounds',target,piercing.label==='Drilled'?`Drilled +${drilled<1?formatDamage(drilled):supportAmount(drilled)}`:piercing.label);}
-   const credit=this.runStats.recordDamage(card==='boon:scavenger'||card==='boon:pilot-light'?'boon':source,damage-rush-drilled,card);
+   const credit=this.runStats.recordDamage(card==='boon:scavenger'||card==='boon:pilot-light'?'boon':source,damage-rush-drilled,card,
+     weapon??(source==='weapon'&&shot?'grenade':initiator));
    if(credit&&target&&outcome!==false&&(card?.startsWith('boon:')||card?.startsWith('ability:')&&credit==='first'))this.cardPaid(card,target.x,target.y,credit==='first',outcome?`${outcome} ${formatDamage(damage-rush-drilled)}`:this.formDamageOutcome(card,damage-rush-drilled)??(died?'Landed the killing hit':'Hit 1 enemy'));
    // Charge from actual damage and the kill once. A chain of passive kills
    // should not fund the next Overdrive as quickly as direct play.
@@ -3021,7 +3040,7 @@ export class DepthGame {
   this.presentation.push({type:'hurt',x:this.player.x,y:this.player.y,damage:roomDamage,absorbedByArmor:received.absorbedByArmor,healthDamage:received.healthDamage,incomingSource:source.source,...(firstSelfBlast&&roomDamage>0&&origin?.radius?{selfBlast:{distance:Math.hypot(this.player.x-origin.x,this.player.y-origin.y),radius:origin.radius}}:{}),...(origin&&Number.isFinite(origin.x)&&Number.isFinite(origin.y)?{sourceX:origin.x,sourceY:origin.y}:{})});
   if(this.combat.snapshot.dead&&this.node.depth===19&&this.expedition.run.finaleRevive){
   const {finaleRevive:revive,...run}=this.expedition.run;
-  this.combat.restoreRunResources({...this.combat.getRunResources(),health:45});
+  this.combat.revive(45);
   this.expedition=Object.freeze({...this.expedition,run:Object.freeze(run)});
   this.heavyHitGrace=2;this.presentation.push({type:'boon',boon:'shield',x:this.player.x,y:this.player.y,meta:{id:'finale-revive',tier:4}});
  }
@@ -3035,6 +3054,7 @@ export class DepthGame {
  if(outfit&&!outfit.pulseSpent&&outfit.ranks.pulse){
   const health=PERKS.pulse.values[outfit.ranks.pulse];
   if(this.combat.revive(health)){
+   this.runStats.recordRescue(this.node.depth+1);
    this.expedition=Object.freeze({...this.expedition,run:Object.freeze({
     ...run,outfit:Object.freeze({...outfit,pulseSpent:true as const}),
    })});
@@ -3062,7 +3082,7 @@ export class DepthGame {
   this.support.manualReload(point,angle,before.magazine,before.magazineCapacity,before.weaponId);
  }
  heal(){if(this.status==='playing'&&!this.inScene&&this.combat.consumeMedkit())this.usedContractMedkit=true;}
- switchWeapon(id:WeaponId){if(this.status==='playing'&&!this.inScene){const before=this.combat.getRunResources().ammo[id].magazine;const revision=this.combat.weaponSwapRevision;if(this.combat.switchWeapon(id)){if(this.combat.weaponSwapRevision!==revision){this.mutations.evolution.swap();if(familyBonuses(this.combat.build).recovery&&this.tacticalLogisticsArmored<12){const gained=this.combat.restoreArmor(1);this.tacticalLogisticsArmored+=gained;}}this.stations.switched(this.combat.weaponSwapRevision);if(this.combat.snapshot.magazine>before)this.mutations.completedReload(this.player);}this.syncOverclock();}}
+ switchWeapon(id:WeaponId){if(this.status==='playing'&&!this.inScene){const before=this.combat.getRunResources().ammo[id].magazine;const revision=this.combat.weaponSwapRevision;if(this.combat.switchWeapon(id)){if(this.combat.weaponSwapRevision!==revision){this.mutations.evolution.swap();const fired=this.firedSinceSwap;this.firedSinceSwap=false;if(fired&&familyBonuses(this.combat.build).recovery&&this.tacticalLogisticsArmored<12){const gained=this.combat.restoreArmor(1);this.tacticalLogisticsArmored+=gained;}}this.stations.switched(this.combat.weaponSwapRevision);if(this.combat.snapshot.magazine>before)this.mutations.completedReload(this.player);}this.syncOverclock();}}
  grenade(target?:{x:number;y:number}|null){
   if(this.status!=='playing'||this.inScene)return;
   const fuse=1.1;
@@ -3110,7 +3130,7 @@ export class DepthGame {
   const survived=!r.died&&this.targets().some(body=>body.id===t.id&&body.health>0);
   if(stationShot)this.stations.direct(this.elapsed*1000,stationShot.swap,stationShot,shot,
    muzzle,t,survived,w.chill,!!this.combat.build.stationCards?.includes(ICE_STITCH.id),{
-    targets:()=>this.targets(),visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),
+    targets:()=>this.targets(),visible:(a,b)=>this.hasClearShot(a,b),
     stagger:(_,ms)=>{if(t.resistant||t.immovable||(this.enemies.getSnapshot(t.id)?.stunRemainingMs??0)>=ms)return false;
      this.enemies.stagger(t.id,ms);
      if((this.enemies.getSnapshot(t.id)?.stunRemainingMs??0)<ms)return false;
@@ -3153,7 +3173,7 @@ export class DepthGame {
   mark: number, target: MutationTarget, from: {x:number;y:number}){
   if(!this.combat.build.stationCards?.includes(id))return;
   this.stations.linked(id,this.elapsed*1000,bullet.hitReceipt??bullet,shot,mark,target,from,{
-   targets:()=>this.targets(),visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),
+   targets:()=>this.targets(),visible:(a,b)=>this.hasClearShot(a,b),
    stagger:(victim,ms)=>{
     if(victim.resistant||victim.immovable||(this.enemies.getSnapshot(victim.id)?.stunRemainingMs??0)>=ms)return false;
     this.enemies.stagger(victim.id,ms);
@@ -3245,7 +3265,7 @@ export class DepthGame {
   const distance=(t:{x:number;y:number})=>Math.hypot(t.x-b.x,t.y-b.y);
   let moved=0,included=0,anchor:{x:number;y:number}|undefined,entrant:typeof anchor;
   for(const t of this.targets().slice().sort((a,c)=>distance(a)-distance(c)||a.id-c.id)){
-   if(t.id<=0||t.health<=0||t.immovable||t.resistant||t.arrivalProtected||!hasClearExpeditionShot(this.geometry,b,t))continue;
+   if(t.id<=0||t.health<=0||t.immovable||t.resistant||t.arrivalProtected||!hasClearExpeditionShot(this.geometry,b,t,b.supportingCover))continue;
    const dx=t.x-b.x,dy=t.y-b.y,d=distance(t);
    if(d<=28)continue;
    if(form==='a'){if(d>n('pullRadius'))continue;}
@@ -3260,7 +3280,7 @@ export class DepthGame {
     moved++;anchor??=after;
     if(form==='a'){this.enemies.stagger(t.id,n('stagger'));}
     else {const launch=n('launch');if(launch>0)this.mutations.launchAbility(after,-dx/d*launch,-dy/d*launch,undefined,'implosion-grenade');}
-    if(d>b.request.splashRadius+t.radius&&distance(after)<b.request.splashRadius+t.radius&&hasClearExpeditionShot(this.geometry,b,after)){included++;entrant??=after;}
+    if(d>b.request.splashRadius+t.radius&&distance(after)<b.request.splashRadius+t.radius&&hasClearExpeditionShot(this.geometry,b,after,b.supportingCover)){included++;entrant??=after;}
     if(moved===1)this.presentation.push({type:'boon',boon:'impact',x:b.x,y:b.y,targetX:after.x,targetY:after.y,meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form,tier:2})});
    }
   }
@@ -3292,7 +3312,7 @@ export class DepthGame {
   if(gravityForm)gravityMoved=this.pullGravityGrenade(b,gravityForm);
   else if(implosion){
    for(const t of this.targets()){
-    if(t.id<=0||t.immovable||t.resistant||Math.hypot(t.x-b.x,t.y-b.y)>boonStat(this.combat.build,'implosion-grenade','radius')||!hasClearExpeditionShot(this.geometry,b,t))continue;
+    if(t.id<=0||t.immovable||t.resistant||Math.hypot(t.x-b.x,t.y-b.y)>boonStat(this.combat.build,'implosion-grenade','radius')||!hasClearExpeditionShot(this.geometry,b,t,b.supportingCover))continue;
     const dx=b.x-t.x,dy=b.y-t.y,dist=Math.hypot(dx,dy);
     if(dist>28){const pull=Math.min(dist-24,65);this.shoveEnemy(t.id,dx/dist*pull,dy/dist*pull);gravityMoved++;}
    }
@@ -3302,11 +3322,11 @@ export class DepthGame {
    this.presentation.push({type:'boon',boon:'blast',x:b.x,y:b.y,radius:gRadius,angle:b.request.angle,durationMs:520,meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form:gravityForm,tier:2,stacks:gravityMoved})});
   }
   const distanceToBlast=Math.hypot(this.player.x-b.x,this.player.y-b.y);
-  if(distanceToBlast<b.request.splashRadius&&hasClearExpeditionShot(this.geometry,b,this.player)){
+  if(distanceToBlast<b.request.splashRadius&&hasClearExpeditionShot(this.geometry,b,this.player,b.supportingCover)){
    this.hurt(calculateSplashDamage(b.kind==='grenade'?36:72,distanceToBlast,b.request.splashRadius),
     {x:b.x,y:b.y,radius:b.request.splashRadius},{source:'self-blast'});
   }
-  const targets=this.targets().filter(t=>Math.hypot(t.x-b.x,t.y-b.y)<=b.request.splashRadius+this.visualRadiusFor(t)&&hasClearExpeditionShot(this.geometry,b,t));
+  const targets=this.targets().filter(t=>Math.hypot(t.x-b.x,t.y-b.y)<=b.request.splashRadius+this.visualRadiusFor(t)&&hasClearExpeditionShot(this.geometry,b,t,b.supportingCover));
   const burnDamage=this.abilities.ignitingShots?abilityStat('meltdown','burn',this.combat.potency(abilityKey('meltdown'))):undefined;
   let rocketHits=0,grenadeKills=0;
   const incoming={x:Math.cos(b.request.angle),y:Math.sin(b.request.angle)};
@@ -3577,7 +3597,8 @@ export class DepthGame {
     b.rear={kind:b.request.weaponId==='plasma'?'plasma':'modifier',scale:b.rear.native,native:b.rear.native};
    }
    const bulletDt=dt*(b.kind==='hazard'?hostileScale:1);const travelDt=b.kind==='grenade'?Math.min(b.life,bulletDt):bulletDt;b.life-=bulletDt;const dx=Math.cos(b.request.angle)*b.request.speed*travelDt,dy=Math.sin(b.request.angle)*b.request.speed*travelDt;const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/7));let done=false;for(let i=0;i<steps&&!done;i++){
-   const from={x:b.x,y:b.y},next={x:b.x+dx/steps,y:b.y+dy/steps};const barrierBlocked=b.kind==='hazard'&&!b.preview&&this.abilities.interceptProjectile(from,next,b.request.radius,b.request.damage);if(barrierBlocked){done=true;break;}if(b.kind==='player'){if(!b.bulwarkBoosted&&this.combat.hasMutation('reinforced-bulwark')&&this.abilities.crossesBarrier(from,next))b.bulwarkBoosted=true;if(!shotRelay)this.mutations.checkShotSegment(from,next);}const shutter=b.kind==='player'&&this.relayShutter;
+   const from={x:b.x,y:b.y},next={x:b.x+dx/steps,y:b.y+dy/steps};const barrierBlocked=b.kind==='hazard'&&!b.preview&&this.abilities.interceptProjectile(from,next,b.request.radius,b.request.damage);if(barrierBlocked){done=true;break;}if(b.kind==='player'){if(!b.bulwarkBoosted&&this.combat.hasMutation('reinforced-bulwark')&&this.abilities.crossesBarrier(from,next))b.bulwarkBoosted=true;if(!shotRelay)this.mutations.checkShotSegment(from,next);}// Lobbed grenades clear the rack panel. Direct rounds stop from either side.
+   const shutter=b.kind!=='grenade'&&this.relayShutter;
    const opened=b.kind==='player'&&this.rackShutter?.broken&&this.relayShutterFrame;
    if(opened&&this.rackShutter&&segmentIntersectsRect(from,next,opened))this.rackShutter.shotThrough=true;
    if(shutter&&segmentIntersectsRect(from,next,shutter)){
@@ -3585,7 +3606,13 @@ export class DepthGame {
     this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:b.request.weaponId,shotId:b.request.mutationShotId,contact:'wall',wall:c.normal,hitNormal:c.normal,sourceX:b.sourceX,sourceY:b.sourceY});
     done=true;break;
    }
-   const wallBlocked=!canTraverseExpedition(airspace(this.geometry),from,next,b.request.radius);if(wallBlocked&&b.kind!=='player'){
+   // The parabola is concave, so its lower endpoint bounds this whole substep.
+   let clearanceM=0;
+   if(b.kind==='grenade'){
+    const remaining=Math.max(0,b.life)+travelDt*(steps-i)/steps;
+    clearanceM=Math.min(grenadeHeight(remaining),grenadeHeight(remaining-travelDt/steps))-.1;
+   }
+   const wallBlocked=!canTraverseExpedition(airspace(this.geometry),from,next,b.request.radius,clearanceM);if(wallBlocked&&b.kind!=='player'){
     if(b.preview&&this.coverPreview){
      this.coverPreview.impactUntil=this.elapsed+1.3;
      this.presentation.push({type:'hit',x:this.coverPreview.x,y:this.coverPreview.y,durationMs:1300,contact:'blocked'});
@@ -3596,7 +3623,13 @@ export class DepthGame {
       &&(lesson.solids.some(solid=>segmentIntersectsRect(from,next,{x:solid.x-r,y:solid.y-r,width:solid.width+2*r,height:solid.height+2*r}))
         ||Math.hypot(Math.max(0,lesson.cover.x-next.x,next.x-lesson.cover.x-lesson.cover.width),
           Math.max(0,lesson.cover.y-next.y,next.y-lesson.cover.y-lesson.cover.height))<=42)
-      &&segmentIntersectsRect({x:b.sourceX,y:b.sourceY},this.player,lesson.cover))lesson.learned=true;if(b.kind==='grenade'){b.request={...b.request,speed:0};break;}if(b.request.splashRadius)this.blast(b);else{const c=wallContact(airspace(this.geometry),from,next,b.request.radius);this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:b.request.weaponId,shotId:b.request.mutationShotId,contact:'wall',wall:c.normal,hitNormal:c.normal,sourceX:b.sourceX,sourceY:b.sourceY});}done=true;break;}b.x=next.x;b.y=next.y;
+      &&segmentIntersectsRect({x:b.sourceX,y:b.sourceY},this.player,lesson.cover))lesson.learned=true;if(b.kind==='grenade'){
+     // A descending throw may land on the top face. Only that supporting
+     // rectangle is below the burst and cannot occlude its own explosion.
+     b.supportingCover=this.geometry.blockers.find(rect=>rect.coverHeightM!==undefined&&
+      b.x>=rect.x&&b.x<=rect.x+rect.width&&b.y>=rect.y&&b.y<=rect.y+rect.height);
+     b.request={...b.request,speed:0};break;
+    }if(b.request.splashRadius)this.blast(b);else{const c=wallContact(airspace(this.geometry),from,next,b.request.radius);this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:b.request.weaponId,shotId:b.request.mutationShotId,contact:'wall',wall:c.normal,hitNormal:c.normal,sourceX:b.sourceX,sourceY:b.sourceY});}done=true;break;}b.x=next.x;b.y=next.y;
    if(b.spitTarget){
     const target=b.spitTarget;
     const arrived=(target.x-b.x)*Math.cos(b.request.angle)+(target.y-b.y)*Math.sin(b.request.angle)<=0;
@@ -3610,7 +3643,7 @@ export class DepthGame {
    }
    if(b.kind==='hazard'){if(!b.preview&&Math.hypot(b.x-this.player.x,b.y-this.player.y)<b.request.radius+this.player.radius){// A quill breaks against the suit. The native hurt event owns its impact.
     if(b.hostileFamily!=='quillback')this.presentation.push({type:'acid',x:b.x,y:b.y,angle:b.request.angle});
-    this.hurt(b.request.damage,Number.isFinite(b.sourceX)&&Number.isFinite(b.sourceY)?{x:b.sourceX!,y:b.sourceY!,shotAngle:b.request.angle}:undefined,{source:'enemy-projectile',enemyFamily:b.hostileFamily??'spitter'},undefined,b.hostileOwner);done=true;}continue;}if(b.kind==='grenade')continue;
+    this.hurt(b.request.damage,Number.isFinite(b.sourceX)&&Number.isFinite(b.sourceY)?{x:b.sourceX!,y:b.sourceY!,shotAngle:b.request.angle,firedAt:b.firedAt}:undefined,{source:'enemy-projectile',enemyFamily:b.hostileFamily??'spitter'},undefined,b.hostileOwner);done=true;}continue;}if(b.kind==='grenade')continue;
    contacts.length=0;
    for(const t of this.targets()){
     if(t.health<=0)continue;
@@ -4116,10 +4149,15 @@ export class DepthGame {
   if(this.combat.hasMutation('red-giant')&&(this.combat.snapshot.health<=65||this.combat.snapshot.armor===0))this.abilities.gainCharge(dt*.08);
   this.presentation.update(ms);this.runStats.update(ms,this.survival?undefined:this.expedition.run.currentNodeId);this.elapsed+=dt;if(this.hasExpansionStation())this.stations.advance(this.elapsed*1000,this.stationHost);this.support.update(ms);this.exchangeHistory.sample(this.player,this.elapsed);if(this.elapsed-this.abilitySampleAt>=.1)this.sampleAbilityReadiness();this.heavyHitGrace=Math.max(0,this.heavyHitGrace-dt);this.hurtCooldown=Math.max(0,this.hurtCooldown-dt);const length=Math.max(1,Math.hypot(input.x,input.y));const speed=this.roomCondition?.marineStagger?0:220;this.roomCondition?.advance(ms);if(input.aimPoint!==undefined)this.aimPoint=input.aimPoint;this.abilities.setIntent(input.x,input.y,this.aimPoint);const frameX=this.player.x,frameY=this.player.y;const surge=this.support.surge();const nativeMul=this.abilities.moveSpeedMultiplier*this.mutations.surgeMultiplier()*(this.elapsed<this.returnPadSpeedUntil?1.35:1);const speedMul=nativeMul*surge;const baseline=surge>1&&!this.abilities.dashing?this.conditionWalk(input.x/length*speed*nativeMul,input.y/length*speed*nativeMul,dt):undefined;const moved=this.conditionWalk(input.x/length*speed*speedMul,input.y/length*speed*speedMul,dt);this.player.vx=dt?(moved.x-this.player.x)/dt:0;this.player.vy=dt?(moved.y-this.player.y)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.player.x=moved.x;this.player.y=moved.y;if(!this.abilities.dashing){this.support.movement({x:frameX,y:frameY},moved,input.x||input.y?'walk':'idle',baseline);if(frameX!==moved.x||frameY!==moved.y)this.stationEvent({kind:'foot-path',from:{x:frameX,y:frameY},to:moved});}this.tickFloorObjectives(ms);
   if(this.survival&&(this.survival.assists.autoFire||this.survival.assists.autoCast))input=this.infiniteInput(this.survival,input,ms);
-  else if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const q=this.boss.snapshot,target=this.targets().filter(t=>(t.id!==-1||q.vulnerable)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&hasClearExpeditionShot(this.geometry,this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);}
+  else if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const q=this.boss.snapshot,target=this.targets().filter(t=>(t.id!==-1||q.vulnerable)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&this.hasClearShot(this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);}
   this.feedbackBatch=true;try{this.abilities.update(ms,this.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);}finally{this.flushFeedback();}this.player.vx=dt?(this.player.x-frameX)/dt:0;this.player.vy=dt?(this.player.y-frameY)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.syncOverclock(weaponOverclock);if(this.status!=='playing')return;
   if(this.survival?.travel(this.player))this.streamDeck(this.survival);
-  const reloadBefore=this.combat.snapshot;this.combat.regenerateReserves(ms);this.combat.update(ms,input.fire);if(reloadBefore.reloading&&!this.combat.snapshot.reloading&&this.combat.snapshot.magazine>reloadBefore.magazine){this.mutations.completedReload(this.player);this.support.reloaded();if(familyBonuses(this.combat.build).recovery&&this.tacticalLogisticsArmored<12){const gained=this.combat.restoreArmor(1);this.tacticalLogisticsArmored+=gained;}}if(input.fire){const shots=this.discharge(ms);if(shots.length){this.lastWeaponDischargeAt=this.elapsed;this.runStats.recordShot();const hitReceipt={hit:false,swap:this.combat.weaponSwapRevision,support:this.support.shot(shots[0].weaponId,this.player,this.player.angle)};if(this.combat.snapshot.magazine===0)this.mutations.evolution.empty(this.player.angle);
+  this.combat.regenerateReserves(ms);
+  const loaded=this.combat.update(ms,input.fire);
+  if(loaded)for(const weapon of loaded){
+   this.mutations.completedReload(this.player);
+   if(weapon===this.combat.snapshot.weaponId)this.support.reloaded();
+   if(familyBonuses(this.combat.build).recovery&&this.tacticalLogisticsArmored<12){const gained=this.combat.restoreArmor(1);this.tacticalLogisticsArmored+=gained;}}if(input.fire){const shots=this.discharge(ms);if(shots.length){this.lastWeaponDischargeAt=this.elapsed;this.firedSinceSwap=true;this.runStats.recordShot();const hitReceipt={hit:false,swap:this.combat.weaponSwapRevision,support:this.support.shot(shots[0].weaponId,this.player,this.player.angle)};if(this.combat.snapshot.magazine===0)this.mutations.evolution.empty(this.player.angle);
   const shotSnap=this.combat.snapshot;this.presentation.push({type:'shot',shotId:shots[0].mutationShotId,form:shots[0].form,x:this.player.x,y:this.player.y,weapon:shots[0].weaponId,angle:this.player.angle,...(shots[0].precision?{precision:true as const}:{}),magazine:shotSnap.magazine,magazineCapacity:shotSnap.magazineCapacity,...(shots[0].spec?{spec:shots[0].spec}:{}),...(shots[0].heatFraction!==undefined?{heatFraction:shots[0].heatFraction}:{}),...(shots[0].bullRush?{bullRush:true,bullRushForm:handlingOf(this.combat.build,'bull-rush')}:{})});for(const request of shots)this.bullets.push({sourceX:this.player.x,sourceY:this.player.y,x:this.player.x,y:this.player.y,life:2,kind:'player',request,hitReceipt,tracker:new ProjectileHitTracker(request.penetration)});}}this.combat.reloadIfEmpty();this.player.reloading=this.combat.isReloading;this.player.firing=!this.player.reloading&&(Boolean(input.fire)||this.elapsed-this.lastWeaponDischargeAt<=0.28);
   const previousTargets=this.previousTargetPositions;
   this.previousTargetSample=ms>0?{revision:this.roomRevision,at:this.elapsed,ms}:undefined;

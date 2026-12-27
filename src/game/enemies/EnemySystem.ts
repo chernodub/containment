@@ -92,6 +92,7 @@ export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:numbe
   crawlerWallQueue?:boolean;
   canCommit?: (enemy: EnemyCommitment, player: EnemyPlayerState, others: Iterable<EnemyCommitment>, attack: 'melee'|'ranged'|'charge', attempting?:boolean)=>boolean;
   canAttack?: (from:EnemyPlayerState & {type:StandardEnemyId},to:EnemyPlayerState)=>boolean;
+  chargeObstacleAim?: (enemyId:number,from:EnemyPlayerState,player:EnemyPlayerState)=>TacticalPoint|undefined;
   route?: (enemy: EnemyPlayerState & {radius:number}, player:EnemyPlayerState) => EnemyPlayerState|null;
   chargeObstacle?: (enemyId:number, from: {x:number;y:number}, to: {x:number;y:number}, radius:number) => boolean;
   /** Synchronous probe. Both points are borrowed for the duration of this call. */
@@ -165,7 +166,7 @@ export type CamouflageState = 'camouflaged' | 'revealed' | 'none';
 export type PodStage = 'sealed' | 'swelling' | 'opening';
 type ReadyBehaviour = "skitter" | "pace" | "step" | "brace" | "relocate";
 
-export type EnemySnapshot = Readonly<{elitePower?:ElitePowerSnapshot;fodder?:true;arrivalProtected?:true;arrivalBanked?:number;broodDestination?:'relay'|'supply';laneCutter?:boolean;readyBehaviour?:ReadyBehaviour;feintProgress?:number;wallStunAngle?:number;chargeWarningLength?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;pod?:boolean;podRemainingMs?:number;podStage?:PodStage;podProgress?:number;stunRemainingMs?:number;broodRemainingMs?:number;lesson?:'crawler'|'brute'|'stalker';
+export type EnemySnapshot = Readonly<{strongBite?:boolean;elitePower?:ElitePowerSnapshot;fodder?:true;arrivalProtected?:true;arrivalBanked?:number;broodDestination?:'relay'|'supply';laneCutter?:boolean;readyBehaviour?:ReadyBehaviour;feintProgress?:number;wallStunAngle?:number;chargeWarningLength?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;pod?:boolean;podRemainingMs?:number;podStage?:PodStage;podProgress?:number;stunRemainingMs?:number;broodRemainingMs?:number;lesson?:'crawler'|'brute'|'stalker';
   guardAngle?: number;
   id: number;
   type: StandardEnemyId;
@@ -405,6 +406,7 @@ export class EnemySystem {
   readonly #spatialEnemies: SpatialEnemy[] = [];
   readonly #listeners = new Set<(event: EnemyEvent) => void>();
   readonly #chargeObstacle?: EnemySystemOptions['chargeObstacle'];
+  readonly #chargeObstacleAim?: EnemySystemOptions['chargeObstacleAim'];
   // Streamed decks enforce their moving bounds through canMove. Keep legacy
   // world clamps for fixed rooms, including the standalone enemy simulation.
   readonly #streaming: boolean;
@@ -471,6 +473,7 @@ export class EnemySystem {
     this.#readySeed=options.readySeed??0;
     this.#wardenOpeningAim=options.wardenOpeningAim;
     this.#chargeObstacle=options.chargeObstacle;
+    this.#chargeObstacleAim=options.chargeObstacleAim;
     this.#canMove = options.canMove;
     this.#streaming = !!options.streaming;
     this.#canSeePlayer=options.canSeePlayer;this.#launched=options.launched;this.#immovables=options.immovables;
@@ -702,6 +705,7 @@ export class EnemySystem {
       }
       enemy.repositionRemainingMs=Math.max(0,enemy.repositionRemainingMs-timerDelta);
       enemy.stunRemainingMs=Math.max(0,enemy.stunRemainingMs-timerDelta);
+      if(!enemy.stunRemainingMs)enemy.wallStunAngle=undefined;
       if(enemy.hitSlowRemainingMs>0){
         enemy.hitSlowRemainingMs=Math.max(0,enemy.hitSlowRemainingMs-timerDelta);
         if(enemy.hitSlowRemainingMs===0)enemy.hitSlowMultiplier=1;
@@ -738,7 +742,7 @@ export class EnemySystem {
         0,
         enemy.decisionCooldownRemainingMs - timerDelta,
       );
-      if(enemy.champion!=='matron')enemy.specialCooldownMs=Math.max(0,enemy.specialCooldownMs-timerDelta/this.#rest);enemy.chargeMs=Math.max(0,enemy.chargeMs-timerDelta);
+      if(enemy.champion!=='matron')enemy.specialCooldownMs=Math.max(0,enemy.specialCooldownMs-timerDelta/this.#rest);if(enemy.champion!=='warden')enemy.chargeMs=Math.max(0,enemy.chargeMs-timerDelta);
       if(enemy.windupMs>0){enemy.windupMs=Math.max(0,enemy.windupMs-timerDelta);if(enemy.windupMs===0){
        if(enemy.pendingAttack==='spit' && shoots(enemy.type)){
          events.push(freezeEvent({type:'hazard-attack',elite:enemy.elite,enemyId:enemy.id,enemyType:enemy.type,
@@ -844,6 +848,10 @@ export class EnemySystem {
       enemy.stepStartX=enemy.x;enemy.stepStartY=enemy.y;
       enemy.yieldMs=Math.max(0,(enemy.yieldMs??0)-movementDelta);
       if(!this.#launched?.(enemy.id)){this.#holdReadyContact(enemy,player);this.#integrate(enemy,movementDelta,player,events);}
+      if(enemy.champion==='warden'&&enemy.chargeMs>0){
+        enemy.chargeMs=Math.max(0,enemy.chargeMs-movementDelta);
+        if(enemy.chargeMs<1e-8)enemy.chargeMs=enemy.moveVx=enemy.moveVy=0;
+      }
     }
     if(movementDelta>0){
       // I13: discover oversized boss neighbors once; ordinary-only queries retain their28-unit bound.
@@ -1271,6 +1279,7 @@ export class EnemySystem {
   }
 
   #snapshotEnemy(enemy: EnemyState): EnemySnapshot {
+    const meleeDamage=this.#meleeDamage(enemy);
     // Build the common shape in one allocation. Only the exceptional states
     // need extra fields, and snapshots stay immutable once published.
     const snapshot: {-readonly [K in keyof EnemySnapshot]: EnemySnapshot[K]} = {
@@ -1309,7 +1318,8 @@ export class EnemySystem {
       windupDurationMs:enemy.pendingAttack?enemy.windupDurationMs:0,
       lockX:enemy.lockX,lockY:enemy.lockY,specialCooldownMs:enemy.specialCooldownMs,chargeMs:enemy.chargeMs,
       contactDamage: enemy.contactDamage,
-      meleeDamage: calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion),
+      meleeDamage,
+      strongBite: !!enemy.fodder&&swarms(enemy.type)&&meleeDamage>=calculateMeleeDamage(enemy.type,false),
       creditReward: enemy.creditReward,
       dropChance: enemy.dropChance,
       contactCooldownRemainingMs: enemy.contactCooldownRemainingMs,
@@ -1419,7 +1429,7 @@ export class EnemySystem {
 
     if(enemy.rushing){
       this.#stalkerCorners.delete(enemy);
-      const aim=this.#canAttack?.(enemy,player)===false?this.#route?.(enemy,player)??player:player;
+      const aim=this.#route?.(enemy,player)??player;
       this.#applySteering(enemy,player,aim.x,aim.y,enemy.speed*1.6,drillsActive);
       return;
     }
@@ -1887,6 +1897,12 @@ export class EnemySystem {
     }
   }
 
+  #meleeDamage(enemy:EnemyState){
+    return calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion)
+      *(this.#canCommit&&!enemy.champion?1.26:1)
+      *(enemy.lessonDamageScale??(enemy.lesson==='stalker'?.65:1));
+  }
+
   #integrate(enemy: EnemyState, deltaMs: number,player:EnemyPlayerState,events:EnemyEvent[]): void {
     if(deltaMs===0||enemy.windupMs>0||enemy.meleePhase!=='approach')return;
     const distance=Math.hypot(enemy.targetX-enemy.x,enemy.targetY-enemy.y);
@@ -1902,13 +1918,15 @@ export class EnemySystem {
       desiredVy*=0.5;
     }
     const profile=enemyMassProfile(enemy.type,{elite:enemy.elite,champion:enemy.champion,fodder:enemy.fodder});
-    // A planted Ram releases from its locked heading. Residual pursuit
-    // velocity would carry the horns sideways out of the painted lane.
-    const blend=enemy.chargeMs>0&&enemy.type==='ram'?1:1-Math.exp(-profile.accel*(deltaMs/1_000));
-    enemy.moveVx+=(desiredVx-enemy.moveVx)*blend;
+    // Both Ram and Warden release on the painted heading. Only the
+     // Warden counts down its remaining charge after the movement sweep.
+     const wardenCharge=enemy.champion==='warden'&&enemy.chargeMs>0;
+     const lockedCharge=wardenCharge||enemy.type==='ram'&&enemy.chargeMs>0;
+     const blend=lockedCharge?1:1-Math.exp(-profile.accel*(deltaMs/1_000));
+     enemy.moveVx+=(desiredVx-enemy.moveVx)*blend;
     enemy.moveVy+=(desiredVy-enemy.moveVy)*blend;
     const moveSpeed=Math.hypot(enemy.moveVx,enemy.moveVy);
-    const scale = Math.min(deltaMs / 1_000,enemy.chargeMs>0?Infinity:distance/(moveSpeed||1));
+    const scale = Math.min((wardenCharge?Math.min(deltaMs,enemy.chargeMs):deltaMs) / 1_000,enemy.chargeMs>0?Infinity:distance/(moveSpeed||1));
     let movementX = enemy.moveVx * scale;
     let movementY = enemy.moveVy * scale;
     if(this.#slick?.(enemy)&&!enemy.chargeMs){
@@ -2112,7 +2130,7 @@ export class EnemySystem {
         events.push(freezeEvent({type:'melee-strike',elite:enemy.elite,arrivalSwing:enemy.arrivalSwing,enemyId:enemy.id,enemyType:enemy.type,x:enemy.meleeOriginX,y:enemy.meleeOriginY,angle:enemy.meleeAngle,shape:enemy.meleeShape}));
         enemy.meleeConnected=meleeStrikeContains(enemy.meleeShape,enemy.meleeOriginX,enemy.meleeOriginY,enemy.meleeAngle,player.x,player.y,player.radius??DEFAULT_PLAYER_RADIUS)&&this.#canAttack?.(enemy,player)!==false;
         if(enemy.meleeConnected){
-          events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,origin:{x:enemy.x,y:enemy.y},damage:calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion)*(this.#canCommit&&!enemy.champion?1.26:1)*(enemy.lessonDamageScale??(enemy.lesson==='stalker'?.65:1))}));
+          events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,origin:{x:enemy.x,y:enemy.y},damage:this.#meleeDamage(enemy)}));
         }
         if(enemy.type==='blister'){
           enemy.health=0;
@@ -2393,10 +2411,14 @@ export class EnemySystem {
       this.#windUpSpit(enemy,target,events);
       return;
     }
-    if(this.#balance.specials&&(enemy.champion==='warden'||enemy.role===undefined&&enemy.type==='brute'&&enemy.elite)&&enemy.specialCooldownMs===0&&distance>110&&distance<340&&Math.abs(player.y-enemy.y)<=144&&this.#canAttack?.(enemy,player)!==false){
+    const obstacleAim=enemy.champion==='warden'&&enemy.specialCooldownMs===0
+      ?this.#chargeObstacleAim?.(enemy.id,enemy,player):undefined;
+    if(this.#balance.specials&&(enemy.champion==='warden'||enemy.role===undefined&&enemy.type==='brute'&&enemy.elite)&&
+       enemy.specialCooldownMs===0&&(obstacleAim||distance>110&&distance<340&&Math.abs(player.y-enemy.y)<=144)&&
+       this.#canAttack?.(enemy,obstacleAim??player)!==false){
      if(!this.#permitsAttack(enemy,player,'charge'))return;
-     if(enemy.firstWardenCharge&&distance>240)return;
-     const openingAim=enemy.firstWardenCharge?this.#wardenOpeningAim?.(enemy,player):undefined;
+     if(enemy.firstWardenCharge&&!obstacleAim&&distance>240)return;
+     const openingAim=obstacleAim??(enemy.firstWardenCharge?this.#wardenOpeningAim?.(enemy,player):undefined);
      if(enemy.firstWardenCharge&&!openingAim&&distance>200)return;
      const windup=enemy.champion==='warden'?850:this.#balance.chargeWindupMs??850,cooldown=enemy.champion==='warden'?4600:this.#balance.chargeCooldownMs??4600;
      let aim=openingAim??player;

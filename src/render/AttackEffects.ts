@@ -51,7 +51,7 @@ export type AttackFeedback = {
   bounce?: (event: { position: T.Vector3; radius: number; color: number; strength: number; duration: number }) => void;
 };
 
-type StableWarning = { p: T.Vector3; radius: number; age: number; life: number; arrival?: boolean; leak?: boolean };
+type StableWarning = { length?: number; angle?: number; p: T.Vector3; radius: number; age: number; life: number; arrival?: boolean; leak?: boolean };
 
 export const PRIORITY_ACTOR_LIMIT = 130;
 
@@ -934,7 +934,9 @@ export class AttackEffects {
         return;
       }
       const life = (e.durationMs ?? 650) / 1000;
-      this.stableWarnings.push({ p: new T.Vector3(p.x, .035, p.z), radius: (e.radius ?? 38) / 32, age: 0, life, arrival: !e.leak, leak: e.leak });
+      const edge = e.targetX !== undefined && e.targetY !== undefined;
+      const dx = (e.targetX ?? e.x) - e.x, dy = (e.targetY ?? e.y) - e.y;
+      this.stableWarnings.push({ length: edge ? Math.hypot(dx, dy) / 32 : 0, angle: Math.atan2(dy, dx), p: new T.Vector3(p.x, .035, p.z), radius: (e.radius ?? 38) / 32, age: 0, life, arrival: !edge && !e.leak, leak: e.leak });
       return;
     }
     if (e.type === 'enemy-attack') {
@@ -1347,7 +1349,7 @@ export class AttackEffects {
         warning.striking = enemy.meleePhase === 'strike';
         w.progress = warning.striking ? 1 : enemy.meleeProgress;
         warning.remainingMs = enemy.meleeRemainingMs;
-        warning.weight = meleeWarningWeight(enemy.type, enemy.elite);
+        warning.weight = enemy.strongBite ? .26 : meleeWarningWeight(enemy.type, enemy.elite);
         continue;
       }
       warning.brooding = false;
@@ -1548,7 +1550,7 @@ export class AttackEffects {
       if (b.kind === 'player' && (2 - b.life) * b.request.speed < (b.visualMuzzle?.distance ?? 0)) continue;
       const id = b.request.weaponId, grenade = b.kind === 'grenade', hazard = b.kind === 'hazard';
       const position = motion?.projectile(b) ?? b;
-      const p = this.bulletPosition.set(position.x / 32, grenade ? grenadeHeight(b.life) : b.visualMuzzle?.y ?? .95, position.y / 32);
+      const p = this.bulletPosition.set(position.x / 32, grenade ? grenadeHeight(b.life,b.supportingCover?.coverHeightM) : b.visualMuzzle?.y ?? .95, position.y / 32);
       if (hazard && hostile < 318) {
         const size = this.releaseShot(b, p);
         this.dummy.position.copy(p); this.dummy.quaternion.copy(camera.quaternion);
@@ -1614,7 +1616,7 @@ export class AttackEffects {
             const attach = m ? 1 - T.MathUtils.smoothstep(distFromMuzzle, rawReach, rawReach + .64) : 0;
             const tailX = p.x - ax * reach + (m ? (m.x - p.x + ax * distFromMuzzle) * attach : 0);
             const tailZ = p.z - az * reach + (m ? (m.z - p.z + az * distFromMuzzle) * attach : 0);
-            const tailY = grenade ? grenadeHeight(b.life + fuseTrail) : p.y;
+            const tailY = grenade ? grenadeHeight(b.life + fuseTrail,b.supportingCover?.coverHeightM) : p.y;
             // Flight is already interpolated by the projectile renderer.
             // A second interpolation leaves the wake behind fast rounds.
             this.vfx.upsertPersistentRibbon(`bullet:${bid}`, {
@@ -1697,8 +1699,8 @@ export class AttackEffects {
       w.age += dt;
       if (w.age >= w.life) continue;
       this.stableWarnings[write++] = w;
-      if (this.warningVisible(w.p.x, w.p.z, w.radius)) {
-        this.queueWarning(w.p.x, w.p.z, w.radius, 0, 0, 0, 0, w.age / w.life, (w.life - w.age) * 1000, w.radius > 2, marineX, marineZ, marineRadius, w.leak ? 'leak' : '');
+      if (this.warningVisible(w.p.x, w.p.z, w.radius, w.length, w.angle)) {
+        this.queueWarning(w.p.x, w.p.z, w.radius, w.length ?? 0, w.angle ?? 0, 0, w.length ? 1 : 0, w.age / w.life, (w.life - w.age) * 1000, w.radius > 2, marineX, marineZ, marineRadius, w.leak ? 'leak' : '');
       }
     }
     this.stableWarnings.length = write;

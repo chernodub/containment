@@ -90,7 +90,7 @@ export const AUGMENT_BOONS: Readonly<Record<AugmentId, MutationDefinition>> = Ob
     id: 'gravity-anchor', family: 'Kinetic', abilityOnly: true,
     name: 'Gravity Anchor', rarity: 'rare',
     whatChanges: 'Deploying your Power ability pulls nearby enemies into it.',
-    description: 'Placing your Power ability pulls visible enemies within 190 units toward the deployment point and staggers them for 0.35 seconds.',
+    description: 'Placing your Power ability pulls visible enemies within 190 units toward the deployment point and staggers them for 0.35 seconds. Enemies caught in Bulwark’s eruption stagger but are pushed out instead.',
     tradeoff: '',
   }),
   afterquake: augment({

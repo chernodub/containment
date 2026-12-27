@@ -577,6 +577,22 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   line-height: 1.15;
 }
 #hud .ability-slot[data-state=ready] .cooldown-dial > .ability-value { display: none; }
+/* The next Red Giant cast can draw on the following room's reserve. */
+#hud #action-bar [data-state=ready][data-spends-v=true] .cooldown-dial > .ability-value {
+  display: block;
+  top: auto;
+  bottom: -2px;
+  transform: translateX(-50%);
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--fd-amber);
+  color: #351c08;
+  font: 700 var(--ability-message-size)/1 var(--fd-label);
+  white-space: nowrap;
+}
+#hud [data-state=ready][data-spends-v=true] .cooldown-dial .ability-icon {
+  transform: translateY(-10%) scale(.82);
+}
 /* Words such as “Unavailable” need the narrow label face. Timed cooldowns
    keep their fixed-width numerals as they count down. */
 #hud #action-bar [data-ability]:is([data-state=denied], [data-state=casting], [data-state=cooling][data-cooldown="0"]) .ability-value {

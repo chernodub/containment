@@ -100,7 +100,7 @@ type Placement = PowerPlacement;
 type Cast = { id: AbilityId; x: number; y: number; angle: number; target: AbilityPoint; remaining: number; placements?: readonly Placement[]; radius?: number; ground?: AbilityPoint; reserve?: true };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type Zone = Mutable<AbilityZoneSnapshot> & { tick: number; pulses: number; damage: number; source: AbilityId; purpose?: 'fissure' | 'ice-road' | 'core' };
-type Deployable = Mutable<DeployableSnapshot> & { tick: number; assault: number; shockCooldown?: number; linkCooldowns: Map<number, number>; twin?: boolean; moved?: boolean };
+type Deployable = Mutable<DeployableSnapshot> & { tick: number; assault: number; shockCooldown?: number; linkCooldowns: Map<number, number>; twin?: boolean; flank?: number; moved?: boolean };
 /** Hard caps on persistent entities and per-effect target fanout. */
 export const ABILITY_LIMITS = Object.freeze({ zones: 24, deployables: 8, targets: 64 });
 
@@ -815,7 +815,7 @@ export class AbilitySystem {
       case 'bulwark': case 'glacier': case 'tesla-pylon': {
         const placements = cast.placements ?? this.planPlacements(cast);
         const settleVise = placements[0] && this.host.prepareDeckVise?.(placements[0]);
-        this.triggerGravityAnchor(cast.id, placements[0]);
+        if (cast.id !== 'bulwark') this.triggerGravityAnchor(cast.id, placements[0]);
         const twin = placements.length > 1 && (cast.id === 'glacier' || cast.id === 'tesla-pylon');
         for (const p of placements) {
           if(cast.id==='glacier'&&this.host.has('ice-road')){
@@ -826,11 +826,14 @@ export class AbilitySystem {
             continue;
           }
           const entity = this.deploy(cast, p, twin), targetIds: number[] = [];
+          if (twin && entity.kind === 'pylon') entity.flank = p === placements[0] ? -1 : 1;
           if (cast.id === 'bulwark') {
             const margin = 30, launch = 420, dx = Math.cos(cast.angle), dy = Math.sin(cast.angle);
             const damage = abilityStat(cast.id, 'eruption', this.potency(cast.id));
-            for (const target of this.nearby(entity, Math.hypot(entity.length / 2, entity.thickness / 2) + margin)) {
-              if (!this.touches(entity, target, target, target.radius + margin)) continue;
+            const eruption = this.nearby(entity, Math.hypot(entity.length / 2, entity.thickness / 2) + margin)
+              .filter(t => this.touches(entity, t, t, t.radius + margin));
+            this.triggerGravityAnchor(cast.id, p, eruption);
+            for (const target of eruption) {
               this.host.launch(target, dx * launch, dy * launch, undefined, cast.id);
               this.hit(cast.id, 1, target, damage, undefined, 1, true); targetIds.push(target.id);
             }
@@ -894,19 +897,18 @@ export class AbilitySystem {
     }
     this.event(cast.id, 'impact', cast, { angle: cast.angle, targetX: cast.target.x, targetY: cast.target.y, targetIds: ids, durationMs: cast.id==='meltdown'&&this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):cast.id==='overclock'?this.states.overdrive.active:d.durationMs });
   }
-  private triggerGravityAnchor(ability: AbilityId, anchor?: Placement): void {
+  private triggerGravityAnchor(ability: AbilityId, anchor?: Placement, eruption?: readonly MutationTarget[]): void {
     if (!anchor || !this.host.has('gravity-anchor')) return;
     const pullIds: number[] = [];
     const owner: GravityAnchorLaunch = { kind: 'gravity-anchor', anchor, reported: false };
     const radius = this.boon('gravity-anchor', 'radius'), stagger = this.boon('gravity-anchor', 'stagger');
     for (const t of this.nearby(anchor, radius)) {
       const dx = anchor.x - t.x, dy = anchor.y - t.y, dist = Math.hypot(dx, dy);
-      if (dist > 24) {
+      if (dist > 24 && !eruption?.some(hit => hit.id === t.id)) {
         const pull = Math.min(540, dist * 3.2);
-        this.host.launch(t, dx / dist * pull, dy / dist * pull, owner);
+        if (this.host.launch(t, dx / dist * pull, dy / dist * pull, owner)) pullIds.push(t.id);
       }
       this.host.stagger?.(t, stagger);
-      pullIds.push(t.id);
     }
     if (pullIds.length) {
       this.event(ability, 'burst', anchor, { radius, targetIds: pullIds, augment: 'gravity-anchor' });
@@ -1122,7 +1124,10 @@ export class AbilitySystem {
       if(d.kind==='barrier'&&this.host.has('siege-plow')) this.moveConstruct(d,{x:d.x+Math.cos(d.angle)*(this.upgraded('siege-plow')?120:this.boon('siege-plow', 'speed'))*ms/1000,y:d.y+Math.sin(d.angle)*(this.upgraded('siege-plow')?120:this.boon('siege-plow', 'speed'))*ms/1000});
       const priorX=d.x,priorY=d.y;
       if(d.kind==='pylon'&&this.host.has('pilgrim-pylon')){
-        const goal={x:p.x-Math.cos(p.angle)*this.boon('pilgrim-pylon', 'offset'),y:p.y-Math.sin(p.angle)*this.boon('pilgrim-pylon', 'offset')},distance=Math.hypot(goal.x-d.x,goal.y-d.y),f=Math.min(1,(this.upgraded('pilgrim-pylon')?260:this.boon('pilgrim-pylon', 'speed'))*ms/1000/(distance||1));
+        const lateral=(d.flank??0)*this.boon('twin-pylon','offset');
+        const back=this.boon('pilgrim-pylon','offset'), cos=Math.cos(p.angle), sin=Math.sin(p.angle);
+        const goal={x:p.x-cos*back-sin*lateral,y:p.y-sin*back+cos*lateral};
+        const distance=Math.hypot(goal.x-d.x,goal.y-d.y),f=Math.min(1,(this.upgraded('pilgrim-pylon')?260:this.boon('pilgrim-pylon', 'speed'))*ms/1000/(distance||1));
         this.moveConstruct(d,{x:d.x+(goal.x-d.x)*f,y:d.y+(goal.y-d.y)*f});
       }
 
@@ -1190,7 +1195,7 @@ export class AbilitySystem {
     const livePylons = this.deployables.filter(d => d.kind === 'pylon' && d.health > 0);
     if (livePylons.length >= 2 && this.host.has('twin-pylon')) {
       const [a, b] = livePylons;
-      if (this.host.visible(a, b)) {
+      if (this.fenceActive(a, b)) {
         for (const [id, rem] of this.fenceCooldowns) {
           const next = countdown(rem, ms);
           if (!next) this.fenceCooldowns.delete(id);
@@ -1206,6 +1211,9 @@ export class AbilitySystem {
         if (ids.length) this.event('tesla-pylon', 'link', a, { entityId: a.id, targetX: b.x, targetY: b.y, width: 24, targetIds: ids });
       }
     }
+  }
+  private fenceActive(a: Deployable, b: Deployable): boolean {
+    return Math.hypot(a.x-b.x,a.y-b.y)>a.radius+b.radius && this.host.visible(a,b);
   }
   private hasPylon(): boolean { for (const d of this.deployables) if (d.kind === 'pylon') return true; return false; }
   private linkActive(d: Deployable, p: AbilityPoint): boolean {
@@ -1462,13 +1470,13 @@ export class AbilitySystem {
       return [slot, Object.freeze({ slot, id: d.id, division: d.neutral ? null : d.rig, ready: enabled && !this.casts.length && !this.dash && (charges > 0 || slot === 'power' && shatterReady) && (slot !== 'overdrive' || (!state.active && !roomLimited)) && (slot !== 'power' || powerReady), charges, maxCharges: this.maxCharges(slot), cooldownRemainingMs: state.cooldowns.length ? Math.min(...state.cooldowns) : 0, cooldownMs: d.cooldownMs, castRemainingMs: state.cast, activeRemainingMs: state.active, activeMs: Math.max(d.id==='meltdown'&&this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):d.id==='overload'&&this.host.has('live-wire')?(this.boon('live-wire', 'duration')*(this.upgraded('live-wire')?1.5:1)):d.id==='overclock'||d.id==='frost-trail'?abilityStat(d.id,'duration',this.potency(d.id)):d.durationMs, ...this.deployables.filter(e => ABILITY_CATALOG[e.ability].slot === slot).map(e => e.durationMs), ...this.zones.filter(e => this.zoneSlot(e) === slot).map(e => e.durationMs)) })];
     })) as AbilitiesSnapshot['slots'] : null;
     return this.cached = Object.freeze({ rig: this.rig, slots: slots && Object.freeze(slots), overdrive: Object.freeze({ charge: this.charge, ready: !!this.kit?.overdrive && this.charge >= 1 && !roomLimited, active: this.states.overdrive.active > 0, activeRemainingMs: this.states.overdrive.active, ...(roomLimited ? {roomLimited: true} : {}) }), invulnerable: this.invulnerable, dashing: this.dashing, hostileTimeScale: this.hostileTimeScale,
-      deployables: Object.freeze(this.deployables.map(d => { const { tick, assault, shockCooldown, linkCooldowns, twin, moved, ...entity } = d; const extra = d.kind === 'barrier' ? { ...(this.host.has('reinforced-bulwark') ? { reinforced: true } : {}), ...(this.host.has('siege-plow') ? { plow: true, ...(this.upgraded('siege-plow') ? { plowUpgraded: true } : {}) } : {}) } : undefined; return Object.freeze(extra ? { ...entity, ...extra } : entity); })),
+      deployables: Object.freeze(this.deployables.map(d => { const { tick, assault, shockCooldown, linkCooldowns, twin, flank, moved, ...entity } = d; const extra = d.kind === 'barrier' ? { ...(this.host.has('reinforced-bulwark') ? { reinforced: true } : {}), ...(this.host.has('siege-plow') ? { plow: true, ...(this.upgraded('siege-plow') ? { plowUpgraded: true } : {}) } : {}) } : undefined; return Object.freeze(extra ? { ...entity, ...extra } : entity); })),
       zones: Object.freeze(this.zones.map(z => { const { tick, pulses, damage, source, ...zone } = z; return Object.freeze(zone); })),
       links: Object.freeze([
         ...this.deployables.filter(d => this.linkActive(d, p)).map(d => Object.freeze({ id: d.id, ability: 'tesla-pylon' as const, element: 'arc' as const, x: d.x, y: d.y, targetX: p.x, targetY: p.y, width: 28 })),
         ...(() => {
           const livePylons = this.deployables.filter(d => d.kind === 'pylon' && d.health > 0);
-          if (livePylons.length >= 2 && this.host.has('twin-pylon') && this.host.visible(livePylons[0], livePylons[1])) {
+          if (livePylons.length >= 2 && this.host.has('twin-pylon') && this.fenceActive(livePylons[0], livePylons[1])) {
             const [a, b] = livePylons;
             return [Object.freeze({ id: a.id * 1000 + b.id, ability: 'tesla-pylon' as const, element: 'arc' as const, x: a.x, y: a.y, targetX: b.x, targetY: b.y, width: 24 })];
           }

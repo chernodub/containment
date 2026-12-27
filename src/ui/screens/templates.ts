@@ -418,6 +418,12 @@ function reactionProgress(id: CoreDivisionId, count: number, previous?: number) 
   return `${name} · ${count >= target ? 'Max' : `${from}${count}/${target}`}`;
 }
 
+function canEcho(build: BuildState): boolean {
+  const kit=kitOf(build);
+  return !!(kit.tactical || kit.power || (kit.overdrive && kit.overdrive!=='overclock') ||
+    (kit.dash && kit.dash!=='evade' && kit.dash!=='frost-trail') || build.mutations.includes('impact-thruster'));
+}
+
 export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord, payout=''): string {
   const offers=game.rewardOffers, {build,run}=game.expedition, credits=game.combat.snapshot.credits;
   const starting=run.phase==='starting-boon', guardian=game.node.reward==='rare-upgrade', source=game.rewardSource;
@@ -444,6 +450,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   };
   const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,starting?null:source,run.signal?.stationEdition,caches);
   // Use the actual post-pick build, including any Core fitted by a Berth 13 Recall.
+  const needsEcho=!canEcho(build)&&(build.mutations.includes('mirror-self')||offers.some(o=>o.key==='mirror-self'));
   const before=evolutions(build);
   const projections=offers.map(offer=>{
     const projected=run.launch?buildAfterPick(game.expedition,offer.key):applyOffer(build,offer);
@@ -510,7 +517,9 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const station=offer.station&&stationCard(offer.station);
     const issuer=station?(station.kind==='station-link'?stationForLink(station.definition):station.definition.source):offer.division;
     const partner=station?.kind==='station-link'?station.definition.sources.find(id=>id!==issuer):offer.partner;
-    const caption=unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next)
+    const enablesEcho=needsEcho&&canEcho(projected);
+    if(enablesEcho)rules.push('This attack enables Mirror Self.');
+    const caption=(enablesEcho?'Enables Mirror Self':'')||unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next)
       || (m.swap?`Replaces ${escapeHtml(m.swap.name)}`:!sharedGain&&progress);
     const preview=caption?`<span class="cf-evolution"${unlocks.length?' data-unlock':''} aria-hidden="true">${caption}</span>`:'';
     const extra=rules.map(rule=>`<span class="evolution-rule">${escapeHtml(rule)}</span>`).join('');
@@ -574,7 +583,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span>${preview}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
-      <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(face.line)}</span>
+      <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(needsEcho&&offer.key==='mirror-self'?'Needs a damaging ability':face.line)}</span>
       <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)} ${escapeHtml(rules.join(' '))}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
       ${detail}
     </button>`;
@@ -1160,7 +1169,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const heldLinks=(ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
     (silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
   return `<div class="division-loadout">
-    ${slots}${fusion}<div class="build-divisions">${columns}</div>
+    ${slots}${fusion}${build.mutations.includes('mirror-self')&&!canEcho(build)?'<p>Mirror Self · Needs a damaging ability</p>':''}<div class="build-divisions">${columns}</div>
     ${outfitRecap(game.expedition.run.outfit)}${station}${heldLinks}
     ${recipePursuit(game,build,game.node.depth)}
     ${capstones ? `<details class="loadout-recipes"><summary>Recipe map · ${escapeHtml(mapSummary)}</summary>${capstones}</details>` : ''}
@@ -1346,7 +1355,30 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const closingLine=closingLessons.length?`<div class="record-first-payment" role="status">${lessonChips(closingLessons)}</div>`:'';
   const unread=unreadCards(game).filter(name=>!closingLessons.some(lesson=>lesson.cardName===name)), unreadLine=unread.length?`<p class="damage-credit-suit damage-credit-unread">First worked as the run ended: ${unread.map(name=>escapeHtml(name)).join(' · ')}</p>`:'';
   const suitLine=suit.length?`<p class="damage-credit-suit">Restored by your cards: ${suit.map(row=>`${escapeHtml(row.name)} ${format(row.amount)} ${row.kind}`).join(' · ')}</p>`:'';
-  const creditList=leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${suitLine}${unreadLine}</section>`:'';
+  const outfit=game.expedition.run.outfit;
+  const receipts=[
+    stats.weldArmor!==undefined?`Field weld · ${format(stats.weldArmor)} armor restored`:'',
+    stats.grenadesPressed!==undefined||stats.grenadesCapped!==undefined?`Grenade press · ${stats.grenadesPressed??0} delivered, ${stats.grenadesCapped??0} capped`:'',
+    outfit?.ranks.pulse?`Second pulse · ${stats.rescueSector?'used in S'+stats.rescueSector:outfit.pulseSpent?'used':'unused'}`:'',
+  ].filter(Boolean);
+  const outfitLine=receipts.length?`<p class="damage-credit-suit">${receipts.join(' · ')}</p>`:'';
+  const triggers:Record<string,readonly string[]>={
+    'reaction:ice-age':REACTIONS.cryo,'reaction:fire-whirl':REACTIONS.pyro,
+    'reaction:hive-mind':REACTIONS.arc,'reaction:stampede':REACTIONS.breacher,
+    ...Object.fromEntries(Object.entries(FUSIONS).map(([key,value])=>['fusion:'+key,value])),
+  };
+  const breakdown=credit.filter(row=>row.key==='weapon'||row.key==='boon').slice(0,2).map(row=>{
+    const entries=Object.entries(stats.pooledHits??{}).filter(([key])=>key.includes(':')===(row.key==='boon')).sort((a,b)=>b[1]-a[1]);
+    if(!entries.length)return '';
+    const rest=row.amount-entries.reduce((sum,[,n])=>sum+n,0);
+    const lines=entries.map(([key,n])=>{
+      const [name,rule]=triggers[key]??(key==='grenade'?['Grenade','Blast']: [WEAPONS[key as keyof typeof WEAPONS].label,'Weapon hits']);
+      return `<p><b>${escapeHtml(name)} · ${format(n)}</b> · ${escapeHtml(rule)}</p>`;
+    });
+    if(rest>=0.5)lines.push(`<p>Unattributed · ${format(rest)}</p>`);
+    return `<details class="damage-credit-suit"><summary>${escapeHtml(row.name)} · Sources</summary>${lines.join('')}</details>`;
+  }).join('');
+  const creditList=outfitLine||leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${breakdown}${suitLine}${outfitLine}${unreadLine}</section>`:'';
 
   const cell=(id:string,value:string,label:string,detail='')=>`<div data-stat="${id}"><b>${value}</b><span>${label}</span>${detail?`<small class="stat-detail">${detail}</small>`:''}</div>`;
   // Mission Profile is the default next step. A quick start redrafts the kit unless the run used a preset.

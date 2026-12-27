@@ -8,8 +8,8 @@ export const FORMS = {
     pyro: ['Flare', 'Ignite on impact. Hit burning enemies to set off a 22-damage fiery blast.'],
   },
   rifle: {
-    cryo: ['Sleet', 'Three hits on one enemy in 1 s freeze it (0.6 s), deal 18 shatter damage and fan out 26-damage ice.'],
-    arc: ['Circuit', 'Hit two different enemies within 1.6 s. The beam shocks up to five enemies for 20 damage.'],
+    cryo: ['Sleet', 'Every 3 hits on one enemy in 1 s deal 18 damage and spray 26-damage ice. Freeze lasts 0.6 s, once per enemy every 1.2 s.'],
+    arc: ['Circuit', 'Hit different enemies within 1.6 s, up to 340 units apart with a clear line. 0.35 s cooldown. The beam shocks up to five enemies for 20 damage.'],
     pyro: ['Fuse', 'Every third shot plants a 0.55 s bomb (24 dmg); abilities or swapped shots detonate it early for 36.'],
     breacher: ['Driver', 'Every fourth round pierces and throws a 42-damage shockwave through the pack ahead.'],
   },

@@ -18,7 +18,7 @@ export type AttackFootprint = Readonly<{
   committed: boolean;
 }>;
 type Point = {x: number; y: number};
-export type DamageOrigin = Point & {radius?: number; shotAngle?: number};
+export type DamageOrigin = Point & {radius?: number; shotAngle?: number; firedAt?: number};
 type Marine = Point & {angle: number; radius: number};
 type Blocker = Point & {width: number; height: number};
 export type LastExchange = Readonly<{
@@ -99,6 +99,7 @@ export class ExchangeHistory {
     if (source.source === 'enemy-projectile' && origin && !source.power) {
       const dx = marine.x-origin.x, dy = marine.y-origin.y;
       const shot = [...recent].reverse().find(attack => attack.owner === fatalOwner && !attack.power
+        && (origin.firedAt===undefined || attack.at===origin.firedAt)
         && attack.shape.kind === 'line' && attack.x === origin.x && attack.y === origin.y
         && (source.enemyFamily !== 'quillback' || attack.angle === origin.shotAngle));
       recordedFatal = shot;
