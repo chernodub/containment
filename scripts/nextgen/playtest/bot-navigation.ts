@@ -1,3 +1,4 @@
+import {keyboardDirection} from './tactics/keyboard.mjs';
 import type {DepthGame} from '../../../src/DepthGame';
 import {FacilityNavigation} from '../../../src/game/world/FacilityNavigation';
 import {canOccupyExpedition, canTraverseExpedition, hasClearExpeditionShot} from '../../../src/game/world/expeditionGeometry';
@@ -108,8 +109,8 @@ class FineGrid {
     };
     let bestCost = cost(origin), best: Point | null = null;
     for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
-      const probeLength = Math.hypot(dx, dy);
-      const probe = {x: origin.x + dx / probeLength * 90, y: origin.y + dy / probeLength * 90};
+      const direction = keyboardDirection(dx, dy);
+      const probe = {x: origin.x + direction.x * 90, y: origin.y + direction.y * 90};
       let legal = true;
       for (let sample = 1; sample <= 6; sample++) {
         const point = {x: origin.x + (probe.x - origin.x) * sample / 6,
@@ -117,8 +118,7 @@ class FineGrid {
         if (!canOccupyExpedition(this.geometry, point, 19)) {legal = false; break;}
       }
       if (!legal) continue;
-      const inputY = dy / .81, inputLength = Math.hypot(dx, inputY);
-      const next = {x: origin.x + dx / inputLength * 55, y: origin.y + inputY / inputLength * 55};
+      const next = {x: origin.x + direction.x * 55, y: origin.y + direction.y * 55};
       if (!canTraverseExpedition(this.geometry, origin, next, 16)) continue;
       const nextCost = cost(next);
       if (nextCost + .001 < bestCost) {bestCost = nextCost; best = probe;}

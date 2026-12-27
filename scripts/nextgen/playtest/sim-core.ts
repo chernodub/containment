@@ -1,3 +1,4 @@
+import { keyboardAxes } from './tactics/keyboard.mjs';
 import { ABILITY_CATALOG } from '../../../src/game/abilities/catalog';
 import {createBehaviorCollector} from './behavior-metrics.mjs';
 import {evolutions} from '../../../src/game/roguelike/evolutions';
@@ -829,7 +830,7 @@ export function runSimulation(options: SimOptions) {
         const weaponScreen: {x:number;y:number}|null = screen;
         const readInput = (): GameInput => {
             const point = screen ? camera.pointer(screen, game, options.metrics ?? {}) : null;
-            return {x: move.dx, y: move.dy / .81, fire: !!target && !target.holdFire, angle: point ? Math.atan2(point.y-game.player.y,point.x-game.player.x) : null, aimPoint: point, autoAim: false};
+            return {...keyboardAxes(move.dx, move.dy), fire: !!target && !target.holdFire, angle: point ? Math.atan2(point.y-game.player.y,point.x-game.player.x) : null, aimPoint: point, autoAim: false};
         };
         input = readInput();
         const actions = decision.actions;

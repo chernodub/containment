@@ -1,3 +1,4 @@
+import { keyboardDirection } from './tactics/keyboard.mjs';
 import { gunneryTactic } from './station-gunnery.mjs';
 import { tactic as flightDeckTactic } from './station-flight-deck.mjs';
 import { tactic as fieldworksTactic } from './station-fieldworks.mjs';
@@ -79,8 +80,8 @@ function exitDistance(enemy,player,ux,uy) {
 function candidateVelocity(s,candidate) {
   // Match the public native WASD transform used by both players. Probe points
   // remain the ordinary 90-unit navigation lookahead; melee exits use actual input.
-  const x=candidate.dx,y=candidate.dy/.81,length=Math.hypot(x,y)||1,speed=walkingSpeed(s);
-  return {x:x/length*speed,y:y/length*speed};
+  const {x,y}=keyboardDirection(candidate.dx,candidate.dy),speed=walkingSpeed(s);
+  return {x:x*speed,y:y*speed};
 }
 
 function inReturnLane(grille, target, player) {

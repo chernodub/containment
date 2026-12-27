@@ -41,13 +41,13 @@ const policyTree = new Set(policyRef
         .map(file=>file.slice(policyDir.length+1))
     : await readdir(resolve(policyDir), {recursive:true}));
 const policyModules = new Set([...policyTree].filter(isPolicyModule));
-// The current compiled backend imports this observer even when paired with
-// a policy revision from before its introduction.
-policyModules.add('station-aim.ts');
+// The backend uses these helpers even with policies that predate them.
+const backendHelpers = ['station-aim.ts', 'tactics/keyboard.mjs'];
+for (const file of backendHelpers) policyModules.add(file);
 const policyFiles = ['policy.mjs','ability-aim.ts','bot-navigation.ts','bot-navigation-version.mjs', ...[...policyModules].sort()];
 const policySources = new Map();
 if (policyRef) for (const file of policyFiles) {
-    if (file === 'station-aim.ts' && !policyTree.has(file)) continue;
+    if (backendHelpers.includes(file) && !policyTree.has(file)) continue;
     policySources.set(resolve(policyDir,file),execFileSync('git',['show',`${policyRef}:${policyDir}/${file}`],{encoding:'utf8'}));
 }
 const backendFiles = ['sim-core.ts', 'draft-build.ts', 'draft-summary.mjs', 'sim-native-emulation.ts', 'sim.mjs', 'sim-metrics.mjs', 'sim-worker.mjs', ...policyFiles.filter(isPolicyModule)];
