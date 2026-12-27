@@ -80,6 +80,23 @@ export function showStartup() {
   }
   const done = {models: 0, art: 0, audio: 0};
   return {
+    audioWait(muted: boolean) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = 'Continue while sound loads';
+      let timer = 0;
+      const close = () => {
+        clearTimeout(timer);
+        button.remove();
+      };
+      const skip = new Promise<void>(resolve => {
+        if (muted) return resolve();
+        button.onclick = () => { close(); resolve(); };
+        timer = window.setTimeout(() => detail.after(button), 3500);
+      });
+      return {skip, close};
+    },
     assets(group: keyof typeof done, fraction: number) {
       done[group] = fraction;
       const label = done.models < 1 ? 'Loading characters' : done.art < 1 ? 'Loading artwork' : 'Preparing audio';

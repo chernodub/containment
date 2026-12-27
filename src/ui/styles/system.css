@@ -58,6 +58,8 @@
 @keyframes loading-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 #asset-detail { display: block; margin-top: 13px; color: #b6c8d3; font-size: clamp(14px,1.12vw,20px); font-variant-numeric: tabular-nums; }
 
+.asset-loading .secondary { margin-top: var(--space-4); }
+
 /* Room hold: compact centred status well. */
 #room-loading {
   position: fixed;
