@@ -143,7 +143,7 @@ export const DIVISIONS: Readonly<Record<DivisionId, DivisionDefinition>> = Objec
     id: 'logistics', name: 'Logistics', short: 'Logistics', element: 'support', color: '#e8fbff',
     status: 'Armour · Tempo', fantasy: 'Outlast the swarm',
     speaker: 'Quartermaster Hale', speakerRole: 'Stores and medbay',
-    resonance: '+6 armour each room, wider magnet; swap/reload restores +1 armour (max 12), −40% swap delay',
+    resonance: '+6 armour each room, wider magnet; reload or swap after firing restores +1 armour (max 12), −40% swap delay',
     lines: {
       greet: [
         'Sign here. Or don’t — nobody’s left to audit me.',
