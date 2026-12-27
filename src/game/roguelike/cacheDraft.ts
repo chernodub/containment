@@ -1220,6 +1220,12 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
     } else if (!all.some(entry => entry.id === source)) continue;
     return { options: Object.freeze([source]), followUp };
   }
+  // The midpoint offers one earned level choice. Keep due recipe steps and
+  // station tools intact, and require a full spread of eligible upgrades.
+  if (dealEdition >= ACTION_EDITION && depth === 9 && !isStationId(dealt) &&
+      pool.some(entry => entry.id === 'overclock')) {
+    return { options: Object.freeze(['overclock'] as const) };
+  }
   return { options };
 }
 /** Source used when the player made no choice (old saves, fixtures, rooms reached without a signal step). */
