@@ -87,8 +87,7 @@ export class EvolutionRuntime {
   private impacts = 0;
   private haloHits = 0;
   private streak?: { id: number; hits: number; until: number };
-  private primedFuses = new Map<number, { until: number; card?: WeaponCardId; token: number }>();
-  private fuseToken = 0;
+  private primedFuses = new Set<{ target: Target; until: number; card?: WeaponCardId }>();
   private echoTimes: number[] = [];
   private double?: Point & { until: number; angle: number };
   get reflection() {
@@ -305,11 +304,13 @@ export class EvolutionRuntime {
     }
   }
   detonateFuse(target: Target, early = true) {
-    const primed = this.primedFuses.get(target.id);
-    if (!primed || primed.until <= this.now) return false;
-    this.primedFuses.delete(target.id);
-    this.blast(target, early ? 105 : 80, early ? 36 : FORM_EFFECT.Fuse.base, 'fire', 'burn', primed.card, 0, undefined, { id: 'weapon-fuse', tier: 2 }, CARD_BY_FORM.Fuse);
-    return true;
+    for (const primed of this.primedFuses) {
+      if (primed.target.id !== target.id || primed.until <= this.now) continue;
+      this.primedFuses.delete(primed);
+      this.blast(target, early ? 105 : 80, early ? 36 : FORM_EFFECT.Fuse.base, 'fire', 'burn', primed.card, 0, undefined, { id: 'weapon-fuse', tier: 2 }, CARD_BY_FORM.Fuse);
+      return true;
+    }
+    return false;
   }
   directHit(t: Target, swapped = false) {
     if (t.arrivalProtected) return;
@@ -397,15 +398,9 @@ export class EvolutionRuntime {
         break;
       case 'Fuse':
         if (first && shot.charged) {
-          const token = ++this.fuseToken;
-          this.primedFuses.set(t.id, { until: this.now + 550, card, token });
+          const fuse = { target: t, until: this.now + 550, card };
+          this.primedFuses.add(fuse);
           this.h.fx('fuse', t, 80, 550, undefined, { id: 'weapon-fuse', tier: 2 });
-          this.later(550, () => {
-            const current = this.primedFuses.get(t.id);
-            if (!current || current.token !== token) return;
-            this.primedFuses.delete(t.id);
-            this.blast(t, 80, effect, 'fire', 'burn', card, 0, undefined, { id: 'weapon-fuse', tier: 2 }, producer);
-          });
         }
         break;
       case 'Driver':
@@ -731,6 +726,12 @@ export class EvolutionRuntime {
   }
   update(ms: number) {
     this.now += ms;
+    // The general timer queue is capped. Every planted charge owns its expiry.
+    for (const fuse of this.primedFuses) {
+      if (fuse.until > this.now) break;
+      this.primedFuses.delete(fuse);
+      this.blast(fuse.target, 80, FORM_EFFECT.Fuse.base, 'fire', 'burn', fuse.card, 0, undefined, { id: 'weapon-fuse', tier: 2 }, CARD_BY_FORM.Fuse);
+    }
     // A timer can schedule another action, never recursively resolve it this tick.
     if (this.timers.some(t => t.at <= this.now)) {
       const due = this.timers.filter(t => t.at <= this.now);
