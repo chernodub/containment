@@ -118,6 +118,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             projectWorld(renderer,target.x,target.y,projected);
             confirmation.point(Math.max(24,Math.min(innerWidth-24,projected.x)),Math.max(24,Math.min(innerHeight-24,projected.y)));
         } else if (trackingAssist) {
+            if (!pointer && game.status === 'playing' && (confirmation.showingContact || game.combat.isReloading)) return;
             trackingAssist = false;
             if (pointer) confirmation.point(pointer.x,pointer.y);
             else confirmation.clearPoint();
@@ -163,7 +164,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             confirmation.shot(e.weapon);
         }
         if (e.contact && e.contact !== 'wall' && (e.weapon || e.source !== 'status' && (e.source || e.targetId !== undefined) || e.lethal || e.plateBroken)) {
-            confirmation.confirm(e.contact, !!e.lethal, e, e.weapon);
+            const impact = e.weapon && e.type === 'hit' ? projectWorld(renderer, e.x, e.y, projected) : undefined;
+            confirmation.confirm(e.contact, !!e.lethal, e, e.weapon, impact?.visible ? impact : undefined);
         }
         if (e.type === 'hurt') {
             const flash = el('hurt-flash');

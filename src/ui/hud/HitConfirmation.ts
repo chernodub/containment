@@ -119,6 +119,18 @@ export class HitConfirmation {
     private setContactOpacity(value:string):void {if(this.contactOpacity!==value){this.contactOpacity=value;this.marker.style.setProperty?.('--contact-opacity',value);}}
     private active = false;
     private hasPointer = false;
+    private contactNode?: SVGSVGElement;
+    private contactX = 0;
+    private contactY = 0;
+    get showingContact() { return this.life > 0; }
+
+    // Keep an impact on the contact it confirms as aim moves to a new target.
+    private positionContact() {
+        if (!this.contactNode || !this.showingContact) return;
+        const offset = `${this.contactX - this.pointerX}px ${this.contactY - this.pointerY}px`;
+        if (this.contactNode.style.translate !== offset) this.contactNode.style.translate = offset;
+    }
+
     private pointerX = 0;
     private pointerY = 0;
     private reticle = false;
@@ -188,7 +200,7 @@ export class HitConfirmation {
         dot.className = 'reticle-dot';
         dot.setAttribute('aria-hidden', 'true');
         marker.appendChild(dot);
-        const contact = svg('reticle-contact');
+        const contact = this.contactNode = svg('reticle-contact');
         for (const layer of ['reticle-outline', 'reticle-contact-ticks']) {
             const ticks = document.createElementNS(svgNamespace, 'path');
             this.blades.push(ticks);
@@ -214,6 +226,7 @@ export class HitConfirmation {
         this.hasPointer = true;
         this.pointerX = x;
         this.pointerY = y;
+        this.positionContact();
         const left=`${x}px`,top=`${y}px`;
         if (this.marker.style.left !== left) this.marker.style.left = left;
         if (this.marker.style.top !== top) this.marker.style.top = top;
@@ -232,7 +245,7 @@ export class HitConfirmation {
         this.applyReticleGeometry();
     }
 
-    confirm(contact: 'damage' | 'armor' | 'blocked' | 'wall', kill = false, hit?: ConfirmMeta, weapon?: string): void {
+    confirm(contact: 'damage' | 'armor' | 'blocked' | 'wall', kill = false, hit?: ConfirmMeta, weapon?: string, at?: {x:number;y:number}): void {
         if (!this.playing || contact === 'wall' || !this.hasPointer) return;
         this.ensureActive();
         const isCrit = !!(hit?.precision || hit?.exposedHit || hit?.critKind || hit?.critical);
@@ -258,6 +271,9 @@ export class HitConfirmation {
         this.age = 0;
         this.duration = IMPACT_DURATION[shape];
         this.life = this.duration;
+        this.contactX = at?.x ?? this.pointerX;
+        this.contactY = at?.y ?? this.pointerY;
+        this.positionContact();
         if (kill) this.killDotLife = 0.14;
         if (shape === 'kill' || shape === 'break') {
             this.ringPulseDuration = shape === 'kill' ? 0.24 : 0.2;
