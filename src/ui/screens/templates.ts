@@ -605,7 +605,10 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const context=run.bonusDraft?'Bonus pick':`${location}${support}${payout?' &nbsp; / &nbsp; '+payout:''}`;
   const issuer=starting||!source?'starting':source;
   const color=issuer==='starting'?'var(--paper)':rewardSource(issuer).color;
-  const note=offers.length&&!run.bonusDraft?'<span class="cf-prompt">Choose one</span>':'';
+  const equipped=kitOf(build);
+  const openKeys=offers.flatMap(({kind,slot})=>kind==='ability' && slot!=='passive' && slot!=='weapon' && !equipped[slot] ? [SLOT_KEYS[slot]] : []);
+  const prompt=openKeys.length ? 'Unlock '+[...new Set(openKeys)].join(' / ') : 'Choose one';
+  const note=offers.length&&!run.bonusDraft?`<span class="cf-prompt">${prompt}</span>`:'';
   return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}">
     <div class="screen-heading" style="--issuer:${color}">
       ${studioImage(`route-${cachePlates[issuer]}`,'cf-plate')}
