@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { encounterOptions } from './encounter-options.mjs';
 import { actorMetrics } from './sim-metrics.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 process.chdir(root);
@@ -20,7 +21,7 @@ if (args['room-order'] && !['direct','salvage','policy'].includes(args['room-ord
 if (args.profile && !['novice','competent','expert'].includes(args.profile)) throw Error('profile must be novice, competent or expert');
 if (args.label && !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(String(args.label)))
     throw Error('Unsafe label');
-if (args['grille-rule'] !== undefined && !['staged-arc','staged-side'].includes(args['grille-rule'])) throw Error('Unknown grille rule');
+const encounter = encounterOptions(args, args.difficulty ?? 'standard');
 const out = resolve('artifacts/nextgen/playtest', args.label ?? 'sim');
 await mkdir(dirname(out), { recursive: true });
 try { await mkdir(out); }
@@ -50,7 +51,7 @@ if (policyRef) for (const file of policyFiles) {
     if (backendHelpers.includes(file) && !policyTree.has(file)) continue;
     policySources.set(resolve(policyDir,file),execFileSync('git',['show',`${policyRef}:${policyDir}/${file}`],{encoding:'utf8'}));
 }
-const backendFiles = ['sim-core.ts', 'draft-build.ts', 'draft-summary.mjs', 'sim-native-emulation.ts', 'sim.mjs', 'sim-metrics.mjs', 'sim-worker.mjs', ...policyFiles.filter(isPolicyModule)];
+const backendFiles = ['encounter-options.mjs', 'sim-core.ts', 'draft-build.ts', 'draft-summary.mjs', 'sim-native-emulation.ts', 'sim.mjs', 'sim-metrics.mjs', 'sim-worker.mjs', ...policyFiles.filter(isPolicyModule)];
 const extraSources = new Map();
 const plugins = [{name:'simulation-snapshot', load(id) {
     if (policySources.has(id)) return policySources.get(id);
@@ -147,7 +148,7 @@ const queue = rigs.flatMap(rig => seeds.map(seed => ({ rig, seed })));
 async function worker() {
     while (queue.length) {
         const { rig, seed } = queue.shift();
-        const options = { rig, seed, grant:typeof args.grant==='string'?args.grant:undefined, forms:args.forms==='a'||args.forms==='b'?args.forms:undefined, liaison:args.liaison??'none', hazard:args.hazard??'never', policy:args.policy, roomOrder:args['room-order'], readExchange:args['exchange-marks']==='on'||args['exchange-marks']===undefined&&(args.difficulty??'standard')==='standard', recoveryGrilles:args['exchange-marks']==='absent'?'release-only':args['grille-rule']??(args['exchange-marks']===undefined?undefined:true), difficulty:args.difficulty??'standard', profile:args.profile??'competent', metrics, rooms: args.rooms ? Number(args.rooms) : undefined, assisted: !!args.assisted, legacy: !!args.legacy, preset: !!args.preset, trace: !!args.trace, conditionsOff:!!args['conditions-off'], maxRoomSeconds: args['max-room-seconds'] ? Number(args['max-room-seconds']) : undefined };
+        const options = { rig, seed, grant:typeof args.grant==='string'?args.grant:undefined, forms:args.forms==='a'||args.forms==='b'?args.forms:undefined, liaison:args.liaison??'none', hazard:args.hazard??'never', policy:args.policy, roomOrder:args['room-order'], readExchange:encounter.readExchange, recoveryGrilles:encounter.recoveryGrilles, difficulty:args.difficulty??'standard', profile:args.profile??'competent', metrics, rooms: args.rooms ? Number(args.rooms) : undefined, assisted: !!args.assisted, legacy: !!args.legacy, preset: !!args.preset, trace: !!args.trace, conditionsOff:!!args['conditions-off'], maxRoomSeconds: args['max-room-seconds'] ? Number(args['max-room-seconds']) : undefined };
         const report = workers === 1 ? runSimulation(options) : await new Promise((ok, fail) => {
             const child = spawn(process.execPath, [resolve(source,'sim-worker.mjs'), resolve(source, 'sim-core.mjs'), JSON.stringify(options)], { stdio: ['ignore', 'pipe', 'inherit'] });
             const parts = [];
@@ -163,6 +164,7 @@ async function worker() {
                     fail(error);
                 } });
         });
+        Object.assign(report, encounter.report);
         report.forcedHandlingForm = options.forms ?? null;
         report.head = head;
         report.backendProvenance = backendProvenance;
@@ -175,7 +177,7 @@ async function worker() {
         reports.push(report);
         await writeFile(resolve(out, `${rig}-${seed}.json`), JSON.stringify(report, null, 2));
         console.log(`${rig} ${seed}: ${report.outcome}, ${report.rooms.filter(r => ['clear', 'complete'].includes(r.result)).length} clears, ${report.stats.overdrivesUsed} OD, ${report.drafts.filter(draft=>draft.hazardTaken).length} hazards, ${report.wallSeconds.toFixed(2)}s wall`);
-        await writeFile(resolve(out, 'summary.json'), JSON.stringify({ head, roomOrder:args['room-order']??'policy', difficulty:args.difficulty??'standard', profile:args.profile??'competent', backendProvenance, gameRef: gameRef ?? 'working-tree', tuningEnabled, bundleHash, policyHash, gameHash, workers, startingMode:[...new Set(reports.map(report=>report.startingMode))].length===1?reports[0].startingMode:'mixed', ...summarizeSimulations(reports) }, null, 2));
+        await writeFile(resolve(out, 'summary.json'), JSON.stringify({ head, ...encounter.report, roomOrder:args['room-order']??'policy', difficulty:args.difficulty??'standard', profile:args.profile??'competent', backendProvenance, gameRef: gameRef ?? 'working-tree', tuningEnabled, bundleHash, policyHash, gameHash, workers, startingMode:[...new Set(reports.map(report=>report.startingMode))].length===1?reports[0].startingMode:'mixed', ...summarizeSimulations(reports) }, null, 2));
     }
 }
 await Promise.all(Array.from({ length: workers }, worker));

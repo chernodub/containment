@@ -60,6 +60,8 @@ npm run playtest:sim -- --rigs=mixed --policy=random --seed=1729
 
 - `--rig=breacher|cryo|pyro|arc|mixed` selects a preferred Division, not an equipped preset. The sim and native batch also accept comma-separated `--rigs` and default to all four Divisions plus `mixed` (no preference). The individual native runner accepts either spelling for one preferred Division.
 - `--policy=focused|random` selects the shared draft policy. Focused prioritizes capstones and filling empty slots, then equipped augments and rarity. Random chooses cards from a separate run-seeded stream. Combat policy is unchanged.
+- `--exchange-marks=on|off` controls whether the bot reads exchange cues. Standard reads them by default. The older `absent` spelling now only turns off cue reading.
+- `--grille-rule=default|off|on|release-only|staged-arc|staged-side` selects an explicit encounter variant for either runner. To reproduce the historical absent variant use `--exchange-marks=off --grille-rule=release-only`. Reports record cue reading, the effective rule and the override separately.
 - `--seed=<u32>`, `--rooms=1..20`, `--label=<name>`.
 - `--assisted`: 15% incoming damage for late-content reachability (kept separate from organic balance cohorts).
 - `--checkpoints`: exercises reload + Continue rollback boundaries across screens.
