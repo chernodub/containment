@@ -824,7 +824,7 @@ export function shopScreen(game: DepthGame, payout=''): string {
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
       ${pairRow}
       <section class="service-shop requisition-groups" data-unified="${offerRevive||!!infinite}" aria-labelledby="shop-optional">
-        <h3 id="shop-optional">Optional purchases</h3>
+        <h3 id="shop-optional">${offerRevive ? 'Last stop · buy any you can afford' : 'Optional purchases'}</h3>
         <div class="requisition-grid">${consumables}</div>
         <div class="requisition-upgrades">${fittingCard}${upgradeCards}</div>
         ${routeSupply}
