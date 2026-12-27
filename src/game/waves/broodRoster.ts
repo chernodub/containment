@@ -50,8 +50,8 @@ function featured(a: EncounterSpawn) {
 }
 
 /** Compose bodies only after the director has placed its lessons, reserves,
- * hatches, paired firing lanes and priority targets. Keep the arrival clocks,
- * headcount, elite RNG and brood parents intact. */
+ * hatches, paired firing lanes and priority targets. Preserve every hatch,
+ * the surge clocks, headcount, elite rolls and brood parents. */
 export function roomRoster(templateId: string, seed: number, position: number) {
   const roster: Roster | undefined = rooms[templateId as StoryTemplateId];
   let flank = 0, front = 0, lunges = 0, duelists = 0, leaders = 0;
@@ -100,16 +100,20 @@ export function roomRoster(templateId: string, seed: number, position: number) {
         if (templateId==='diagnostic-gallery' && beat===0 && anchors===0) { anchors++; continue; }
         if (anchors++%3===0 && anchorCount>1 || pack && position<7) continue;
         id = roster.front[front++%roster.front.length];
-        // The marked Carrier cannot be shielded. Keep its only Brute and
-        // let the first unassigned body of the screen follow that Brute
-        // through its hatch as a Weaver. Veteran already has two anchors.
+        // The marked Carrier cannot be shielded. Give the lone Brute
+        // an escort in the second anchor slot used on Veteran. Bring
+        // one reserve forward at that hatch, leaving the map's timed
+        // groups intact even when another entrance has been sealed.
         if (templateId==='freight-hold' && id==='weaver' && anchorCount===1) {
-          const slot = arrivals.findIndex((o,j)=>j>i && o.enemyId==='crawler' && o.fodder && !featured(o));
+          const slot = arrivals.findIndex((o,j)=>j>i && o.breachId===a.breachId &&
+            o.reinforcement && o.enemyId==='crawler' && o.fodder && !featured(o));
           if (slot>=0) {
-            arrivals[slot] = Object.freeze({...arrivals[slot],enemyId:id,role:'brood',
-              fodder:undefined,breachId:a.breachId});
-            continue;
+            const atMs = Math.min(a.atMs+450,arrivals[i+1].atMs);
+            const [escort] = arrivals.splice(slot,1);
+            arrivals.splice(i+1,0,Object.freeze({...escort,atMs,enemyId:id,role:'brood',
+              fodder:undefined,reinforcement:false}));
           }
+          continue;
         }
       }
       if (!id) continue;
