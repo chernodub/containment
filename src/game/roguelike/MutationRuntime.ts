@@ -330,6 +330,20 @@ export class MutationRuntime {
     return {x:launch.x*travel,y:launch.y*travel};
   }
 
+  controlLaunch(id:number, velocity?:Point):boolean {
+    const launch=this.#launches.get(id);
+    if(!launch || launch.ghost)return false;
+    if(!velocity)this.#endLaunch(id,launch);
+    else {
+      const speed=Math.hypot(velocity.x,velocity.y);
+      if(!speed)return false;
+      launch.x=velocity.x;
+      launch.y=velocity.y;
+      if(launch.flight)launch.flight.angle=Math.atan2(velocity.y,velocity.x);
+    }
+    return true;
+  }
+
   isLaunched(id:number):boolean { return this.#launches.has(id); }
 
   flight(id:number):Readonly<Flight>|undefined {return this.#launches.get(id)?.flight;}

@@ -151,6 +151,7 @@ export class DepthGame {
  private settlingStation = false;
  private readonly stationHost: StationHost = {
   player: ()=>this.player,
+  controlLaunch: (id,velocity)=>this.mutations.controlLaunch(id,velocity),
   launched: id=>this.mutations.isLaunched(id),
   owns: id=>!!this.combat.build.stationCards?.includes(id),
   mark: now=>this.stations.projectileMarkId(now),
