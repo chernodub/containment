@@ -1395,7 +1395,8 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   // Mission Profile is the default next step. A quick start redrafts the kit unless the run used a preset.
   const legacyRig=!!game.expedition.build.rig;
   const recruited=legacyRig?undefined:debriefLiaison(game,fieldRecord,fieldChange);
-  const profile=recruited?`New expedition · ${DIVISIONS[recruited].short} liaison`:'New expedition';
+  const earlyLoss=!complete&&game.difficulty==='standard'&&game.node.depth<6&&fieldRecord&&fieldRecord.runs>=2&&fieldRecord.bestSector<=6;
+  const profile=earlyLoss?'Choose difficulty':recruited?`New expedition · ${DIVISIONS[recruited].short} liaison`:'New expedition';
   const shortcut=complete?'':`<button id="retry-rig" class="secondary">${legacyRig?'Retry preset':'Quick start'}</button>`;
   const aside=debriefRecipe(game,shownStationLinks);
   const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
