@@ -20,7 +20,11 @@ type Flex = {
   slide?: {axis: [number, number, number]; radius: number; advance: number};
 };
 
-type Joint = {bone: T.Bone; axis: T.Vector3; flex: Flex};
+type Joint = Omit<Required<Flex>, 'axis' | 'slide'> & {
+  bone: T.Bone;
+  axis: T.Vector3;
+  slide?: Flex['slide'];
+};
 type Slide = {bone: T.Bone; base: T.Vector3; axis: T.Vector3; advance: number};
 
 /** Extra joints inherit the authored pose, flinch and fall. They own their
@@ -30,7 +34,13 @@ export function broodHinges(root: T.Object3D, species: string) {
   const joints: Joint[] = [];
   root.traverse(bone => {
     const flex: Flex | undefined = bone.userData.broodHinge;
-    if (bone instanceof T.Bone && flex) joints.push({bone, flex, axis: new T.Vector3(...flex.axis)});
+    if (!(bone instanceof T.Bone) || !flex) return;
+    // The exported extras omit unused channels. Give every runtime joint
+    // the same numeric layout before it enters the per-frame pose loop.
+    const {axis, idle, walk, load, snap, lag, rate, bank = 0, trim = 0, sway = 0,
+      retract = 0, swell = 0, slide} = flex;
+    joints.push({bone, axis: new T.Vector3(...axis), idle, walk, load, snap, lag, rate,
+      bank, trim, sway, retract, swell, slide});
   });
   return joints.length ? new BroodHinges(joints, species) : undefined;
 }
@@ -58,11 +68,11 @@ class BroodHinges {
   cast: number | undefined;
 
   constructor(private readonly joints: Joint[], private readonly species: string) {
-    this.banking = joints.some(j => j.flex.bank);
+    this.banking = joints.some(j => j.bank);
     this.channel = species === 'weaver' || species === 'choir' || species === 'bell';
-    for (const {bone, flex} of joints) {
-      if (!flex.slide) continue;
-      const {axis, radius, advance} = flex.slide;
+    for (const {bone, slide} of joints) {
+      if (!slide) continue;
+      const {axis, radius, advance} = slide;
       this.slide = {bone, base: bone.position.clone(), axis: new T.Vector3(...axis).multiplyScalar(radius), advance};
     }
   }
@@ -76,7 +86,7 @@ class BroodHinges {
     this.released = false;
     if (this.slide) this.slide.bone.position.copy(this.slide.base);
     for (let i=0; i<this.joints.length; i++) {
-      const {bone, flex} = this.joints[i];
+      const flex = this.joints[i], bone = flex.bone;
       if (flex.retract || flex.swell) bone.scale.setScalar(1);
       bone.quaternion.identity();
       bone.updateMatrix();
@@ -179,17 +189,17 @@ class BroodHinges {
     const stroke = flying ? T.MathUtils.smoothstep(progress, 0, .20) *
       (1 - T.MathUtils.smoothstep(progress, .81, 1)) : 0;
     for (let i=0; i<this.joints.length; i++) {
-      const {bone, axis, flex} = this.joints[i];
+      const flex = this.joints[i], {bone, axis} = flex;
       const idle = flex.idle * Math.sin(TAU * (this.clock * flex.rate - flex.lag));
       // The hindfeet push off during the first downstroke. Drive the
       // second from the same advancing run clip, including a reload chase.
       const walk = harrier && flex.bank
         ? 8 + flex.walk * Math.cos(TAU * (this.stride - flex.lag * .68))
-        : flex.walk * Math.sin(TAU * (this.stride * flex.rate - flex.lag)) + (flex.trim ?? 0);
+        : flex.walk * Math.sin(TAU * (this.stride * flex.rate - flex.lag)) + flex.trim;
       const oscillation = T.MathUtils.lerp(idle, walk, this.blend) * (1 - .73 * this.wind);
       // Raise the outside spar through a turn. A bank shortens the
       // downstroke so the low wing still clears the deck.
-      const lean = this.bank * (flex.bank ?? 0);
+      const lean = this.bank * flex.bank;
       const flap = oscillation * (1 - Math.abs(this.bank) * (flex.bank ? .42 : 0));
       let angle = (flap + lean) * (reduced ? .35 : 1) + flex.load * tension + flex.snap * (snap + ring * 1.8);
       if (flex.sway) angle += flex.sway * sway;
