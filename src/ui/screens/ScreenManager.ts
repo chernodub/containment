@@ -76,6 +76,7 @@ export function createScreens(context: ScreenContext) {
   let fieldRecord=loadFieldRecord(storage), fieldChange:ReturnType<typeof recordRunEnd>|undefined, fieldSeeded=false;
   const headquarters=new HeadquartersScreen(new HeadquartersStore(storage,fieldRecord));
   const recordings=createDialogueReview(el('overlay'), audio);
+  let openingDiscovery:{session:ReadonlySet<string>;id:string|undefined}|undefined;
   let recordedSession:ReadonlySet<string>|undefined;
   const launch=()=>equipped(headquarters.store.data,fieldRecord);
   const makeId=()=>crypto.randomUUID?.()??Date.now().toString(36);
@@ -254,6 +255,7 @@ export function createScreens(context: ScreenContext) {
     // Capture the cards before the pick rewrites the overlay: the ceremony animates copies, so the next screen is never delayed.
     const plan:PickPlan|null=key!==undefined&&picked?juice.prepare(el('overlay'),key,picked,comboFor(game,picked)):null;
     if(key!==undefined) {
+      const opening=game.expedition.run.phase==='starting-boon';
       const module=game.moduleHandling(key);
       const pin=game.expedition.run.recipePin;
       const completing=pin&&picked?.station===pin&&!game.expedition.build.stationCards?.includes(pin);
@@ -267,7 +269,8 @@ export function createScreens(context: ScreenContext) {
         const {amplifier}=module, name=MUTATION_CATALOG[amplifier].name, fit=HANDLING[amplifier][form].name;
         noteModuleFit(game,amplifier,module.kind==='exchange'?`${name} fitted · ${fit}`:`${name} switched to ${fit}`);
       }
-      if(module?.kind==='exchange'&&(form==='a'||form==='b'))claimFieldCard(module.amplifier);
+      if(opening&&picked)openingDiscovery={session:game.sessionCards,id:fieldCardId(picked)};
+      else if(module?.kind==='exchange'&&(form==='a'||form==='b'))claimFieldCard(module.amplifier);
       else if(picked)claimFieldCard(fieldCardId(picked));
     } else if(!game.claimResources(null)) {if(plan)juice.abort(plan);playUiCue(audio,'denied');return;}
     pendingHandling=undefined;
@@ -623,6 +626,13 @@ export function createScreens(context: ScreenContext) {
     const infinite=getInfinite(game);
     const won=isExpeditionWon(game);
     const terminal=status==='dead'||won;
+    // Continue can replay the opening offer. Only the attempt that reaches a
+    // saved clear or finishes the expedition earns its discovery.
+    if(openingDiscovery && openingDiscovery.session!==game.sessionCards)openingDiscovery=undefined;
+    if(openingDiscovery && (terminal || (run.completedNodeIds.length && game.checkpointStatus==='saved'))){
+      claimFieldCard(openingDiscovery.id);
+      openingDiscovery=undefined;
+    }
     if(terminal&&recordedSession!==game.sessionCards){
       // A terminal snapshot is redrawn for focus, recovery and storage events.
       // Settle once per actual play session, including retries of one arena seed.
