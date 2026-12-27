@@ -45,7 +45,7 @@ type Mine={x:number;y:number;armAt:number;until:number;cause:BuildCause;id:strin
 type Charge={point:Point;anchor:Point;inward:Point;at:number;canReplant:boolean};
 const CONCUSSION_LAUNCH_SPEED=220; // Shared by Aftershock and Demolition Protocol.
 const protocol=(id:ProtocolBoonId|'thermal-shock',key:string)=>statValue(id,key,1);
-type CinderPool={firestorm:boolean;x:number;y:number;anchor:Point;until:number;next:number;cause:BuildCause;id:string;radius?:number};
+type CinderPool={core:boolean;firestorm:boolean;x:number;y:number;anchor:Point;until:number;next:number;cause:BuildCause;id:string;radius?:number};
 type SteamCloud={x:number;y:number;anchor:Point;until:number;next:number;cause:BuildCause;id:string;radius:number;tick:number;interval:number};
 
 /** Additional elemental interactions share bounded target, shot and cooldown gates. */
@@ -538,15 +538,19 @@ export class ElementalRuntime{
  }
  addCinderPool(p:Point,count=1){
   const id=this.h.combat.nextMutationEventId('cinder-pool'),cause={chainId:id,depth:1};
-  for(let i=0;i<count;i++)this.cinder(p,cause,`${id}:${i}`);
+  for(let i=0;i<count;i++)this.cinder(p,cause,`${id}:${i}`,4,p,false,undefined,'meltdown-core',3);
  }
  private cinder(p:Point,cause:BuildCause,id:string,cap=this.v('incendiary','poolCount'),anchor=p,firestorm=false,radius?:number,metaId='incendiary',tier:0|1|2|3|4=1){
-  if(this.has('comet-trail')){
-   cap=Math.min(cap,protocol('comet-trail','count'));
-   while(this.cinderPools.length>=cap&&this.cinderPools.length)this.cinderPools.shift();
-  }else if(this.cinderPools.length>=cap)this.cinderPools.shift();
+  const core=metaId==='meltdown-core';
+  const comet=!core&&this.has('comet-trail');
+  if(comet)cap=Math.min(cap,protocol('comet-trail','count'));
+  const group=this.cinderPools.filter(pool=>pool.core===core);
+  while(group.length&&group.length>=cap){
+   this.cinderPools.splice(this.cinderPools.indexOf(group.shift()!),1);
+   if(!comet)break;
+  }
   const r=radius??this.v('incendiary','poolRadius');
-  this.cinderPools.push({firestorm,x:p.x,y:p.y,anchor:{x:anchor.x,y:anchor.y},until:this.time+this.v('incendiary','poolDuration'),next:this.time+this.v('incendiary','poolInterval'),cause,id,radius});
+  this.cinderPools.push({core,firestorm,x:p.x,y:p.y,anchor:{x:anchor.x,y:anchor.y},until:this.time+this.v('incendiary','poolDuration'),next:this.time+this.v('incendiary','poolInterval'),cause,id,radius});
   this.h.effect('burn',p.x,p.y,undefined,undefined,r,this.v('incendiary','poolDuration'),undefined,metaId,tier);
  }
  onFireZone(p:Point):boolean{
