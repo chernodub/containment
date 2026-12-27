@@ -713,12 +713,29 @@ export class AttackEffects {
     actor?: { root: T.Object3D; height: number }, lift = 0): void {
     if (this.disposed) return;
     if (e.type === 'brood-heal') {
-      const leech = e.family === 'leech';
-      const x=e.x/32,z=e.y/32,dx=((e.fromX??e.x)-e.x)/32,dz=((e.fromY??e.y)-e.y)/32;
+      const x=e.x/32,z=e.y/32;
+      if(e.family==='leech'){
+        // Draw the droplets from the near side of the suit into the crop.
+        // The same wet bead as the acid splash, without its bounce or trail.
+        const dx=((e.fromX??e.x)-e.x)/32, dz=((e.fromY??e.y)-e.y)/32;
+        const height=(actor?.height??1)*.71;
+        for(let i=0;i<6;i++){
+          const a=i*2.4,life=.16+i*.022;
+          const ox=.74*dx+.15*Math.cos(a),oz=.74*dz+.15*Math.sin(a);
+          const y=.86+.19*Math.sin(a*2);
+          this.vfx.particles.spawn({
+            kind:ParticleKind.AcidDrop,palette:'hostileStrike',x:x+ox,y,z:z+oz,
+            vx:-ox/life,vy:(height-y)/life+6*life,vz:-oz/life,
+            gravity:12,drag:0,bounce:0,size:.107+.017*Math.cos(a),life,delay:i*.013,
+            midRgb:[.68,.005,.033],coreRgb:[1,.11,.17],hdr:1.28,
+          });
+        }
+        return;
+      }
       for(let i=0;i<5;i++){
-        const a=i*2.4, r=leech?.14:.43, life=.21+i*.032;
-        const ox=dx+r*Math.cos(a),oz=dz+r*Math.sin(a);
-        this.vfx.stamps.spawn({kind:StampKind.ElectricBurst, palette:leech?'hostileStrike':'plasma',
+        const a=i*2.4, life=.21+i*.032;
+        const ox=.43*Math.cos(a),oz=.43*Math.sin(a);
+        this.vfx.stamps.spawn({kind:StampKind.ElectricBurst, palette:'plasma',
           x:x+ox,y:.45+.09*i,z:z+oz, vx:-ox/life,vy:.54,vz:-oz/life,
           scale0:.19,scale1:.41,life,hdr:.96});
       }

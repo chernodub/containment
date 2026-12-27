@@ -81,19 +81,52 @@ for i, (x, y, z, r) in enumerate(
         for s, suffix in sides:
             d = (up + 0.75 * side * s).normalized()
             p = V((x, y, z)) + d * (0.88 * r)
-            hood(
-                skin,
-                p + front * 0.122,
-                p - front * 0.165 + d * 0.091,
-                0.123,
-                0.082,
-                "sac" if i % 2 else "carmine",
-                d,
-                0.63,
-                7,
-                12,
+            # Each sac grows out from a buried neck between two ribs.
+            # Carry its capillary and outer vessels on the same joint.
+            weights = skin(p, 0, 0)
+            parent = max(weights, key=weights.get)
+            bladder = hinge(
+                "bladder" + str(i) + suffix,
+                parent,
+                p - d * 0.054 - front * 0.012,
+                front,
+                -2.2 * s,
+                -3.1 * s,
+                9 * s,
+                -5 * s,
+                0.085 * (i - 2),
+                1.5,
+                swell=0.61 if i in (3, 4, 5) else 0.52,
             )
             q = side * s
+            sac = sweep(
+                bladder,
+                [
+                    (*(p - d * 0.112), 0.043, 0.052),
+                    (*(p - d * 0.018), 0.067, 0.081),
+                    (*(p + d * 0.036), 0.078, 0.103),
+                    (*(p + d * 0.112 - front * 0.013), 0.072, 0.107),
+                    (*(p + d * 0.166 - front * 0.024), 0.054, 0.076),
+                    (*(p + d * 0.187 - front * 0.028), 0.031, 0.046),
+                    (*(p + d * 0.195 - front * 0.027), 0.009, 0.013),
+                ],
+                "sac" if i % 2 else "crop",
+                27,
+                q,
+                12,
+                1,
+                0.055,
+                power=0.98,
+            )
+            rib(
+                bladder,
+                [sac(0.78 + j * 0.71, s * (0.39 - 0.64 * sin(0.83 * j))) for j in range(7)],
+                0.009,
+                "gill",
+                27,
+                q,
+                5,
+            )
             rib(
                 skin,
                 [
@@ -108,7 +141,19 @@ for i, (x, y, z, r) in enumerate(
                 d,
             )
             if elite:
-                fang(skin, p, p + d * 0.29, p + d * 0.336 - front * 0.218, 0.084, "bone", 6, side, 1, 9)
+                root = p + front * 0.092 - q * 0.044
+                fang(
+                    skin,
+                    root - d * 0.051,
+                    root + d * 0.38,
+                    root + d * 0.459 - front * 0.208,
+                    0.065,
+                    "ivory",
+                    6,
+                    side,
+                    1,
+                    9,
+                )
 
 if elite:
     # The heavier crop pulls on two wide caudal flukes. Keep the two

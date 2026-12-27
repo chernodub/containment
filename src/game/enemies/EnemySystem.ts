@@ -23,6 +23,7 @@ import {FODDER_HEALTH_SCALE,FODDER_MAX_HEALTH_SCALE,FODDER_DAMAGE_SCALE,FODDER_C
 
 const ELITE_MULTIPLIER = 2;
 const BRUTE_ARMOR_RATIO = 0.5;
+const LEECH_RESERVE = .4;
 const KNOCKBACK_DECAY = 14;
 const KNOCKBACK_STOP_SPEED = 1;
 const POISE_STAGGER_DECAY_DELAY_MS = 1_200;
@@ -177,6 +178,8 @@ export type EnemySnapshot = Readonly<{elitePower?:ElitePowerSnapshot;fodder?:tru
   targetY: number;
   health: number;
   maxHealth: number;
+  /** Fraction of the Leech's extra crop capacity currently occupied. */
+  bloodFill?: number;
   armor: number;
   maxArmor: number;
   radius: number;
@@ -259,6 +262,7 @@ type EnemyState = {elitePower?:ElitePower;withdrawing?:true;withdrawalCancelled?
   targetY: number;
   health: number;
   maxHealth: number;
+  unfedHealth?: number;
   armor: number;
   maxArmor: number;
   radius: number;
@@ -1018,12 +1022,18 @@ export class EnemySystem {
     this.#retire(enemy);
   }
 
-  /** A bite only replenishes tissue after the combat layer reports a real hit. */
+  /** Replenish wounds first, then store excess in the crop. Scale the cap
+   * from this individual's spawn health, including rank and room modifiers. */
   feedLeech(id:number,healthLost:number):number {
     const leech=this.#enemies.get(id);
     if(!leech||leech.type!=='leech'||!Number.isFinite(healthLost)||healthLost<=0)return 0;
-    const gain=Math.min(healthLost*2,leech.maxHealth-leech.health);
-    if(gain>0){leech.health+=gain;this.#cachedSnapshot=null;}
+    const base=leech.unfedHealth??=leech.maxHealth;
+    const gain=Math.min(healthLost*2,base*(1+LEECH_RESERVE)-leech.health);
+    if(gain>0){
+      leech.health+=gain;
+      leech.maxHealth=Math.max(leech.maxHealth,leech.health);
+      this.#cachedSnapshot=null;
+    }
     return gain;
   }
 
@@ -1282,6 +1292,7 @@ export class EnemySystem {
       targetY: enemy.targetY,
       health: enemy.health,
       maxHealth: enemy.maxHealth,
+      bloodFill: enemy.unfedHealth ? clamp((enemy.health-enemy.unfedHealth)/(enemy.unfedHealth*LEECH_RESERVE),0,1) : undefined,
       armor: enemy.armor,
       maxArmor: enemy.maxArmor,
       radius: enemy.radius,

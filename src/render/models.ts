@@ -73,6 +73,7 @@ export type ActorModel={
  weaponImpact?:(angle:number,power:number,cool:boolean,tone?:'flesh'|'armor'|'crit',duration?:number)=>void;
  recoveryStagger?:()=>void;
  deflect?:()=>void;
+ setBloodFill?:(amount:number)=>void;
  setWaitingState?:(waiting:boolean,feintProgress?:number,ordinary?:boolean,paceSide?:number,planted?:boolean)=>void;
  setDeathAge?:(seconds:number)=>void;
  readonly groundedDeath?:boolean|'authored';
@@ -426,7 +427,9 @@ export function alien(id:string,elite=false):ActorModel{
   },elementContact(element){
    contactKind=element==='cryo'?1:element==='pyro'?2:element==='arc'?3:4;
    contactLife=.5;
-  },deflect:id==='bastion'?()=>hinges?.deflect():undefined,setQueuedBite(queued){surface.prime(queued?1:0);},shadeCastPeak(){castShadeTime=.18;surface.castShade(1);},setPlateOpen(open){if(kind==='brute'){brokenRam=open>=1;surface.expose(open);surface.shedShoulder(open>=1?1:0);}},setEmissionRegion:emission.set,
+  },deflect:id==='bastion'?()=>hinges?.deflect():undefined,
+  setBloodFill:id==='leech'?amount=>hinges?.feed(amount):undefined,
+  setQueuedBite(queued){surface.prime(queued?1:0);},shadeCastPeak(){castShadeTime=.18;surface.castShade(1);},setPlateOpen(open){if(kind==='brute'){brokenRam=open>=1;surface.expose(open);surface.shedShoulder(open>=1?1:0);}},setEmissionRegion:emission.set,
   setBossState(stunMs,broodMs,chargeMs,specialCooldownMs=0,marineBearing=0,wallHit=false){
    if(kind==='carrier')surface.prime(broodMs>0?Math.sin(Math.PI*Math.min(1,broodMs/1000)):0);
    if(brood>0&&broodMs===0&&specialCooldownMs>4000)broodRelease=.16;
@@ -612,6 +615,7 @@ export function alien(id:string,elite=false):ActorModel{
    motion.apply(time,aim,moving,anticipation,windup>0,false,status.burning,!!status.shocked);
    const slideSpeed=id==='viper'&&travel!==undefined?travel/(32*r.assetRoot.scale.x*r.root.scale.x):undefined;
    hinges?.advance(motion.heldDt,moving,bossCharge>0?1:anticipation,reducedImpact,yawError,slideSpeed,authored.stridePhase);
+   if(id==='leech')emission.set('leech-crop',hinges?.cropLight??0);
    damage?.pose(r.body,motion.heldDt,authored.stridePhase,impulseGain);
    if(kind==='crawler')surface.load(motion.biteEdgeLight);
    const correcting=!(champion==='warden'?wardenRunStride:runStride??customStride)&&authoredShape&&((kind==='stalker'&&motion.inMeleePose)||(kind==='spitter'&&(threatKind==='spit'||spitFollowThrough>0))||(champion==='warden'&&(motion.inMeleePose||!!special)));

@@ -19,13 +19,13 @@ function rankOf(name: string): Rank | undefined {
   return name.match(/^k11-[a-z]+-(base|elite|boss)(?:_\d+)?$/)?.[1] as Rank | undefined;
 }
 
-export type CreatureEmissionRegion = 'warden-ram' | 'matron-vents';
+export type CreatureEmissionRegion = 'warden-ram' | 'matron-vents' | 'leech-crop';
 
 /** Source-space masks follow the skin. No atlas copies, extra draws or pose queries. */
 function prepareEmissionRegions(mesh: T.SkinnedMesh, rank: Rank, authoredShape: boolean): void {
   const geometry = mesh.geometry;
   if (geometry.hasAttribute('k11EmissionRegion')) return;
-  // Third pass: masks are authored in the sculpture and exported as _K11REGION (x warden-ram, y matron-vents).
+  // _K11REGION holds the ram light in X. Y scales the painted light in vents or a crop.
   const authored = geometry.getAttribute('_k11region');
   if (authored) {
     const values = new Uint8Array(authored.count * 2);

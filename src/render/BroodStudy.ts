@@ -368,6 +368,8 @@ export class BroodStudy {
         id:power.id,phase:left?'warning':strike?'active':'recovery',
         durationMs:duration*1000,remainingMs:(1-progress)*duration*1000,
       }:undefined);
+      // In the study, show a successful feed and empty the sacs before the replay.
+      if(id==='leech')actor.setBloodFill?.(t>=windup&&t<windup+active+recovery+.39?1:0);
       if(t-dt<windup&&t>=windup)actor.attack?.(power?.id,spit);
     }
     actor.animate(this.time+=dt,view.pose==='walk'?1:0,bearing);

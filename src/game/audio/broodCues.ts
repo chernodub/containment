@@ -118,6 +118,18 @@ const release: Partial<Record<BroodSpecies, Call>> = {
 
 export const BROOD_CUES = [...Object.values(winding), ...Object.values(release)];
 
+// Follow the bite transient with two wet contractions. This belongs to
+// actual transfer, so a missed or fully armoured hit only plays the teeth.
+export const LEECH_FEED: CueRecipe = {
+  id:'brood:leech:feed', family:'enemy', bus:'enemies', duration:.335, rms:.096, peak:.48,
+  layers:[
+    rasp(1380, .224, {delay:.041, attack:.025, pulse:29, am:.91, decay:2.1, gain:.49}),
+    cavity(215, 511, .081, {delay:.052, fm:2.06, attack:.011, decay:2.2}),
+    cavity(350, 103, .096, {delay:.118, fm:2.67, attack:.012, decay:1.75}),
+    cavity(169, 71, .15, {delay:.18, drive:1.4, fm:1.18, decay:2.15}),
+  ],
+};
+
 export function broodCall(id: BroodSpecies, phase: 'warning' | 'attack', melee: boolean) {
   // At close range the two launchers bite, without loading a projectile.
   if (melee && (id === 'quillback' || id === 'mortar')) return;

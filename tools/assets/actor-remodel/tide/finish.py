@@ -19,6 +19,7 @@ palette.update(
         "rift": ((13, 30, 45), (111, 252, 216), 54),
         "pollen": ((76, 25, 16), (255, 217, 95), 61),
         "gill": ((40, 4, 17), (235, 34, 69), 58),
+        "crop": ((37, 3, 10), (222, 38, 35), 67),
     }
 )
 
@@ -71,6 +72,16 @@ def glaze(color, rough, height, emission, tissue, x, y, z, t, rim, ao, coarse, p
     rough += live * (-12 + 11 * strand)
     for label, glow in (("rift", [19, 174, 157]), ("pollen", [218, 111, 12]), ("gill", [202, 14, 34])):
         emission += (tissue(label) * ao * clamp(0.83 - 0.37 * vein + 0.3 * pock))[:, None] * glow
+    if species == "leech":
+        # A thin band below the valve catches light as the crop fills.
+        # Channel two controls only those sacs and their vessels in play.
+        membrane = tissue("crop", "sac") * ao
+        wall = np.exp(-9 * (t - 0.57 + 0.081 * pock) ** 2)
+        light = clamp(0.82 + 0.31 * coarse - 0.73 * vein) * membrane * wall
+        emission += light[:, None] * [139, 21, 28]
+        color *= (1 - 0.47 * membrane * vein)[:, None]
+        height += membrane * (0.32 * vein - 0.21 * wall)
+        rough -= 14 * membrane
     # A band of tendon wraps into the flexors. Long striations are grouped
     # into curved bundles instead of running with each triangle's UV axes.
     bundle = x + 0.64 * z + 0.31 * abs(y) + 0.077 * np.sin(2.5 * z - 0.75 * x) + 0.049 * coarse

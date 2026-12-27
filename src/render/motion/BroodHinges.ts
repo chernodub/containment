@@ -16,6 +16,7 @@ type Flex = {
   trim?: number;
   sway?: number;
   retract?: number;
+  swell?: number;
   slide?: {axis: [number, number, number]; radius: number; advance: number};
 };
 
@@ -46,6 +47,9 @@ class BroodHinges {
   private shield = 0;
   private bank = 0;
   private biteSide = 1;
+  private stored = 0;
+  private fill = 0;
+  cropLight = 0;
   private phase: EnemyAttackPhase = 'approach';
   private released = false;
   private readonly banking: boolean;
@@ -67,12 +71,13 @@ class BroodHinges {
     this.clock = this.stride = this.blend = this.wind = this.release = this.progress = this.shield = this.bank = 0;
     this.phase = 'approach';
     this.biteSide = 1;
+    this.stored = this.fill = this.cropLight = 0;
     this.cast = undefined;
     this.released = false;
     if (this.slide) this.slide.bone.position.copy(this.slide.base);
     for (let i=0; i<this.joints.length; i++) {
-      const bone = this.joints[i].bone;
-      if (this.joints[i].flex.retract) bone.scale.setScalar(1);
+      const {bone, flex} = this.joints[i];
+      if (flex.retract || flex.swell) bone.scale.setScalar(1);
       bone.quaternion.identity();
       bone.updateMatrix();
     }
@@ -112,6 +117,7 @@ class BroodHinges {
 
   fire() { this.release = 1; }
   deflect() { this.shield = 1; }
+  feed(fraction: number) { this.stored = T.MathUtils.clamp(fraction, 0, 1); }
 
   advance(dt: number, moving: number, anticipation: number, reduced: boolean, turn = 0, speed?: number, stridePhase?: number) {
     if (dt <= 0) return;
@@ -132,6 +138,12 @@ class BroodHinges {
       this.stride = stridePhase;
     } else {
       this.stride += dt * (1.45 + .85 * this.blend);
+    }
+    if (this.species === 'leech') {
+      // The forward sacs fill first. A hit can drain a partly full crop.
+      this.fill = T.MathUtils.damp(this.fill, this.stored, 7.5, dt);
+      const pulse = reduced ? 0 : .32 * Math.cos(TAU * this.clock * 2.7);
+      this.cropLight = this.fill * (2.7 + pulse) + 2 * Math.max(0, this.stored - this.fill);
     }
     const load = Math.max(phase === 'windup' ? progress : 0, anticipation);
     this.wind = T.MathUtils.damp(this.wind, load, load > 0 ? 14 : 32, dt);
@@ -182,6 +194,10 @@ class BroodHinges {
       let angle = (flap + lean) * (reduced ? .35 : 1) + flex.load * tension + flex.snap * (snap + ring * 1.8);
       if (flex.sway) angle += flex.sway * sway;
       if (flex.retract) bone.scale.setScalar(1 - flex.retract * retract);
+      if (flex.swell) {
+        const filled = T.MathUtils.smoothstep(this.fill, flex.lag, .61 + flex.lag);
+        bone.scale.setScalar(1 + flex.swell * filled);
+      }
       if (stroke > 0 && flex.bank) {
         const beat = Math.cos(TAU * ((progress - .202) * 3.05 - flex.lag * .46));
         angle = T.MathUtils.lerp(angle, 11 + 12 * progress + beat * flex.walk * 1.26, stroke);

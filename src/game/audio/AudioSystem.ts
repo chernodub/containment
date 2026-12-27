@@ -1,6 +1,6 @@
 import { swarms } from '../enemies/speciesTactics';
 import { isBroodSpecies, SPECIES_RIG } from '../enemies/species';
-import { blendBroodVoice, BROOD_CUES, broodCall } from './broodCues';
+import { blendBroodVoice, BROOD_CUES, broodCall, LEECH_FEED } from './broodCues';
 import { ARC_STEP_SECONDS } from '../roguelike/elementalImpact';
 import type { GameEffect } from '../../DepthGame';
 import type { CombatSnapshot } from '../combat/CombatSystem';
@@ -82,7 +82,7 @@ const SUPPLIES = {
 } as const satisfies Record<NonNullable<GameEffect['pickupKind']>, string>;
 const SHARD_PITCH = [1, 1.125, 1.25, 1.5, 1.667];
 export const AUDIO_RECIPES: readonly CueRecipe[] = [
-  ...COMBAT_RECIPES, ...BROOD_CUES, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
+  ...COMBAT_RECIPES, ...BROOD_CUES, LEECH_FEED, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
   ...Object.values(CAMPAIGN_CUES), PURSER_CUE,
 ];
 type Loop = { voice: MixVoice; frame: number; pan: number };
@@ -591,6 +591,9 @@ export class AudioSystem implements GameAudioDirector {
           if (this.warnings.get(id) === voice) this.warnings.delete(id);
         }, { once: true });
       }
+    }
+    else if (effect.type === 'brood-heal' && effect.family === 'leech') {
+      this.cue(LEECH_FEED, {pan, distance, level:.8, rate:Math.sqrt(this.hostileTimeScale)}, 'leech:feed', .15);
     }
     else if (effect.type === 'hurt') this.playImpact('hurt');
     else if (effect.type === 'ambush') this.playAlert('ambush', pan, distance);

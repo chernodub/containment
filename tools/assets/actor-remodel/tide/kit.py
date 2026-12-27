@@ -45,6 +45,7 @@ def hinge(
     slide=None,
     sway=0,
     retract=0,
+    swell=0,
 ):
     """Parent-space flexion. Strike, release and recovery use the native clocks."""
     if species == "matron":
@@ -74,6 +75,8 @@ def hinge(
         hinges[-1]["sway"] = sway
     if retract:
         hinges[-1]["retract"] = retract
+    if swell:
+        hinges[-1]["swell"] = swell
     return name
 
 

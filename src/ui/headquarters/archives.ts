@@ -13,7 +13,7 @@ import {issuingBay,facilities,CREATURES,type Archive,type Bay,type Creature,type
 const notes: Record<Creature, string> = {
   skate:'Two long cuts cross the deck at ankle height. Let the wings bank past your sights. It straightens out for the last few steps.',
   needle:'A spear tip turned up inside a sealed helmet. Step across its thrust and fire while it backs up for another run.',
-  leech:'We found our own blood in the bladders along its spine. Every bite that draws blood closes a wound of its own.',
+  leech:'We found our own blood in the bladders along its spine. A bite seals its wounds first. A full crop can carry another 40% of its starting health.',
   blister:'The casing came apart in every direction. Kill it while the spines are spreading or get outside the circle.',
   reaper:'One claw left a hairline scratch. The other split the rail. It circles to bring that edge to bear. Back clear of the sweep.',
   viper:'Two punctures on the first suit. Two more on the one behind it. Keep moving after the first strike.',

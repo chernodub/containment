@@ -1823,6 +1823,7 @@ export class DepthRenderer {
     model.root.position.z+=nz*step;
    }
    if(swarms(e.type))model.setQueuedBite?.(e.id===queuedBite);
+   if(e.type==='leech')model.setBloodFill?.(e.bloodFill??0);
    model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape,e.elitePower);
    if(struckBy&&Math.hypot((struckBy.sourceX??Infinity)-e.x,(struckBy.sourceY??Infinity)-e.y)<e.radius)model.connectBlow?.();
    this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ (lightHunter(e.type)&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);

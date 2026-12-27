@@ -14,7 +14,7 @@ const tactics: Record<Subject, Entry> = {
   crawler: ['Pursuit', 'Cut a path out of the crowd before it reaches your flanks.'],
   skate: ['Banking run', 'Wait for the fins to level out, then fire down its straight final run.'],
   needle: ['Spear thrust', 'Dodge across its line, then fire as it backs away.'],
-  leech: ['Feeding bite', 'Break contact before it bites. Any health you lose heals it.'],
+  leech: ['Feeding bite', 'Break contact. Lost health heals it and fills its back sacs.'],
   blister: ['Rupture', 'Kill it during the swell, or step fully outside the circle.'],
   stalker: ['Ambush', 'Watch your sides for a shimmer. Sidestep the narrow pounce.'],
   reaper: ['Sickle sweep', 'Back out of its reach. A short sidestep leaves you inside the arc.'],
