@@ -27,7 +27,7 @@ import {segmentIntersectsRect} from './game/input/aimAssist';
 import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from './game/combat/catalog';
 import {AWAKENING_DRILL} from './game/waves/authoredEncounters';
 import {BOSS_BODIES,guardianRadius} from './game/enemies/bossDefinitions';
-import {SERVICE_IDS,serviceRepairAmounts,serviceCost,serviceStock,availableAugmentUpgrades,GUARDIAN_ROUTE_DEPTH,GUARDIAN_ROUTES,GUARDIAN_SUPPLIES,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers,type ServiceId,type DetourChoice} from './game/roguelike/economy';
+import {SERVICE_IDS,serviceRepairAmounts,serviceCost,serviceStock,availableAugmentUpgrades,GUARDIAN_PAYOUTS,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_ROUTE_DEPTH,GUARDIAN_ROUTES,GUARDIAN_SUPPLIES,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers,type ServiceId,type DetourChoice} from './game/roguelike/economy';
 import {addMutation,upgradeBuildAugment} from './game/roguelike/builds';
 import {markExpeditionAllocation,recordExpeditionPurchase} from './game/roguelike/expedition';
 import {PERKS,STOCK} from './game/roguelike/outfit';
@@ -1573,6 +1573,15 @@ export class DepthGame {
   if(this.node.reward==='healing')this.applyHealingAllocation(combat);
   else if(this.node.reward==='supplies'){combat.collectAmmoPack(false);combat.collectAmmoPack(false);combat.addGrenades(1);}
  }
+ /** Detached post-collection state for stock eligibility and item quotes. */
+ previewServiceAllocation(){
+  const preview=new CombatSystem();
+  preview.setModifiers(this.combat.modifiers);
+  preview.setBuild(this.expedition.build);
+  if(!preview.restoreRunResources(this.combat.getRunResources()))return undefined;
+  this.serviceAllocation(preview);
+  return preview;
+ }
  private allocateService(){this.serviceAllocation(this.combat);this.expedition=markExpeditionAllocation(this.expedition,this.combat.getRunResources());}
  private equippedAugmentPairs(){
   const kit=kitOf(this.expedition.build),keys=(['tactical','power','dash','overdrive'] as const).flatMap(slot=>kit[slot]?[abilityKey(kit[slot]!)]:[]);
@@ -1606,9 +1615,9 @@ export class DepthGame {
   if(!serviceStock(this.expedition.run,purchase)||this.combat.snapshot.credits<serviceCost(purchase,this.node.depth))return false;
   if(purchase==='rig-return')return this.returningRigAugments.some(id=>augment===undefined||id===augment);
   if(purchase==='final-fitting'){const fitting=this.finalFitting;return !!fitting&&!fitting.installed&&(augment===undefined||augment===fitting.id);}
-  const preview=new CombatSystem();preview.setBuild(this.expedition.build);if(!preview.restoreRunResources(this.combat.getRunResources()))return false;this.serviceAllocation(preview);
-  if(purchase==='heal')return preview.snapshot.health<100;
-  if(purchase==='armor')return preview.snapshot.armor<preview.mutationResources().maxArmor;
+  const preview=this.previewServiceAllocation();if(!preview)return false;
+  if(purchase==='heal')return preview.restoreHealth(serviceRepairAmounts(this.difficulty).heal)>0;
+  if(purchase==='armor')return preview.restoreArmor(serviceRepairAmounts(this.difficulty).armor)>0;
   if(purchase==='medkit')return preview.snapshot.medkits<6;
   if(purchase==='grenade')return preview.snapshot.grenades<6;
   if(purchase==='reroll')return this.expedition.run.version!==1&&(this.expedition.run.rerollTokens??0)<3;
@@ -2453,8 +2462,8 @@ export class DepthGame {
   const ordered=orderRoom(run.roomOrder,depth);
   if(ordered.opening!==undefined&&!ordered.second)this.combat.restoreHealth(orderRecovery(this.difficulty).hp);
   if(this.condition?.id==='brood')this.awardCredits(Math.round(Math.max(0,this.combat.snapshot.credits-this.roomStartCredits)*.3));
-  if(depth===7&&(run.guardianRoute||run.junctions?.[3]==='salvage'))this.awardCredits(35);
-  if(depth===GUARDIAN_ROUTE_DEPTH&&run.guardianRoute){this.combat.restoreHealth(20);this.combat.restoreArmor(10);}
+  if(depth===GUARDIAN_SUPPLY_DEPTH&&(run.guardianRoute||run.junctions?.[3]==='salvage'))this.awardCredits(GUARDIAN_PAYOUTS.credits);
+  if(depth===GUARDIAN_ROUTE_DEPTH&&run.guardianRoute){this.combat.restoreHealth(GUARDIAN_PAYOUTS.health);this.combat.restoreArmor(GUARDIAN_PAYOUTS.armor);}
   if(this.difficulty==='story'&&depth===2)this.combat.restoreHealth(35);
   if(run.detour?.depth===depth&&run.detour.choice==='salvage'){
    if(depth===15)this.awardCredits(160);

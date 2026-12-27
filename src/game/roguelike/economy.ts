@@ -4,6 +4,7 @@ import type {DifficultyId} from '../difficulty';
 export const SUPPLY_DEPTHS = [3,7,11,14,18] as const;
 export const DETOUR_DEPTHS = [2,6,10,14,17] as const;
 export type DetourChoice = 'direct'|'salvage';
+export const GUARDIAN_PAYOUTS = {credits:35, health:20, armor:10} as const;
 export const GUARDIAN_ROUTE_DEPTH = 12;
 export const GUARDIAN_ROUTES = {
  'plate-breaker': {name:'Plate-breaker route', fight:'Warden escort', banner:'Armoured Warden escort'},

@@ -22,7 +22,7 @@ import {studioImage} from '../studioArt';
 import {WEAPONS, WEAPON_JOBS} from '../../game/combat/catalog';
 import type {WeaponId} from '../../game/combat/types';
 import type {MutationId} from "../../game/roguelike/types";
-import {GUARDIAN_ROUTES,GUARDIAN_ROUTE_DEPTH,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_SUPPLIES} from "../../game/roguelike/economy";
+import {GUARDIAN_PAYOUTS,GUARDIAN_ROUTES,GUARDIAN_ROUTE_DEPTH,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_SUPPLIES} from "../../game/roguelike/economy";
 import {AUGMENT_UPGRADE_RULES,TRANSFORMATIVE_AUGMENT_PAIRS,type AugmentId} from '../../game/abilities/augmentCatalog';
 import {getShopProjection, shopChanges, type ShopService} from '../shopProjection';
 import {type ServiceId,EARLY_LOCKER,SERVICE_IDS,SERVICE_CATALOG,serviceCost,serviceStock,availableAugmentUpgrades,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers} from '../../game/roguelike/economy';
@@ -839,8 +839,8 @@ function sectorProgress(depth: number, count: number) {
 function guardianPayouts() {
   return `<ol class="route-payouts" aria-label="Rewards on either route">
     <li><b>Both routes · Now</b><strong>+${EARLY_LOCKER.salvageCredits} CR</strong></li>
-    <li><b>Clear ${serial(GUARDIAN_SUPPLY_DEPTH+1)}</b> Breached Loading Bay <strong>+35 CR</strong></li>
-    <li><b>Clear ${serial(GUARDIAN_ROUTE_DEPTH+1)}</b> Coolant Plant <strong>+35 HP · +25 armor</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_SUPPLY_DEPTH+1)}</b> Breached Loading Bay <strong>+${GUARDIAN_PAYOUTS.credits} CR</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_ROUTE_DEPTH+1)}</b> Coolant Plant <strong>+${GUARDIAN_PAYOUTS.health} HP · +${GUARDIAN_PAYOUTS.armor} armor</strong></li>
   </ol>`;
 }
 

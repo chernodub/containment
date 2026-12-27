@@ -1,7 +1,5 @@
 import type {DepthGame} from '../DepthGame';
-import {CombatSystem} from '../game/combat/CombatSystem';
 import {GUARDIAN_SUPPLIES, serviceRepairAmounts} from '../game/roguelike/economy';
-import {progressionFor} from '../game/roguelike/progression';
 import type {RunResources} from '../game/roguelike/types';
 
 export type ShopService = 'heal' | 'armor' | 'ammo' | 'medkit' | 'grenade' | 'route-ammo';
@@ -12,25 +10,12 @@ export type ShopProjection = Readonly<{credits: number; resources: readonly Shop
  * The UI never applies this preview; claimResources remains the sole authority.
  */
 export function getShopProjection(game: DepthGame): ShopProjection {
-  const combat = game.combat, act = progressionFor(game.node).act;
-  const source = combat.getRunResources();
-  const preview = new CombatSystem();
-  preview.setModifiers(combat.modifiers);
-  preview.setBuild(game.expedition.build);
-  preview.restoreRunResources(source);
+  const source = game.combat.getRunResources();
+  const preview = game.previewServiceAllocation();
+  if (!preview) throw new Error('Invalid station resources');
   const caps = preview.mutationResources();
   const {service, guardianRoute} = game.expedition.run;
   const claimed = service?.nodeId === game.node.id && service.allocationClaimed;
-  if (!claimed) {
-    if (game.node.reward === 'healing') {
-      preview.restoreHealth(35 + act * 5);
-      preview.restoreArmor(15 + act * 5);
-    } else if (game.node.reward === 'supplies') {
-      preview.collectAmmoPack(false);
-      preview.collectAmmoPack(false);
-      preview.addGrenades(1);
-    }
-  }
   const repair = serviceRepairAmounts(game.difficulty);
   const free = preview.getRunResources();
   // Each preview starts after the same allocation, just like purchaseService.
