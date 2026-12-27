@@ -815,7 +815,7 @@ export class AbilitySystem {
       case 'bulwark': case 'glacier': case 'tesla-pylon': {
         const placements = cast.placements ?? this.planPlacements(cast);
         const settleVise = placements[0] && this.host.prepareDeckVise?.(placements[0]);
-        this.triggerGravityAnchor(cast.id, placements[0]);
+        if (cast.id !== 'bulwark') this.triggerGravityAnchor(cast.id, placements[0]);
         const twin = placements.length > 1 && (cast.id === 'glacier' || cast.id === 'tesla-pylon');
         for (const p of placements) {
           if(cast.id==='glacier'&&this.host.has('ice-road')){
@@ -829,8 +829,10 @@ export class AbilitySystem {
           if (cast.id === 'bulwark') {
             const margin = 30, launch = 420, dx = Math.cos(cast.angle), dy = Math.sin(cast.angle);
             const damage = abilityStat(cast.id, 'eruption', this.potency(cast.id));
-            for (const target of this.nearby(entity, Math.hypot(entity.length / 2, entity.thickness / 2) + margin)) {
-              if (!this.touches(entity, target, target, target.radius + margin)) continue;
+            const eruption = this.nearby(entity, Math.hypot(entity.length / 2, entity.thickness / 2) + margin)
+              .filter(t => this.touches(entity, t, t, t.radius + margin));
+            this.triggerGravityAnchor(cast.id, p, eruption);
+            for (const target of eruption) {
               this.host.launch(target, dx * launch, dy * launch, undefined, cast.id);
               this.hit(cast.id, 1, target, damage, undefined, 1, true); targetIds.push(target.id);
             }
@@ -894,19 +896,18 @@ export class AbilitySystem {
     }
     this.event(cast.id, 'impact', cast, { angle: cast.angle, targetX: cast.target.x, targetY: cast.target.y, targetIds: ids, durationMs: cast.id==='meltdown'&&this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):cast.id==='overclock'?this.states.overdrive.active:d.durationMs });
   }
-  private triggerGravityAnchor(ability: AbilityId, anchor?: Placement): void {
+  private triggerGravityAnchor(ability: AbilityId, anchor?: Placement, eruption?: readonly MutationTarget[]): void {
     if (!anchor || !this.host.has('gravity-anchor')) return;
     const pullIds: number[] = [];
     const owner: GravityAnchorLaunch = { kind: 'gravity-anchor', anchor, reported: false };
     const radius = this.boon('gravity-anchor', 'radius'), stagger = this.boon('gravity-anchor', 'stagger');
     for (const t of this.nearby(anchor, radius)) {
       const dx = anchor.x - t.x, dy = anchor.y - t.y, dist = Math.hypot(dx, dy);
-      if (dist > 24) {
+      if (dist > 24 && !eruption?.some(hit => hit.id === t.id)) {
         const pull = Math.min(540, dist * 3.2);
-        this.host.launch(t, dx / dist * pull, dy / dist * pull, owner);
+        if (this.host.launch(t, dx / dist * pull, dy / dist * pull, owner)) pullIds.push(t.id);
       }
       this.host.stagger?.(t, stagger);
-      pullIds.push(t.id);
     }
     if (pullIds.length) {
       this.event(ability, 'burst', anchor, { radius, targetIds: pullIds, augment: 'gravity-anchor' });
