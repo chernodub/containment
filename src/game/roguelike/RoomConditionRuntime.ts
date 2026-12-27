@@ -15,7 +15,8 @@ export function onConditionZone(point:Point,zone:ConditionZone) {
 
 export class RoomConditionRuntime {
   elapsed=0;
-  sealedHold=false;
+  get exitLockMs(){return this.condition.id==='sealed'?this.condition.exitLockMs:0;}
+  get sealedHold(){return this.elapsed<this.exitLockMs;}
   broodRemaining=BROOD_HATCH_MS;
   readonly zones:ConditionZone[]=[];
   readonly eggs=new Set<number>();
@@ -96,7 +97,7 @@ export class RoomConditionRuntime {
       case 'vent':return this.ventLive?2500-this.elapsed%12000:12000-this.elapsed%12000;
       case 'conduit':return (this.conduitLive?4000:3000)-this.elapsed%4000;
       case 'brood':return this.eggs.size?this.broodRemaining:0;
-      case 'sealed':return Math.max(0,45000-this.elapsed);
+      case 'sealed':return Math.max(0,this.exitLockMs-this.elapsed);
       default:return 0;
     }
   }

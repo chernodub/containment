@@ -22,7 +22,7 @@ import {studioImage} from '../studioArt';
 import {WEAPONS, WEAPON_JOBS} from '../../game/combat/catalog';
 import type {WeaponId} from '../../game/combat/types';
 import type {MutationId} from "../../game/roguelike/types";
-import {GUARDIAN_ROUTES,GUARDIAN_ROUTE_DEPTH,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_SUPPLIES} from "../../game/roguelike/economy";
+import {GUARDIAN_PAYOUTS,GUARDIAN_ROUTES,GUARDIAN_ROUTE_DEPTH,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_SUPPLIES} from "../../game/roguelike/economy";
 import {AUGMENT_UPGRADE_RULES,TRANSFORMATIVE_AUGMENT_PAIRS,type AugmentId} from '../../game/abilities/augmentCatalog';
 import {getShopProjection, shopChanges, type ShopService} from '../shopProjection';
 import {type ServiceId,EARLY_LOCKER,SERVICE_IDS,SERVICE_CATALOG,serviceCost,serviceStock,availableAugmentUpgrades,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers} from '../../game/roguelike/economy';
@@ -32,11 +32,11 @@ export type {ContinueSummary} from './initialTemplates';
 import type {DepthGame} from '../../DepthGame';
 import {ABILITY_CATALOG, ABILITY_KEYS, ABILITY_SLOTS} from '../../game/abilities/catalog';
 import {MUTATION_CATALOG, type MutationDefinition} from '../../game/roguelike/mutationCatalog';
-import {buildAfterPick, expeditionDealerEdition, laterCacheRooms, rerollCost} from '../../game/roguelike/expedition';
+import {buildAfterPick, expeditionDealerEdition, laterCacheRooms, expeditionRewardOffers, rerollExpedition, rerollCost} from '../../game/roguelike/expedition';
 import {progressionFor} from '../../game/roguelike/progression';
 import {generateRun, ROOM_KIND_LABELS, ROOM_REWARD_LABELS, runLength} from '../../game/roguelike/run';
 import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
-import {contractFor, CONTRACT_ENDS} from '../../game/roguelike/contracts';
+import {contractFor, contractIndex, CONTRACT_ENDS} from '../../game/roguelike/contracts';
 import {junctionConsequence, runHeader} from '../../game/roguelike/shipConditions';
 import {roomBackdrop, routeVignette} from './routeVignettes';
 import {storyRoomFor} from '../../game/roguelike/storyRooms';
@@ -94,7 +94,8 @@ function contractPayout(game: DepthGame) {
   const run=game.expedition.run;
   if(!run.contract||!CONTRACT_ENDS.some(depth=>depth===game.node.depth))return '';
   const contract=contractFor(run.seed);
-  const detail=run.contract.lastPayout?contract.reward:'Objective missed this act';
+  const reward=contractIndex(run.seed)===0&&!game.futureRerollAvailable?`${serviceCost('reroll',game.node.depth)} CR`:contract.reward;
+  const detail=run.contract.lastPayout?reward:'Objective missed this act';
   return `<p class="panel-intro">${escapeHtml(contract.name)} · ${escapeHtml(detail)}</p>`;
 }
 
@@ -112,7 +113,7 @@ function recipeNext(id: StationLinkId, build: BuildState, depth: number, offered
   const missing=stationLinkChecklist(id,build,depth,build.stationCards??[],edition).find(row=>!row.met);
   if(missing?.label==='Frost Trail dash')return 'Dash with Frost Trail from a Cryogenics Cache. Its trail chills the lane Cold Crossing freezes.';
   if(!missing&&offered!==undefined)return offered||'Ready. No offered Cache names this recipe.';
-  if(!missing)return `Ready. A later ${station} Cache offers ${link.name}.`;
+  if(!missing)return `Ready. A later ${station} Cache may offer ${link.name}.`;
   if(missing.label==='Survey Post')return 'Take Survey Post from a Fieldworks Cache.';
   if(missing.label==='Power equipped')return 'Equip a Power. Any Division Cache can offer one.';
   if(missing.label==='Incendiary shots or Afterburn dash')return 'Take Incendiary shots or the Afterburn dash from a Thermal Cache.';
@@ -207,6 +208,15 @@ function repeatNext(game:DepthGame,goal:StationLinkId,build:BuildState,depth:num
 }
 // Infinite loops the later sectors. A recipe never runs out of future Caches there.
 const availableCaches=(game:DepthGame,depth:number)=>isInfiniteGame(game)?Infinity:1+laterCacheRooms(game.expedition.run,depth);
+function lastCacheHint(game:DepthGame,id:StationLinkId){
+  let deal=game.expedition;
+  if(expeditionRewardOffers(deal).some(card=>card.station===id))return 'Ready in this Cache.';
+  while(!deal.run.starterGroup&&deal.run.version!==1&&(deal.run.draftRoll??0)<2&&deal.resources.credits>=rerollCost(deal)&&expeditionRewardOffers(deal).length){
+    deal=rerollExpedition(deal);
+    if(expeditionRewardOffers(deal).some(card=>card.station===id))return 'Ready. A reroll of this final Cache can offer it.';
+  }
+  return 'Ready, but unavailable. No later Cache remains.';
+}
 function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id:StationLinkId)=>string,spread:readonly DraftOffer[]=[],step?:NextStep,signals:readonly RewardSourceId[]=[]){
   if(game.expedition.run.version!==3)return '';
   if(game.repeatCore)return repeatCorePanel(game.repeatCore,build,spread,signals,game.expedition.run);
@@ -215,6 +225,7 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   const repeated=game.repeatRecipe;
   const caches=availableCaches(game,depth),edition=expeditionDealerEdition(game.expedition);
   // The pin explanation belongs where a reward is being chosen; the paused Loadout stays a map.
+  const hint=(id:StationLinkId)=>caches===1&&spread.length?lastCacheHint(game,id):offered?.(id);
   const choosing=!!offered||spread.length>0;
   const inTime=(id:string)=>recipeInTime(build,id as StationLinkId,caches,edition);
   const padIndex=inTime('cold-crossing')?spread.findIndex(offer=>offer.station==='return-pad'):-1;
@@ -228,7 +239,7 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   if(repeated){
     const held=build.stationCards?.includes(repeated);
     const over=!held&&!inTime(repeated)&&!spread.some(offer=>offer.station===repeated);
-    const {next,index,sides=''}:ReturnType<typeof repeatNext>=held?{next:'Yours after this pick.',index:-1}:over?{next:outOfTime(repeated),index:-1}:repeatNext(game,repeated,build,depth,spread,offered?.(repeated));
+    const {next,index,sides=''}:ReturnType<typeof repeatNext>=held?{next:'Yours after this pick.',index:-1}:over?{next:outOfTime(repeated),index:-1}:repeatNext(game,repeated,build,depth,spread,hint(repeated));
     const fit=game.repeatReturnFit??build.handlingVariants?.['piercing-rounds'];
     const note=choosing&&!held&&!over&&index<0&&!offered?.(repeated)?pinNote(game,repeated,build):'';
     return `<aside class="recipe-pursuit" data-repeat-goal data-pin-offered="${index>=0}"${step?.link===repeated?' data-next-step':''}><b>Your Repeat · ${linkName(repeated)}</b><p data-repeat-question>${escapeHtml(recipeQuestion(repeated,fit))}</p><p>${next}</p>${sides}${note}${held?'':choose}</aside>`;
@@ -244,7 +255,7 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   const next=promised?escapeHtml(promised):trade?`${escapeHtml(trade.sentence)} <kbd>${supplier+1}</kbd>`
     :supplier>=0?`Take ${escapeHtml(rewardCardModel(build,spread[supplier],depth).name)} from this Cache. <kbd>${supplier+1}</kbd> It supplies ${escapeHtml(partPhrase(missingPart(link.id as StationLinkId,build,edition)).replace(/,$/,''))}.`
     :over?outOfTime(link.id as StationLinkId)
-    :link.id==='cold-crossing'&&padIndex>=0?`Take Return Pad from this Cache. <kbd>${padIndex+1}</kbd>`:index>=0?`Take ${escapeHtml(link.name)} from this Cache. <kbd>${index+1}</kbd>`:escapeHtml(recipeNext(link.id as StationLinkId,build,depth,offered?.(link.id as StationLinkId),edition));
+    :link.id==='cold-crossing'&&padIndex>=0?`Take Return Pad from this Cache. <kbd>${padIndex+1}</kbd>`:index>=0?`Take ${escapeHtml(link.name)} from this Cache. <kbd>${index+1}</kbd>`:escapeHtml(recipeNext(link.id as StationLinkId,build,depth,hint(link.id as StationLinkId),edition));
   // A pinned Cold Crossing opens its run on the question, including saves made before a Repeat was saved on its own.
   const asked=game.expedition.run.phase==='starting-boon'&&pin===link.id&&link.id==='cold-crossing'?`<p data-repeat-question>${recipeQuestion('cold-crossing')}</p>`:'';
   const note=choosing&&pin===link.id&&!over&&index<0&&supplier<0&&padIndex<0&&!offered?.(link.id as StationLinkId)?pinNote(game,link.id as StationLinkId,build):'';
@@ -253,14 +264,14 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
 const outOfTime=(id:StationLinkId)=>`Too few Caches left to finish ${linkName(id)} this run.`;
 /** What a pin does and does not do, and where the pinned recipe's next piece can honestly come from. */
 function pinNote(game:DepthGame,id:StationLinkId,build:BuildState):string{
-  if(build.rig)return '';
+  if(build.rig||availableCaches(game,game.node.depth)===1)return '';
   const {run}=game.expedition, link=linkOf(id);
   const tool=toolOf(id), toolName=stationCard(tool)!.definition.name;
   const stage=!build.stationCards?.includes(tool)?'tool':stationLinkChecklist(id,build,Infinity,build.stationCards??[],expeditionDealerEdition(game.expedition)).some(row=>!row.met)?'part':'link';
   const where=stage==='tool'?`${toolName} comes from ${stationChance(id)}.`
-    :run.followUps?.[`${id}:${stage}`]===undefined?`A later Cache names ${stage==='part'?'the missing part':link.name} once.`
+    :run.followUps?.[`${id}:${stage}`]===undefined?`A later Cache may name ${stage==='part'?'the missing part':link.name} once.`
       :`The named offer has passed; a Cache can still draw ${stage==='part'?'the part':link.name} by chance.`;
-  return `<p class="pin-note" data-pin-note>A pin marks this recipe; it does not change which Cache comes next. ${escapeHtml(where)}</p>`;
+  return `<p class="pin-note" data-pin-note>Pinning can prioritise a future Cache. This deal stays fixed. ${escapeHtml(where)}</p>`;
 }
 
 const uncapitalised = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -711,7 +722,7 @@ export function shopScreen(game: DepthGame, payout=''): string {
   const tokens=run.rerollTokens??0;
   const full:Partial<Record<ServiceId,string>>={
     heal:'Health full', armor:'Armor full', ammo:'Reserves full',
-    medkit:'Medkits full', grenade:'Grenades full', 'route-ammo':'Reserve full',
+    medkit:'Medkits full', grenade:'Grenades full', 'route-ammo':route==='brood'?'Full after resupply':'Reserve full',
   };
   const stockButton=(id:ServiceId, name:string, benefit:string, preview:string, augment?:MutationDefinition['id'])=>{
     const cost=serviceCost(id,depth);
@@ -745,6 +756,7 @@ export function shopScreen(game: DepthGame, payout=''): string {
 
   const offerRevive=!infinite&&depth===18&&run.version===3;
   const consumables=SERVICE_IDS.map(id=>{
+    if(id==='reroll'&&!game.futureRerollAvailable)return '';
     if(id==='reroll')return stockButton(id,SERVICE_CATALOG[id].name,'+1 reroll',`Rerolls ${tokens} → ${tokens+1}`);
     if(id==='revive')return offerRevive?stockButton(id,SERVICE_CATALOG[id].name,'Revive with 45 HP','Finale revives 0 → 1'):'';
     if(id==='upgrade'||id==='route-ammo'||id==='rig-return'||id==='final-fitting'||(infinite&&id==='ammo'))return '';
@@ -764,7 +776,11 @@ export function shopScreen(game: DepthGame, payout=''): string {
     const benefit=`${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> · `:''}${escapeHtml(boonSummary(id,build))}`;
     return stockButton('final-fitting',`Final fitting · ${MUTATION_CATALOG[id].name}`,benefit,`Install ${MUTATION_CATALOG[id].name}`,id);
   })():'';
-  const routeAmmo=supplies('route-ammo');
+  const {freeRockets,paidRockets}=projection;
+  const routeAmmo=route==='brood'?{
+    benefit:paidRockets>freeRockets?`+${paidRockets-freeRockets} rocket next room`:'',
+    preview:`Next room · Rockets ${freeRockets} → ${paidRockets}`,
+  }:supplies('route-ammo');
   const routeSupply=route&&supply?`<section class="route-supply">
     <div class="route-supply-heading">${guardianPortrait(route==='brood'?'matron':'warden')}
       <div><strong>Coolant Plant · ${GUARDIAN_ROUTES[route].fight}</strong><p>${supply.guidance}</p></div>
@@ -839,8 +855,8 @@ function sectorProgress(depth: number, count: number) {
 function guardianPayouts() {
   return `<ol class="route-payouts" aria-label="Rewards on either route">
     <li><b>Both routes · Now</b><strong>+${EARLY_LOCKER.salvageCredits} CR</strong></li>
-    <li><b>Clear ${serial(GUARDIAN_SUPPLY_DEPTH+1)}</b> Breached Loading Bay <strong>+35 CR</strong></li>
-    <li><b>Clear ${serial(GUARDIAN_ROUTE_DEPTH+1)}</b> Coolant Plant <strong>+35 HP · +25 armor</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_SUPPLY_DEPTH+1)}</b> Breached Loading Bay <strong>+${GUARDIAN_PAYOUTS.credits} CR</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_ROUTE_DEPTH+1)}</b> Coolant Plant <strong>+${GUARDIAN_PAYOUTS.health} HP · +${GUARDIAN_PAYOUTS.armor} armor</strong></li>
   </ol>`;
 }
 
@@ -877,7 +893,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
       const overdrive=kitOf(game.expedition.build).overdrive;
       const capacitor=game.node.depth===17&&offer.id==='salvage'&&overdrive
         ? ABILITY_CATALOG[overdrive].name : undefined;
-      const base={destination:next,detour:offer.id,title:capacitor?`${capacitor} capacitor`:offer.name,risk:offer.risk,cost:offer.id==='salvage'?(workshop?180:game.node.depth===6?70:undefined):undefined,reward:capacitor?`Fully charge ${capacitor} on clear`:offer.reward,vignette:offer.id==='salvage'?({2:'cache',6:'armor',10:'upgrade',14:'warden-cache',17:overdrive==='meltdown'?'meltdown-capacitor':'capacitor'} as Record<number,string>)[game.node.depth]??'cache':workshop?'medicine':game.node.depth===17?'protected-passage':undefined};
+      const base={destination:next,detour:offer.id,title:capacitor?`${capacitor} capacitor`:offer.name,risk:offer.risk,cost:offer.id==='salvage'?(workshop?180:game.node.depth===6?70:undefined):undefined,reward:capacitor?`Fully charge ${capacitor} on clear`:offer.reward,vignette:offer.id==='salvage'?({2:'cache',6:'armor',10:'upgrade',14:'cache',17:overdrive==='meltdown'?'meltdown-capacitor':'capacitor'} as Record<number,string>)[game.node.depth]??'cache':workshop?'medicine':game.node.depth===17?'protected-passage':undefined};
       if(augments.length)return augments.map(augment=>({...base,augment,vignette:augment,title:MUTATION_CATALOG[augment].name,
         reward:augmentUpgradeOutcome(game.expedition.build,augment),disabled:game.combat.snapshot.credits<180}));
       return [{...base,augment:undefined,disabled:offer.id==='salvage'&&(workshop||game.node.depth===6&&game.combat.snapshot.credits<70)}];
@@ -892,7 +908,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
       ${run.contract?`<span>${escapeHtml(contractFor(run.seed).name)} · ${run.contract.earned}/3 payouts</span>`:''}
     </div>
     ${firstJunction?guardianPayouts():''}
-    ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
+    ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.${contractIndex(run.seed)===0?` The last pays ${serviceCost('reroll',CONTRACT_ENDS[2])} CR instead.`:''}</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
     ${branching?`<div class="branch-console">${deckMap(game,selected)}`:''}
     <div class="route-briefing-grid">
       ${options.map(({destination,detour,title,risk,reward:deal,vignette,augment,disabled,cost},index)=>{
@@ -917,8 +933,8 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         else if (depth===6 && salvage) changes.push(gain(inventory.armor,25,game.combat.snapshot.maxArmor,'armor','Armor full'),grenades(2));
         else if (workshop && direct && inventory.health < 100) changes.push(repair(fieldInfirmaryHealth));
         else if (augment && deal) changes.push(deal);
-        else if (salvage && depth===14) changes.push('+160 CR on clear');
-        else if (salvage && depth===17) changes.push(deal?.endsWith('on clear') ? deal : 'Full Overdrive on clear');
+        else if (salvage && depth===14) changes.push('Extra Carrier escort · +160 CR on clear');
+        else if (salvage && depth===17) changes.push('Extra relay defence · '+(deal?.endsWith('on clear') ? deal : 'Full Overdrive on clear'));
         else if (direct) changes.push(workshop?'Keep all your credits':'Keep your supplies');
         const balance = inventory.credits - (cost ?? 0);
         const blocked = workshop && salvage && !augment ? 'Requires an eligible augment' : `Need ${-balance} CR`;
@@ -1070,7 +1086,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
     const other=link.sources.find(id=>id!==issuing)!;
     const partner=isStationId(other)?stationSource(other):DIVISIONS[other];
     const pair=`${owner.short} × ${partner.short}`;
-    const detail=`<span class="capstone-effect">${escapeHtml(stationMove(link.id,build))}</span>${checklistRows([...rows])}${owned?'':`<span>${escapeHtml(recipeNext(link.id,build,game.node.depth,undefined,expeditionDealerEdition(game.expedition)))}</span>${pinRecipeButton(link.id,link.name,game.expedition.run.recipePin===link.id)}` }`;
+    const detail=`<span class="capstone-effect">${escapeHtml(stationMove(link.id,build))}</span>${checklistRows([...rows])}${owned?'':`<span>${escapeHtml(recipeNext(link.id,build,game.node.depth,availableCaches(game,game.node.depth)===1?lastCacheHint(game,link.id):undefined,expeditionDealerEdition(game.expedition)))}</span>${pinRecipeButton(link.id,link.name,game.expedition.run.recipePin===link.id)}` }`;
     return {id:link.id,link,owner,partner,pair,detail,owned,needs,away,order:capstoneIds.length+index,fired,picks,blocked:false};
   });
   const recipes=[...capstoneIds.map((id,order)=>{

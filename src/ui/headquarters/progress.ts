@@ -103,7 +103,7 @@ function valid(v:unknown):v is Headquarters {
 }
 
 export type ReturnTrip = {
-  id:string; kills:RunStatsSnapshot['kills']['byFamily']; guardians:Creature[];
+  id:string; fought:boolean; kills:RunStatsSnapshot['kills']['byFamily']; guardians:Creature[];
   clears:number; story:boolean; won:boolean; level?:number; newTech:number; firstExpedition:boolean;
 };
 export type Receipt = {parts:number; specimens:number; tech:number; previousDepth:number; depth:number};
@@ -124,7 +124,10 @@ export function settle(h:Headquarters,trip:ReturnTrip) {
   const infiniteBest=Math.min(1_000_000,Math.max(h.infiniteBest,level??0));
   const discovery=!!(specimens||trip.newTech||deepest>h.deepest||infiniteBest>h.infiniteBest);
   const distance=level===undefined?Math.floor(clears/2):Math.min(5,Math.floor((level-1)/3));
-  const award=Math.min(total-h.earned,1+Number(!h.recent.length||discovery)+distance+(won?2:0));
+  // Always file discoveries and the return ID, even when the opening pick earns no parts.
+  const first=!h.recent.length;
+  const eligible=first||trip.fought||clears>0||won;
+  const award=eligible?Math.min(total-h.earned,1+Number(first||discovery)+distance+(won?2:0)):0;
   const receipt:Receipt={parts:award,specimens,tech:trip.newTech,previousDepth:trip.firstExpedition?-1:h.deepest,depth:deepest};
   return {next:{...h,earned:h.earned+award,kills,deepest,infiniteBest,recent:[id,...h.recent.slice(0,31)]},receipt};
 }

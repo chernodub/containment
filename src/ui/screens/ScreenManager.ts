@@ -76,6 +76,7 @@ export function createScreens(context: ScreenContext) {
   let fieldRecord=loadFieldRecord(storage), fieldChange:ReturnType<typeof recordRunEnd>|undefined, fieldSeeded=false;
   const headquarters=new HeadquartersScreen(new HeadquartersStore(storage,fieldRecord));
   const recordings=createDialogueReview(el('overlay'), audio);
+  let openingDiscovery:{session:ReadonlySet<string>;id:string|undefined}|undefined;
   let recordedSession:ReadonlySet<string>|undefined;
   const launch=()=>equipped(headquarters.store.data,fieldRecord);
   const makeId=()=>crypto.randomUUID?.()??Date.now().toString(36);
@@ -92,6 +93,8 @@ export function createScreens(context: ScreenContext) {
   };
   const claimFieldCard=(id:string|undefined)=>{
     if(isInfiniteGame(game))return;
+    game.refreshCheckpoint();
+    if(game.checkpointStatus==='superseded')return;
     refreshField();
     const updated=recordClaim(fieldRecord,id,fieldRunId());
     if(updated!==fieldRecord){fieldRecord=updated;saveField();}
@@ -133,7 +136,7 @@ export function createScreens(context: ScreenContext) {
   };
   const difficultySummary = (mode: typeof modes[number]) => {
     if (mode === 'story') return 'Gentler attacks and more healing. Boons stack at full damage.';
-    const pressure = mode === 'veteran' ? 'Faster enemies and less armor.' : 'Limited supplies. Improve your kit between runs.';
+    const pressure = mode === 'veteran' ? 'More simultaneous attacks. Same starting armor as Standard.' : 'Limited supplies. Improve your kit between runs.';
     const percent = Math.round(EXPEDITION_BOONS[mode].overlapDamage * 100);
     return `${pressure} Extra hits from overlapping boons deal ${percent}% damage.`;
   };
@@ -254,6 +257,7 @@ export function createScreens(context: ScreenContext) {
     // Capture the cards before the pick rewrites the overlay: the ceremony animates copies, so the next screen is never delayed.
     const plan:PickPlan|null=key!==undefined&&picked?juice.prepare(el('overlay'),key,picked,comboFor(game,picked)):null;
     if(key!==undefined) {
+      const opening=game.expedition.run.phase==='starting-boon';
       const module=game.moduleHandling(key);
       const pin=game.expedition.run.recipePin;
       const completing=pin&&picked?.station===pin&&!game.expedition.build.stationCards?.includes(pin);
@@ -267,7 +271,8 @@ export function createScreens(context: ScreenContext) {
         const {amplifier}=module, name=MUTATION_CATALOG[amplifier].name, fit=HANDLING[amplifier][form].name;
         noteModuleFit(game,amplifier,module.kind==='exchange'?`${name} fitted · ${fit}`:`${name} switched to ${fit}`);
       }
-      if(module?.kind==='exchange'&&(form==='a'||form==='b'))claimFieldCard(module.amplifier);
+      if(opening&&picked)openingDiscovery={session:game.sessionCards,id:fieldCardId(picked)};
+      else if(module?.kind==='exchange'&&(form==='a'||form==='b'))claimFieldCard(module.amplifier);
       else if(picked)claimFieldCard(fieldCardId(picked));
     } else if(!game.claimResources(null)) {if(plan)juice.abort(plan);playUiCue(audio,'denied');return;}
     pendingHandling=undefined;
@@ -623,17 +628,30 @@ export function createScreens(context: ScreenContext) {
     const infinite=getInfinite(game);
     const won=isExpeditionWon(game);
     const terminal=status==='dead'||won;
+    // Continue can replay the opening offer. Only the attempt that reaches a
+    // saved clear or finishes the expedition earns its discovery.
+    if(openingDiscovery && openingDiscovery.session!==game.sessionCards)openingDiscovery=undefined;
+    if(openingDiscovery && (terminal || (run.completedNodeIds.length && game.checkpointStatus==='saved'))){
+      claimFieldCard(openingDiscovery.id);
+      openingDiscovery=undefined;
+    }
     if(terminal&&recordedSession!==game.sessionCards){
       // A terminal snapshot is redrawn for focus, recovery and storage events.
       // Settle once per actual play session, including retries of one arena seed.
       recordedSession=game.sessionCards;
-      refreshField();
-      const trip=returnTrip(), {id}=trip;
-      headquarters.receipt=fieldRecord.lastRun===id?undefined:headquarters.store.finish(trip);
-      if(!infinite&&headquarters.receipt){
-        fieldChange=recordRunEnd(fieldRecord,{id,won:trip.won,sector:game.node.depth+1,owned:game.expedition.build.mutations,triggers:game.combat.protocolTriggers});
-        fieldRecord=fieldChange.record;
-        saveField();
+      if(!infinite&&game.checkpointStatus==='superseded'){
+        // A replaced tab must not take the active expedition's return or first reward.
+        headquarters.receipt=undefined;
+        fieldChange=undefined;
+      }else{
+        refreshField();
+        const trip=returnTrip(), {id}=trip;
+        headquarters.receipt=fieldRecord.lastRun===id?undefined:headquarters.store.finish(trip);
+        if(!infinite&&headquarters.receipt){
+          fieldChange=recordRunEnd(fieldRecord,{id,won:trip.won,sector:game.node.depth+1,owned:game.expedition.build.mutations,triggers:game.combat.protocolTriggers});
+          fieldRecord=fieldChange.record;
+          saveField();
+        }
       }
     }else if(status!=='menu'&&!terminal){
       fieldChange=undefined;
@@ -729,7 +747,7 @@ export function createScreens(context: ScreenContext) {
     else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersStatus(headquarters.store.data));
     else if(status==='paused') html=secondary.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
     else if(status==='reward') {
-      const payout=!infinite&&run.outfit&&run.phase==='reward'?headquarters.returnPreview(returnTrip()):'';
+      const payout=!infinite&&game.checkpointStatus!=='superseded'&&run.outfit&&run.phase==='reward'?headquarters.returnPreview(returnTrip()):'';
       html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')
         ?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord,payout)
         :secondary.shopScreen(game,payout);
@@ -739,7 +757,7 @@ export function createScreens(context: ScreenContext) {
       game.campaign ? context.settings?.renderPlayback?.() : undefined);
     if (!infinite && !terminal && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
       const index=modes.indexOf(game.difficulty);
-      const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty==='story'?'Relaxed':game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Relaxed':'Standard'}? You cannot raise difficulty during this expedition.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Relaxed':'Standard'}</button>`).join('')}</aside>`;
+      const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty==='story'?'Relaxed':game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Relaxed':'Standard'}? Enemies already in the room stay. You cannot raise difficulty this run.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Relaxed':'Standard'}</button>`).join('')}</aside>`;
       html=html.replace('<footer class="pause-footer">',controls+'<footer class="pause-footer">');
     }
     if (!headquarters.open && !infinite && dismissedRecord !== `${run.seed}:${game.roomRevision}` && !graphicsBlocked) {
@@ -1047,6 +1065,10 @@ export function createScreens(context: ScreenContext) {
     // Another tab's volume changes must not interrupt a replay or replace its controls.
     if(event.storageArea && event.storageArea!==storage) return;
     if(event.key!==null&&![FIELD_RECORD_KEY,LIAISON_KEY,HQ_KEY,RECIPE_PREFERENCE_KEY,CHECKPOINT_STORAGE_KEY].includes(event.key)) return;
+    if(event.key===null||event.key===CHECKPOINT_STORAGE_KEY){
+      game.refreshCheckpoint();
+      if(game.status==='paused'||game.status==='reward'||game.status==='route')syncScreen();
+    }
     // A record deleted in another tab is gone here too; only the expedition this tab is playing stays.
     if(!fieldSeeded&&(event.key===null||event.key===FIELD_RECORD_KEY&&event.newValue===null)){const {active}=fieldRecord;fieldRecord={...loadFieldRecord(null),...(active?{active}:{})};fieldChange=undefined;}
     else if(event.key===FIELD_RECORD_KEY)refreshField();
@@ -1063,6 +1085,12 @@ export function createScreens(context: ScreenContext) {
     syncScreen,reviewDialogue,
     get launch(){return launch();},
     get outfit(){const {weapon,ranks}=headquarters.store.data;return {weapon,ranks};},
+    resumeFieldRun() {
+      // Continue adopts the saved attempt, even if a different tab reused this seed.
+      if(!fieldSeeded&&!headquarters.fieldUnsaved)fieldRecord=loadFieldRecord(storage);
+      headquarters.receipt=undefined;
+      fieldChange=undefined;
+    },
     beginFieldRun() {
       const seed=fieldSeed(), id=`${seed}:${makeId()}`;
       refreshField();

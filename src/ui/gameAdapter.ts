@@ -1,5 +1,4 @@
 import {isWeaponCard, WEAPON_BOONS} from '../game/roguelike/weaponCards';
-import {progressionFor} from '../game/roguelike/progression';
 import {generateRun} from '../game/roguelike/run';
 import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import type {ClosingLesson} from '../game/roguelike/checkpoints';
@@ -317,8 +316,11 @@ export function getHeadquartersReturn(game:DepthGame) {
   const {run}=game.expedition, infinite=getInfinite(game);
   const won=isExpeditionWon(game);
   const completed=infinite?[]:generateRun(run.seed,run.version,run.roomOrder).nodes.filter(node=>run.completedNodeIds.includes(node.id)||won&&node.id===run.currentNodeId);
-  const guardians=completed.flatMap(node=>progressionFor(node).guardianKind??[]);
-  return {kills:getRunStats(game).kills.byFamily,guardians,clears:completed.length,story:!infinite&&run.version===3,
+  const stats=getRunStats(game);
+  const guardians=infinite?[]:[...(stats.guardians??[])];
+  // A passive kill alone is not participation. Run stats survive checkpoint restores.
+  const fought=stats.kills.total>0&&(stats.damageDealt.weapon>0||stats.shotsFired>0||Object.values(stats.abilityUses).some(n=>n>0));
+  return {kills:stats.kills.byFamily,fought,guardians,clears:completed.length,story:!infinite&&run.version===3,
     won,level:infinite?.level};
 }
 
@@ -780,6 +782,16 @@ export function getMasteryPreview(game: DepthGame) {
 
 export function getRoomOpening(game: DepthGame, depth?: number, salvage?: boolean) {
   if (depth !== undefined) {
+    const {run}=game.expedition;
+    if(run.version===3&&(depth===15||depth===18)){
+      const destination=generateRun(run.seed,run.version,run.roomOrder).nodes.find(node=>node.depth===depth);
+      if(destination){
+        const plan=routePlan(game,destination,!!salvage);
+        const guardian=plan.schedule.find(spawn=>spawn.guardian)?.guardian;
+        if(guardian)return guardian==='matron'?'Interrupt the Matron':'Bait the Warden';
+        return plan.beats?.[0]?.label;
+      }
+    }
     const ordered = orderRoom(game.expedition.run.roomOrder, depth);
     if (ordered.opening !== undefined) return storyBeats(ordered.depth, game.difficulty === 'story')[ordered.opening].label;
   }
@@ -789,13 +801,17 @@ export function getRoomOpening(game: DepthGame, depth?: number, salvage?: boolea
 /** Pick a subject from the actual first dispatch, including seeded and guardian-route openings. */
 export function getRouteThreat(game: DepthGame, destination: RunNode, salvage: boolean) {
   if(destination.kind!=='combat'&&destination.kind!=='elite')return undefined;
+  const opening=routePlan(game,destination,salvage).schedule[0];
+  return opening?.guardian??opening?.enemyId;
+}
+
+function routePlan(game:DepthGame,destination:RunNode,salvage:boolean){
   const {run}=game.expedition;
-  const opening=createEncounterPlan({
+  return createEncounterPlan({
     seed:run.seed,node:destination,difficulty:game.difficulty,runStructure:run.runStructure,roomOrder:run.roomOrder,
     guardianRoute:run.guardianRoute,junctions:salvage?{...run.junctions,[destination.depth]:'salvage'}:run.junctions,
     salvage,breachIds:['preview'],
-  }).schedule[0];
-  return opening?.guardian??opening?.enemyId;
+  });
 }
 
 export function getShipCondition(game: DepthGame, depth?: number, salvage?: boolean) {

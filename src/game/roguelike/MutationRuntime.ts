@@ -1,7 +1,8 @@
 import { ImpactChain, type ElementalImpact, type FlightVisitor, type ImpactContact, type ImpactElement } from './elementalImpact';
 import { EvolutionRuntime, type SignatureSink } from './EvolutionRuntime';
 import type { StationInput } from './stations/events';
-import { STATION_LINK_TUNING } from './stations';
+import { WEAPON_BOONS } from './weaponCards';
+import { isCryoChillProducer, STATION_LINK_TUNING } from './stations';
 import type { CryoChillProducer } from './stations';
 import {handlingOf, handlingNumber} from './handlingVariants';
 import type {DamageCardKey} from '../abilities/RunStats';
@@ -117,7 +118,11 @@ export class MutationRuntime {
       combat,player:host.player??(()=>({x:0,y:0})),targets:host.targets,
       visible:(a,b)=>host.canAffect?.(a,b)!==false,
       fx:(...args)=>host.signature?.(...args),
-      status:(t,status,amount)=>this.applyAbilityStatus(t,status,amount),
+      status:(t,status,amount,producer)=>{
+        const rig=producer && WEAPON_BOONS[producer].rig;
+        this.applyAbilityStatus(t,status,amount,undefined,isCryoChillProducer(producer)?producer:undefined,
+          true,rig==='pyro'||rig==='arc'?rig:undefined,producer);
+      },
       breakIce:t=>{
         if(!this.#elements.frozen(t.id)||!host.targets().some(v=>v.id===t.id&&v.health>0))return;
         this.#elements.shatter(t);

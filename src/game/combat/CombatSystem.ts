@@ -288,7 +288,12 @@ export class CombatSystem {
   #healListener:(()=>void)|null=null;
   onHealing(listener:(()=>void)|null){this.#healListener=listener;}
   hasMutation(id:import('../roguelike/types').MutationId){return this.#build.mutations.includes(id);}
-  replenishReserves(){for(const [id,amount]of Object.entries({rifle:80,shotgun:21,plasma:37})){const key=id as WeaponId;this.#ammo[key].reserve=Math.max(amount,this.#ammo[key].reserve);}this.#rocketPackRemaining=1;this.#addRockets(this.hasMutation('weapon-daybreak')||this.hasMutation('weapon-quake')?2:1);this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0,rocket:0};this.#emit();}
+  private get roomRockets(){return this.hasMutation('weapon-daybreak')||this.hasMutation('weapon-quake')?2:1;}
+  nextRoomRockets(purchased=0){
+    const {magazine,reserve}=this.#ammo.rocket;
+    return Math.min(ROCKET_CARRY_LIMIT,magazine+reserve+this.roomRockets+purchased);
+  }
+  replenishReserves(){for(const [id,amount]of Object.entries({rifle:80,shotgun:21,plasma:37})){const key=id as WeaponId;this.#ammo[key].reserve=Math.max(amount,this.#ammo[key].reserve);}this.#rocketPackRemaining=1;this.#addRockets(this.roomRockets);this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0,rocket:0};this.#emit();}
   regenerateReserves(deltaMs:number){
     if(this.#dead||!Number.isFinite(deltaMs)||deltaMs<=0)return;
     this.#supplyClock+=deltaMs;

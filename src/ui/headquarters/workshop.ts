@@ -38,7 +38,7 @@ export function outfitRecap(kit?:IssuedOutfit) {
 
 const price=(cost:number)=>`<span>${partMark}${amount(cost)}</span>`;
 const funding=(balance:number,cost:number)=>balance<cost?
-  `<p class="hq-help">Need ${amount(cost-balance)} more. Every return pays at least one part. Clear two sectors for another.</p>`:'';
+  `<p class="hq-help">Need ${amount(cost-balance)} more. Fight and score a kill to earn parts. Clear two sectors for another.</p>`:'';
 
 // The strip reads from left to right. Amber marks the changed shots.
 function firingStrip(id:WeaponId) {
