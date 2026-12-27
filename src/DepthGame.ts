@@ -3537,7 +3537,7 @@ export class DepthGame {
  /** Short straight-line extrapolation for the receipt geometry, never for native contact. */
  private gunneryPosition(target:MutationTarget,ms:number,observeMotion=false):MutationTarget{
   if(ms<=0||target.immovable)return target;
-  const launched=observeMotion&&this.mutations.projectedLaunchTravel(target.id,ms,1000/60);
+  const launched=observeMotion&&this.mutations.projectedLaunchTravel(target,ms,1000/60);
   if(launched){
    const next={x:target.x+launched.x,y:target.y+launched.y};
    return {...target,...clipExpeditionLane(this.geometry,target,next,target.radius).point};
