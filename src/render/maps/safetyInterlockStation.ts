@@ -226,6 +226,12 @@ export const safetyInterlockStation:MapBuilder=plan=>{
   reader=stripReader(model);
  });
  return {
+  // Brass reflection on the protected side. Cool work light on the patrol path.
+  deckLight:{
+   shade:0x454452,
+   pools:[[734,540,326,342,0x76451a],[816,695,237,184,0x9b6829],[234,426,248,382,0x375d62],[744,150,452,157,0x4d553d]],
+   beams:[[1178,347,860,691,195,3,0x8b7b55]],
+  },
   root,state:'ready',ready,
   light:{
    ambient:{sky:0xe9f3dc,ground:0x705343,intensity:.64},
@@ -247,11 +253,11 @@ export const safetyInterlockStation:MapBuilder=plan=>{
    {x:524/U,y:1.61,z:573/U,color:0x80e8bf,power:2,distance:2.48},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {dt,exitOpen,snapExit}=frame;
    const fed=reader?.update(frame)??false;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
    const eyeMoved=swivel?.(frame)??false;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved||eyeMoved||fed;
   },
   dispose(){

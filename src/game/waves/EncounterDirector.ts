@@ -127,7 +127,8 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
   node.depth===GUARDIAN_ROUTE_DEPTH?plantKind:node.depth===finalDepth?finalKind:undefined;
  // Keep the seeded opener, lesson exchanges and earned detours in their
  // original order. Finish the teaching rooms with the two skills combined.
- const counterattacks=mapPlan(node.templateId)?.counterattacks;
+ const map=mapPlan(node.templateId);
+ const counterattacks=map?.counterattacks;
  if(counterattacks)source.splice(node.depth<3?source.length:source.length-1,0,...counterattacks);
  const extra=options.salvage?DETOUR_BEATS[position]:undefined;
  if(extra)source.push(extra);
@@ -185,6 +186,10 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
    }
   }
  }
+ // Only active breaches are supplied. Resolve by position so sealing an entry
+ // doesn't shift all the later hatches to the wrong side of the room.
+ const entries=map?.hatches.map(h=>positions?.find(p=>p.x===h.x&&p.y===h.y)?.id);
+ let front=0;
  const beats=source.map((beat,beatIndex)=>{
   const start=schedule.length;let marked=false;
   for(const [authoredGroup,group] of beat.groups.entries()){
@@ -416,7 +421,20 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
   }
   if(!beat.packs&&node.depth>=1&&beatIndex>=1){
    const surge=FODDER_SURGE[swarmAct(position)];
-   for(let i=0;i<surge;i++)arrivals.push(Object.freeze({type:'spawn-request',spawnId:`${node.id}:surge-${beatIndex}-${i}`,atMs:FODDER_SURGE_DELAY_MS+i*FODDER_SPACING_MS,wave:position+1,enemyId:'crawler',elite:false,fodder:true as const,breachId:ids[(rotation+beatIndex+1+(i%FODDER_SURGE_BREACHES)*Math.floor(ids.length/2))%ids.length],beat:beatIndex,grammar:beat.grammar,role:'screen',reinforcement:false,healthScale:1}));
+   const pair=map?.surges[front++];
+   // Keep the seeded split for sealed fronts, extra route beats and previews.
+   const lead=pair&&entries?.[pair[0]],flank=pair&&entries?.[pair[1]];
+   const named=pair&&lead&&flank?{lead,flank,size:pair[2]}:undefined;
+   for(let i=0;i<surge;i++){
+    const breachId=named?(Math.floor(i/named.size)%2?named.flank:named.lead):
+     ids[(rotation+beatIndex+1+(i%FODDER_SURGE_BREACHES)*Math.floor(ids.length/2))%ids.length];
+    arrivals.push(Object.freeze({
+     type:'spawn-request',spawnId:`${node.id}:surge-${beatIndex}-${i}`,
+     atMs:FODDER_SURGE_DELAY_MS+i*FODDER_SPACING_MS,wave:position+1,
+     enemyId:'crawler',elite:false,fodder:true as const,breachId,beat:beatIndex,
+     grammar:beat.grammar,role:'screen',reinforcement:false,healthScale:1,
+    }));
+   }
   }
   schedule.push(...arrivals.sort((a,b)=>a.atMs-b.atMs));
   return Object.freeze({grammar:beat.grammar,label:beat.label,lullMs:beat.lullMs,start,end:schedule.length,counterattack:!!beat.packs,consequence:beat.consequence,recallAfterLunge:beat.recallAfterLunge,rehearseHeavy:beat.rehearseHeavy,cleanup:beat.cleanup??(beat.recallAfterLunge?undefined:node.depth>0?(beat.grammar==='siege'?'withdraw':'rush'):undefined)});

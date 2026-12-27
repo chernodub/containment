@@ -28,6 +28,17 @@ export type MapLight=Readonly<{
  washes?:readonly MapWash[];
 }>;
 
+type DeckPool=readonly [x:number,y:number,radiusX:number,radiusY:number,color:number,angle?:number];
+export type DeckBeam=readonly [x:number,y:number,endX:number,endY:number,width:number,panes:number,color:number];
+
+/** Indirect light in plan coordinates. RGB channels are linear gains, with
+ * 0x707070 neutral. Keep the unlit walk at a readable value on both tiers. */
+export type DeckLight=Readonly<{
+ shade:number;
+ pools:readonly DeckPool[];
+ beams?:readonly DeckBeam[];
+}>;
+
 export type MapFrame=Readonly<{
  time:number;dt:number;exitOpen:boolean;reducedMotion:boolean;
  /** Optional, simulation-owned direction. The beat clock and the room clock stop on pause. */
@@ -60,6 +71,9 @@ export type MapSealedGates=Readonly<{
 export type MapScene=Readonly<{
  root:T.Group;
  light:MapLight;
+ deckLight:DeckLight;
+ /** Prepared by the registry. This sampler is outside the standard material slots. */
+ deckTexture:T.Texture;
  lamps:readonly MapLamp[];
  /** Request beat progress on live frames. */
  encounterProgress?:boolean;
@@ -77,4 +91,4 @@ export type MapScene=Readonly<{
  updateShutter?(frame:Readonly<{x:number;y:number;width:number;height:number;broken:boolean}>|undefined):void;
  dispose():void;
 }>;
-export type MapBuilder=(plan:MapPlan)=>MapScene;
+export type MapBuilder=(plan:MapPlan)=>Omit<MapScene,'deckTexture'>;

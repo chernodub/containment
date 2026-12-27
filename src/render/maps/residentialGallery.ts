@@ -219,16 +219,22 @@ export const residentialGallery:MapBuilder=plan=>{
  root.add(motes.mesh);
 
  const hatches=hatchGlow(plan.hatches,{
-  'cabin 1 breach':[24.875,1.80],
-  'cabin 3 suture':[38.625,1.80],
-  'baggage hoist':[.80,25.3125],
-  'steward duct':[31.125,25.70],
+  'cabin 1 breach':[24.875,1.98],
+  'cabin 3 suture':[38.625,1.98],
+  'baggage hoist':[.98,25.3125],
+  'steward duct':[31.125,25.31],
  });
  root.add(hatches.mesh);
 
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,CEILING_OPENINGS));
 
  return {
+  // Three tungsten doorways cast different lengths of light onto the unpowered street.
+  deckLight:{
+   shade:0x404d63,
+   pools:[[436,748,309,246,0x6a3718],[990,208,484,238,0x66371d],[1398,553,237,192,0x2d6872]],
+   beams:[[680,269,837,748,134,1,0xa06036],[1023,249,934,599,129,2,0xb06424],[1326,276,1141,701,126,1,0x8e4523]],
+  },
   root,
   state:'ready',
   ready,
@@ -244,11 +250,11 @@ export const residentialGallery:MapBuilder=plan=>{
    {x:43.2,y:4.4,z:16.8,color:0xffc682,power:320,distance:6.9},
   ],
   update(frame){
-   const {time,dt,exitOpen,snapExit,reducedMotion,incoming}=frame;
+   const {time,dt,exitOpen,snapExit,reducedMotion}=frame;
    home?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion)motes.update(time);
-   hatches.update(time,dt,incoming,reducedMotion);
+   hatches.update(frame);
    return doorMoved;
   },
   dispose(){

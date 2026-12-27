@@ -232,6 +232,7 @@ export class PostPipeline {
   private options: GraphicsOptions = GRAPHICS_PRESETS.low;
   private tier: GraphicsTier = 'low';
   private mood: PostMood = DEFAULT_POST_MOOD;
+  private subdeckColor?: number;
   private resources?: PostResources;
   private width = 1;
   private height = 1;
@@ -393,8 +394,9 @@ export class PostPipeline {
   }
 
   /** EnvironmentMoods can pass its complete mood here without conversion. */
-  setMood(mood: PostMood): void {
+  setMood(mood: PostMood, subdeckColor?: number): void {
     this.mood = mood;
+    this.subdeckColor = subdeckColor;
     if (this.resources) this.applyMood(this.resources.composite);
   }
 
@@ -725,7 +727,7 @@ export class PostPipeline {
       uImpactPulse: { value: this.impactPulse }, uImpactKickDir: { value: this.impactKickDir },
       lift: { value: new Vector3() }, gain: { value: new Vector3(1, 1, 1) },
       shadowTint: { value: new Color() }, highlightTint: { value: new Color() },
-      fogColor: { value: new Color() }, fogDensity: { value: 0 }, fogHeight: { value: 1 },
+      fogColor: { value: new Color() }, pitFogColor: { value: new Color() }, fogDensity: { value: 0 }, fogHeight: { value: 1 },
     });
     // All variants read the very same uniform objects, including resized
     // targets and mood changes. Low needs only the general program.
@@ -835,6 +837,10 @@ export class PostPipeline {
     u.shadowTint.value.setHex(grade.shadowTint);
     u.highlightTint.value.setHex(grade.highlightTint);
     u.fogColor.value.setHex(this.mood.fog.color);
+    // Air in a deep cut takes its colour from the unlit hull. Using the
+    // overhead haze all the way down flattened the lower tiers into grey.
+    const bottom = u.pitFogColor.value.copy(u.fogColor.value).multiplyScalar(.66);
+    if (this.subdeckColor !== undefined) bottom.lerp(new Color(this.subdeckColor), .85);
     u.fogDensity.value = this.mood.fog.density;
     u.fogHeight.value = this.mood.fog.height;
   }

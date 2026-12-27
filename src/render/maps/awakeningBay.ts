@@ -143,6 +143,12 @@ export const awakeningBay:MapBuilder=plan=>{
   [14.2,10,4.8,6.22,.01],
  ]));
  return {
+  // The hoist throws three cold panes across the thaw rail. The therapy lamp stays warm.
+  deckLight:{
+   shade:0x424f60,
+   pools:[[540,514,335,220,0x36628e],[1036,264,238,361,0x633117],[1040,740,290,378,0x291e14]],
+   beams:[[373,421,749,957,335,3,0x537899],[1240,126,816,485,170,2,0x904d1b]],
+  },
   root,state:'ready',ready,
   light:LIGHT,
   lamps:[
@@ -152,12 +158,13 @@ export const awakeningBay:MapBuilder=plan=>{
    {x:28.8,y:4,z:3,color:0xffb26a,power:330,distance:7},
    {x:35.5,y:9,z:29.5,color:0xffbe8c,power:360,distance:14.4},
   ],
-  update({time,dt,exitOpen,snapExit,reducedMotion,incoming,campaign}){
+  update(frame){
+   const {time,dt,exitOpen,snapExit,reducedMotion,campaign}=frame;
    eye.update(campaign,reducedMotion);
    recovery.update(campaign,reducedMotion);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion){thawClock.value=time;vapour.update(time);}
-   hatches.update(time,dt,incoming,reducedMotion);
+   hatches.update(frame);
    return doorMoved;
   },
   dispose(){

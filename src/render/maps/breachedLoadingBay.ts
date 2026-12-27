@@ -56,6 +56,12 @@ export const breachedLoadingBay:MapBuilder=plan=>{
  root.add(glow.mesh);
 
  return {
+  // Starlight through the graft fans over the apron between two red dock lamps.
+  deckLight:{
+   shade:0x42425c,
+   pools:[[906,412,325,227,0x504880],[323,393,277,274,0x89251b],[1265,478,284,223,0x732024],[706,868,408,173,0x334a60]],
+   beams:[[989,305,557,911,390,3,0x719ccf]],
+  },
   root,state:'ready',ready,light:LIGHT,
   // Between the west lock's hooked shoes and the deck edge at x=28.
   // The timer sits flush at the foot of the north jamb, below the suit HUD.
@@ -67,14 +73,14 @@ export const breachedLoadingBay:MapBuilder=plan=>{
    {x:137/U,y:1.65,z:570/U,color:0x7dd2ff,power:24,distance:3.6},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    scan?.(frame);
    graft?.color.setScalar(reducedMotion?1.64:1.64+.69*Math.sin(time*1.73));
    // Sweep from the transfer sill to the ends of the three roots.
    const pan=reducedMotion ? .06 : .06+.036*Math.sin(time*.67);
    const eyeMoved=swivel?.(pan,snapExit)??false;
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved||eyeMoved;
   },
   dispose(){

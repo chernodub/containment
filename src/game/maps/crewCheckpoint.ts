@@ -18,8 +18,10 @@ export const CREW_CHECKPOINT=defineMap({
  ],
  solids:[
   [958,152,112,44], // Guard log terminal
+  // The watch turned a portable floodlight across the barricade’s blind side.
+  [216,470,64,108],
  ],
- spawn:{x:624,y:725},
+ spawn:{x:610,y:782},
  exit:{x:1216,y:528,side:'east'},
  arena:{x:604,y:376},
  hatches:[
@@ -32,6 +34,7 @@ export const CREW_CHECKPOINT=defineMap({
   {name:'Double shoulder',x:66,y:440,width:200,height:132},
   {name:'Inside the watch post',x:666,y:423,width:168,height:84},
  ],
+ surges:[['west cut','plenum drop',3],['east duct','queue return',2]],
  counterattacks:[
   {grammar:'pincer',label:'Clear one side of the checkpoint',packs:[
    [450,'west cut',7],[2200,'plenum drop',6,'brute'],[4650,'queue return',7],[7000,'east duct',8]]},

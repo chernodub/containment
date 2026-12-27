@@ -41,4 +41,4 @@ FINISHES = {
     'wet': ('metal', 0xBF97BF, 0xEEDBE8),
     'pulse': ('glow', 0xBB6FB6),
 }
-PARTS = ['visitor', 'throat', 'ports', 'sutures', 'deck', 'quay', 'machines', 'locks', 'hatches', 'watch']
+PARTS = ['visitor', 'throat', 'ports', 'sutures', 'deck', 'quay', 'machines', 'locks', 'hatches', 'watch', 'mooring']

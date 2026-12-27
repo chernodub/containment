@@ -29,4 +29,4 @@ FINISHES = {
     "ice": ("glass", 0xC0E4F2, 0xC0E4F2),        # frosted pod face windows and vault glazing
 }
 
-PARTS = ["floor", "service", "pods", "chasm", "walls", "hatches", "props", "door"]
+PARTS = ["floor", "service", "pods", "chasm", "walls", "hatches", "props", "door", "winch"]

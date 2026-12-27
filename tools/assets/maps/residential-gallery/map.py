@@ -39,4 +39,4 @@ FINISHES = {
     "glass": ("glass", 0xB8D0DC, 0xB8D0DC),       # thick recessed boarding vision slits on the arrival gate
 }
 
-PARTS = ["floor", "walls", "landmark", "cabins", "street_and_door"]
+PARTS = ["floor", "walls", "landmark", "cabins", "street_and_door", "porter_lift"]

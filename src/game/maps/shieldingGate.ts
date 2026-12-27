@@ -18,7 +18,10 @@ export const SHIELDING_GATE=defineMap({
   [360,234,120,64], // return manifold, on the clean side
   [794,766,166,66], // the watch's south-facing shield
  ],
- solids:[],
+ solids:[
+  // Work around the field regulator to get behind the intake shooters.
+  [926,242,112,62],
+ ],
  spawn:{x:578,y:706},
  exit:{x:850,y:96,side:'north'},
  arena:{x:746,y:298},
@@ -32,6 +35,7 @@ export const SHIELDING_GATE=defineMap({
   {name:'Fork heels',x:528,y:536,width:204,height:134},
   {name:'Behind the watch',x:936,y:684,width:172,height:136},
  ],
+ surges:[['freight duct','cooling return',3],['field intake','rear drain',4]],
  counterattacks:[
   {grammar:'crossfire',label:'Close on the firing lanes behind the shield wall',packs:[
    [450,'cooling return',8,'spitter'],[2250,'rear drain',9],

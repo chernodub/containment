@@ -40,4 +40,4 @@ FINISHES = {
     'ember': ('glow', 0x661A14),
     'signal': ('glow', 0xE13219),
 }
-PARTS = ['lift', 'containers', 'town', 'exit', 'deck', 'hull', 'bays']
+PARTS = ['lift', 'containers', 'town', 'exit', 'deck', 'hull', 'bays', 'tug']

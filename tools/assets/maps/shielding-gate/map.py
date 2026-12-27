@@ -56,4 +56,4 @@ FINISHES = {
     'scuff': ('paint', 0x856247, 0xd49b63),
 }
 
-PARTS = ['deck', 'slide', 'loader', 'lock', 'cover', 'hull', 'growth']
+PARTS = ['deck', 'slide', 'loader', 'lock', 'cover', 'hull', 'growth', 'regulator']

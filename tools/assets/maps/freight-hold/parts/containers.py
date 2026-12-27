@@ -10,7 +10,7 @@ def build(k):
     for x, y, width, length, end in (
         (524, 284, 152, 112, 'open'),
         (524, 556, 152, 158, 'torn'),
-        (1004, 214, 220, 82, 'sealed'),
+        (914, 240, 220, 82, 'sealed'),
     ):
         with k.placed(at=(x / 32, -y / 32, 0)):
             _case(k, width / 64, length / 32, end)

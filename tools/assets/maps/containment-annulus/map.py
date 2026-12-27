@@ -48,4 +48,4 @@ FINISHES = {
     'intake': ('glow', 0x9463ff),
 }
 
-PARTS = ['core', 'shield', 'gallery', 'reader', 'lock', 'deck']
+PARTS = ['core', 'shield', 'gallery', 'reader', 'lock', 'deck', 'inductor']

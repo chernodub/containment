@@ -33,4 +33,4 @@ FINISHES = {
     "glass": ("glass", 0xC8DCE2, 0xE6F4F8),        # coupe glasses, half-poured carafe & solar diffuser shields
 }
 
-PARTS = ["floor_and_canals", "walls_and_doors", "landmark", "reception_props"]
+PARTS = ["floor_and_canals", "walls_and_doors", "landmark", "reception_props", "filter"]

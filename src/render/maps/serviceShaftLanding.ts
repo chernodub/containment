@@ -6,7 +6,7 @@ import {articulate,hardware,pivot,pose} from './hardware';
 import {slidingDoor} from './door';
 import {litByMap,setMapWashes} from './light';
 import {loadMapModel,shine} from './model';
-import {hatchGlow} from './hatches';
+import {hatchGlow,type HatchOutlet} from './hatches';
 
 const U=32;
 
@@ -233,10 +233,35 @@ export const serviceShaftLanding:MapBuilder=plan=>{
   }
   drive=manualLift(model,slidingDoor(model,48/U));
  });
- const glow=hatchGlow(plan.hatches);
+ // The director can place a whole beat along either side gallery.
+ // Give each register its own strip of that rail, including the +/-38
+ // clearance offsets. The south rail's second slot is the oil return.
+ const strip=(x:number,north:boolean)=>({x,y:north?114:957,halfWidth:30,halfDepth:51});
+ const vents:HatchOutlet[]=plan.hatches.map(h=>h.name==='oil return'?{...h,strip:strip(h.x,false)}:h);
+ for(const north of [true,false]){
+  for(let i=0;i<10;i++){
+   if(!north&&i===1)continue;
+   const x=278+60*i;
+   vents.push({name:'gallery',x,y:north?28:1032,faces:north?'south':'north',strip:strip(x,north)});
+  }
+ }
+ // The four large grates are recessed into the coaming. Light the threshold
+ // four units in from the rim, clear of the duct's steel surround.
+ const glow=hatchGlow(vents,{
+  'brake duct':[96/32,196/32],
+  'motor supply':[982/32,66/32],
+  'oil return':[338/32,1040/32],
+  'cable transit':[1284/32,812/32],
+ });
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
+  // Brake light over the well. A cold cage shadow cuts across the narrow span.
+  deckLight:{
+   shade:0x324158,
+   pools:[[883,530,303,240,0x775135],[298,587,306,364,0x284058],[795,215,500,174,0x193457],[834,898,489,203,0x28385c]],
+   beams:[[1053,387,584,854,308,3,0x5883b5],[153,416,495,641,158,1,0x99492c]],
+  },
   root,state:'ready',ready,
   light:{
    ambient:{sky:0xdaefff,ground:0x8c9398,intensity:.69},
@@ -248,15 +273,15 @@ export const serviceShaftLanding:MapBuilder=plan=>{
   },
   lamps:[
    {x:898/U,y:2.4,z:533/U,color:0xffdb9c,power:32,distance:4.7},
+   // Low keeps two lamps. Spend one below the lip to show the next stop.
+   {x:722/U,y:-2.87,z:269/U,color:0xffae60,power:82,distance:5.8},
    {x:989/U,y:2.16,z:521/U,color:0xffbe71,power:7,distance:2.54},
-   {x:696/U,y:-1.76,z:255/U,color:0xffae60,power:88,distance:6.8},
    {x:646/U,y:2.41,z:-13/U,color:0xacdfff,power:38,distance:5.8},
   ],
   // The landing shutter sits between the descending work lamp and the bridge.
   sealedGates:{x:898/U,z:526.25/U,yaw:0,halfWidth:46/U,depthScale:.16,timer:[842/U,.017,550/U]},
   update(frame){
-   const {time,dt,incoming,reducedMotion}=frame;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    const moved=drive?.(frame)??false;
    // The driven panel takes up each sliding stop in turn. On closing,
    // the followers stop at their own jamb while the lead keeps travelling.

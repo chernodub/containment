@@ -1408,8 +1408,21 @@ def exterior_hull(kit):
         for px, pz, pr, fin in ((45.40, -0.60, 0.11, "steel"), (46.85, -0.64, 0.095, "curb")):
             kit.sweep(round_bar(pr, n=8), [(px, -32.75, pz), (px, -21.05, pz)], chamfer=0, finish=fin, wear=0)
 
+        # The cabin heating loop folds down behind the exit pressure box.
+        # Both headers are below the vestibule and stop inside the end caps.
+        for px, radius, finish in ((49.67, .302, "curb"), (50.73, .41, "jade")):
+            kit.sweep(round_bar(radius, n=12), [(px, -14.91, .871), (px, -15.48, .871),
+                      (px, -15.48, -.637), (px, -20.15, -.637), (px, -20.15, -2.218)],
+                      bend=.31, finish=finish, chamfer=0)
+            for py in (-16.35, -18.38, -19.55):
+                kit.drum(radius+.076, .197, n=12, turn=(90, 0, 0),
+                         at=(px, py, -.637), finish="steel")
+        for py in (-16.35, -19.55):
+            slab(kit, box_xy(49.06, 51.49, py-.203, py+.203), -1.917, -.79, "hull")
+        slab(kit, box_xy(49.04, 51.55, -20.52, -19.87), -2.03, -1.19, "curb")
+
     # Smooth distance fade into ABYSS so exterior structure frames the room with depth without competing with combat.
-    darken(made, lambda p: np.interp(from_room(p), [0.35, 1.8, 4.8], [0.38, 0.72, 0.985]))
+    darken(made, lambda p: np.interp(from_room(p), [0.35, 1.8, 4.8], [0.36, 0.63, 0.84]))
 
 
 # ------------------------------------------------------------------ entry point

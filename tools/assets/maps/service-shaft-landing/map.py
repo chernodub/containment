@@ -29,9 +29,11 @@ FINISHES = {
     'warm': ('glow', 0xffcd86),
     'amber': ('paint', 0x9e481b, 0xffad48),
     'rope': ('paint', 0xc59b62, 0xffdc95),
+    'guide': ('paint', 0x426577, 0x8db0b9),
+    'signal': ('glow', 0x5494a5),
     'well': ('soft', 0x111f2a, 0x283641),
     'depth': ('soft', 0x060e18, 0x12212a),
     'laminate': ('glass', 0x465f69),
 }
 
-PARTS = ['deck', 'span', 'well', 'hull', 'gallery', 'brake', 'hoist', 'car', 'eye']
+PARTS = ['deck', 'span', 'well', 'hull', 'gallery', 'brake', 'hoist', 'car', 'eye', 'governor', 'outlets']

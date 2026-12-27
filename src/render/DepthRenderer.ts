@@ -658,6 +658,15 @@ export class DepthRenderer {
    if(this.tier==='high')this.roomDepth.prepare(this.scene,this.world);
    this.contextResources?.track(this.scene);this.contextResources?.track(this.hudScene);
    const textures=new Set<T.Texture>();this.scene.traverse(o=>{if(o instanceof T.Mesh)for(const material of Array.isArray(o.material)?o.material:[o.material])for(const value of Object.values(material))if(value instanceof T.Texture)textures.add(value);});
+   // Only the active room is in the scene. The custom light
+   // samplers of cached rooms must also survive a context replacement.
+   for(const room of this.rooms.values()){
+    const texture=room.map?.deckTexture;
+    if(texture){
+     this.contextResources.trackTexture(texture);
+     textures.add(texture);
+    }
+   }
    const targetAnisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
    const uploadsStarted=performance.now();for(const texture of textures){this.checkGraphicsGeneration(generation);const flagged=texture as T.Texture&{isRenderTargetTexture?:boolean;isDepthTexture?:boolean;isCubeTexture?:boolean};if(!flagged.isRenderTargetTexture&&!flagged.isDepthTexture&&!flagged.isCubeTexture&&(texture.minFilter===T.LinearMipmapLinearFilter||texture.minFilter===T.LinearMipmapNearestFilter)&&texture.anisotropy<targetAnisotropy)texture.anisotropy=targetAnisotropy;const initialized=this.initializedTextures??=new WeakMap<T.Texture,number>();if(initialized.get(texture)!==texture.version){this.renderer.initTexture(texture);initialized.set(texture,texture.version);if(this.preparationTiming)this.preparationTiming.textureUploads++;}await yieldTask();}
    if(this.preparationTiming)this.preparationTiming.phases.uploads=performance.now()-uploadsStarted;
@@ -873,7 +882,7 @@ export class DepthRenderer {
   ARENA_APERTURE.value.fromArray(arenaAperture(node.templateId));setRoomValueField(pools.length?pools:[{x:w/2,z:h/2}],t.exit.x/UNIT,t.exit.y/UNIT,map?undefined:roomValueProfile(node.templateId));
   this.floorMaterial.userData.roomBaseColor=(this.floorMaterial.userData.roomBaseColor??new T.Color()).copy(this.floorMaterial.color);if(!map)applyRoomMood(this.world,environment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup=performance.now()-lightingStarted;
   const leaks=this.world.getObjectByName('g2-world-dressing')?.userData.leakPositions??[];this.world.traverse(object=>{if(object instanceof T.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])if(material instanceof T.MeshStandardMaterial)setFloorLeaks(material,leaks);});
-  const mood=getEnvironmentMood(environment);this.scene.fog=new T.FogExp2(mood.fog.color,mood.fog.density*.25);this.scene.background=map?new T.Color(map.light.outside):new T.Color(mood.fog.color).multiplyScalar(.24);this.scene.environmentIntensity=mood.reflectionIntensity;this.post?.setMood(mood);this.atmosphere?.loadRoom(environment,w,h,this.lighting.fixtures);this.backdrop?.loadRoom(this.world,w,h,environment);this.arena?.loadRoom(node.templateId,w,h);this.post?.distortion.clear();this.heatClock=0;
+  const mood=getEnvironmentMood(environment);this.scene.fog=new T.FogExp2(mood.fog.color,mood.fog.density*.25);this.scene.background=map?new T.Color(map.light.outside):new T.Color(mood.fog.color).multiplyScalar(.24);this.scene.environmentIntensity=mood.reflectionIntensity;this.post?.setMood(mood,map?.light.outside);this.atmosphere?.loadRoom(environment,w,h,this.lighting.fixtures);this.backdrop?.loadRoom(this.world,w,h,environment);this.arena?.loadRoom(node.templateId,w,h);this.post?.distortion.clear();this.heatClock=0;
   if(!cached&&!map&&(node.arena||KIT_STANDARD_ROOMS.has(node.templateId))){
    const original=!!node.arena||INTERIOR_ROOMS.has(node.templateId);
    const kitWorld=this.world,changed=()=>{if(this.world!==kitWorld)return;setCeilingQuality(kitWorld,this.tier==='high');setOriginalShipKitQuality(kitWorld,this.tier==='high');const lightingStarted=performance.now();if(original)this.lighting.loadRoom(kitWorld,w,h,this.roomEnvironment,node.templateId,pools);applyRoomMood(kitWorld,this.roomEnvironment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup+=performance.now()-lightingStarted;};
@@ -1646,7 +1655,7 @@ export class DepthRenderer {
    this.floorChoiceMarkers.update(menu || scene ? [] : game.floorControls, game.geometry.breaches, UNIT,
     menu || scene ? undefined : game.relayShelter, menu || scene ? undefined : game.storyHoldGrace,
     realDt, game.roomRevision, floorTime);
-   this.siegeBoundary.update(menu || scene ? null : game.siege, p, enemies, floorTime);
+   this.siegeBoundary.update(menu || scene ? null : game.siege, p, enemies, floorTime, game.geometry);
   }
   this.pincerPresentation.update(game, UNIT, grille, menu, reducedMotion);
   const bossFrame = game.boss.snapshot;

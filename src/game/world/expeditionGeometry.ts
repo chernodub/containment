@@ -33,7 +33,7 @@ export function ingressCandidate(x:number,y:number,index:number):Point {
 export const airspace = (geometry: ExpeditionGeometry): ExpeditionGeometry => geometry.airspace ?? geometry;
 
 /** Where an enemy first stands on the deck after coming through a hatch. */
-export function hatchLanding({x, y, facing}: FacilityBreach): Point {
+export function hatchLanding({x, y, facing}: Pick<FacilityBreach, 'x' | 'y' | 'facing'>): Point {
   const distance = 56;
   switch (facing) {
     case 'north': return {x, y: y - distance};

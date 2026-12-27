@@ -14,12 +14,14 @@ export const FREIGHT_HOLD=defineMap({
  cover:[
   [816,536,256,212],
   [448,284,152,112],[448,556,152,158],
-  [894,214,220,82],
+  [804,240,220,82],
  ],
  solids:[
   [176,40,198,72], // The high stack backs onto the hull.
+  // A locked tow head pulls the transverse load into the crane street.
+  [1024,240,72,82],
  ],
- spawn:{x:864,y:783},
+ spawn:{x:839,y:809},
  exit:{x:80,y:476,side:'west'},
  arena:{x:288,y:476},
  hatches:[
@@ -32,6 +34,7 @@ export const FREIGHT_HOLD=defineMap({
   {name:'Crane street',x:622,y:415,width:170,height:130},
   {name:'Open town kits',x:206,y:132,width:156,height:88},
  ],
+ surges:[['sling return','tow head',4],['port chute','lift motor',3]],
  counterattacks:[
   {grammar:'crossfire',label:'Cross behind the freight stacks',packs:[
    [500,'lift motor',7,'spitter'],[2500,'sling return',7],

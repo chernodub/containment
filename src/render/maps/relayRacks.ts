@@ -105,6 +105,12 @@ export const relayRacks:MapBuilder=plan=>{
  });
 
  return {
+  // The live navigation bank lights the cross aisle. The splice is the only warm source.
+  deckLight:{
+   shade:0x38415c,
+   pools:[[762,485,273,179,0x995329],[290,577,215,356,0x206770],[391,118,243,174,0x599180],[884,782,327,244,0x36466d]],
+   beams:[[973,85,1105,626,304,4,0x4c9586],[282,721,608,840,138,2,0x337486]],
+  },
   root,state:'ready',ready,light:LIGHT,
   lamps:[
    {x:753/U,y:1.98,z:420/U,color:0xffc477,power:39,distance:4.6},
@@ -127,7 +133,7 @@ export const relayRacks:MapBuilder=plan=>{
    }
   },
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    repair?.(frame);
    for(const [i,rotor] of impellers.entries()){
     const spin=reducedMotion?0:time*(i ? .84 : -1.13);
@@ -142,7 +148,7 @@ export const relayRacks:MapBuilder=plan=>{
    const pan=reducedMotion?-.38:-.38+.27*Math.sin(time*.58);
    const eyeMoved=swivel?.(pan,snapExit)??false;
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    const changed=shutterChanged||doorMoved||eyeMoved;
    shutterChanged=false;
    return changed;

@@ -11,7 +11,7 @@ DRAINS = [(776,322,76,0),(1078,323,78,0),(685,304,74,-22),
           (1197,257,116,49),(252,96,112,0),(427,175,103,-45),
           (145,574,72,90),(348,729,132,-31),(1170,756,110,43),
           (329,565,87,0),(487,565,87,0),(983,711,138,0),
-          (652,429,86,-26),(1260,519,94,38)]
+          (652,429,86,-26),(1266,552,94,38)]
 
 
 def recesses():
@@ -152,3 +152,45 @@ def build(k):
         back('iron',87,y,20,15,33,6,1)
     k.hose([p(*v) for v in [(54,550,34),(68,551,36),(79,541,23),(85,530,13)]],
            radius=.069,n=7,ends=False,finish='brass',group='outboard')
+
+    # The east windlass sits one level lower. Its two hawsers wind in
+    # opposite directions. The loaded end disappears under the torn fairlead.
+    back('rib',1539,577,-63,162,362,26,4)
+    back('under',1543,579,-42,122,321,11,3)
+    for x in (1499,1577):
+        back('hull',x,566,-40,24,370,23)
+        back('iron',x,563,-22,7,358,5.5)
+    for y in (433,522,617,706):
+        back('rib',1540,y,-42,122,15,37,2)
+        back('slate',1540,y,-10,49,12,10,3)
+        back('dark',1540,y,-2,31,9,6,2)
+    for y,lead in ((477,-1),(661,1)):
+        k.drum(22/32,74/32,flange=4/32,flange_width=5/32,turn=(90,0,0),
+               group='outboard',finish='dark',at=p(1540,y,-10),n=18)
+        for i in range(-4,5):
+            k.drum(23.5/32,5.45/32,n=14,at=p(1540,y+6.6*i,-10),
+                   turn=(90,0,0),finish='iron' if lead < 0 else 'seal',group='outboard')
+        # A sheave turns the tail down into the hold. Mount it between
+        # two cheeks, with a bright hub visible below the edge of the deck.
+        guide = y+lead*24
+        back('rib',1470,guide,-62,86,52,21,3)
+        back('pad',1458,guide,-46,53,39,9,3)
+        for side in (-1,1):
+            back('marine',1460,guide+side*12,-42,33,7,43,3)
+            k.drum(5/32,8/32,turn=(90,0,0),n=10,
+                   at=p(1460,guide+side*14,-12),finish='steel',group='outboard')
+        k.drum(12/32,20/32,flange=2/32,flange_width=4/32,turn=(90,0,0),
+               group='outboard',finish='saffron',at=p(1460,guide,-12),n=14)
+        k.hose([p(1535,y,10),p(1512,y+lead*6,9),p(1480,guide,5),
+                p(1460,guide,2),p(1450,guide,-2),p(1446,guide,-12),
+                p(1446,guide,-43)],radius=.095,n=8,
+               ends=False,finish='dark',group='outboard')
+    back('marine',1540,569,-32,58,87,42,5)
+    back('hull',1540,573,5,45,63,9,2)
+    for y in (551,566,581,596):
+        back('iron',1540,y,11,38,5,6)
+    for y in (403,740):
+        back('hull',1553,y,-52,180,28,47)
+        for x in (1484,1622):
+            back('dark',x,y,-10,19,44,18,3)
+            back('seal',x,y,4,11,29,6)

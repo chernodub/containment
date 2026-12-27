@@ -19,8 +19,12 @@ FINISHES = {
     'live': ('glow', 0x73F4DA),
     'halogen': ('glow', 0xBCE7FF),
     'sodium': ('glow', 0xFFAD46),
+    'scale': ('glow', 0x889399),
+    'lock': ('glow', 0x12D060),
+    'pointer': ('glow', 0xFF6933),
+    'crystal': ('glass', 0x6E98A1, 0xB6CFD6),
     'ember': ('glow', 0x6B1E26),
 }
 
 PARTS = ['antenna', 'deck', 'hull', 'locks', 'receiver', 'aperture', 'machinery',
-         'service', 'returns', 'recess', 'watch', 'conduits']
+         'service', 'returns', 'recess', 'watch', 'conduits', 'matcher']

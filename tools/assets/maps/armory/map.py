@@ -33,4 +33,4 @@ FINISHES = {
     "shoe": ("paint", 0xF19429, 0xFFD784),
 }
 
-PARTS = ["indexer", "lock", "bench", "exit", "deck", "hull"]
+PARTS = ["indexer", "lock", "bench", "exit", "deck", "hull", "linker"]

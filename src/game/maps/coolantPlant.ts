@@ -19,7 +19,10 @@ export const COOLANT_PLANT=defineMap({
  ],
  // Pump and motor, then the strainer on the head of the western outfall.
  cover:[[936,408,208,128],[394,386,164,66]],
- solids:[],
+ solids:[
+  // Rounds cross the outfall. Its return valve screens the final approach to the airlock.
+  [278,536,64,136],
+ ],
  spawn:{x:1252,y:572},
  exit:{x:82,y:590,side:'west'},
  arena:{x:1156,y:694},
@@ -33,5 +36,6 @@ export const COOLANT_PLANT=defineMap({
   {name:'Under the valve bank',x:828,y:556,width:220,height:60},
   {name:'Lower lip',x:738,y:920,width:208,height:122},
  ],
+ surges:[['motor duct','drain cleanout',3],['return riser','strainer flush',2]],
  counterattacks:[],
 });

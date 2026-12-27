@@ -37,4 +37,4 @@ FINISHES = {
     'conductor': ('paint', 0xE4B773, 0xFFEBC3),
     'grip': ('paint', 0xDD5511, 0xF39638),
 }
-PARTS = ['interlock', 'chair', 'isolator', 'hull', 'locks', 'deck']
+PARTS = ['interlock', 'chair', 'isolator', 'hull', 'locks', 'deck', 'recorder']

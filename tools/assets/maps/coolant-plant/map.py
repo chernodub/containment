@@ -32,4 +32,4 @@ FINISHES = {
     'graft': ('soft', 0x412235, 0x78445a),
 }
 
-PARTS = ['deck', 'hull', 'drive', 'branch', 'sleeve', 'service', 'basins', 'locks']
+PARTS = ['deck', 'hull', 'drive', 'branch', 'sleeve', 'service', 'basins', 'locks', 'return_valve']

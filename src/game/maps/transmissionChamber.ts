@@ -15,7 +15,10 @@ export const TRANSMISSION_CHAMBER=defineMap({
  cover:[
   [262,516,152,124], // Receiver and the connected trunk on a common cradle.
  ],
- solids:[],
+ solids:[
+  // The feed horn’s matching network screens the keel approach to the relay.
+  [636,716,116,54],
+ ],
  spawn:{x:494,y:566},
  exit:{x:924,y:564,side:'east'},
  arena:{x:904,y:564},
@@ -29,5 +32,7 @@ export const TRANSMISSION_CHAMBER=defineMap({
   {name:'Drive approach',x:856,y:184,width:176,height:128},
   {name:'Relay bulkhead',x:280,y:850,width:156,height:132},
  ],
+ // The standalone interception gets its own entrance before the full pack.
+ surges:[['watch trunk','keel lift',3],['azimuth drive','cable return',2],['cable return','watch trunk',4],['azimuth drive','keel lift',3]],
  counterattacks:[],
 });

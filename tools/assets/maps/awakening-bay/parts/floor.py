@@ -379,7 +379,7 @@ def inlay(p, mid, color, loops, stock):
 
 # Paired caster scuffs occur where the trolley pivots, not along its
 # entire route. One wheel skids more than the other on each turn.
-PIVOTS = [curve(points, .16) for points in (
+PIVOTS = [(curve(points, .16), .62) for points in (
     [(13.49, -22.66), (13.65, -22.18), (14.04, -21.76), (14.64, -21.49)],
     [(18.87, -21.52), (19.58, -21.75), (20.15, -22.11), (20.44, -22.75)],
     [(22.58, -26.32), (22.36, -26.92), (21.75, -27.54), (20.26, -27.98), (18.35, -28.15)],
@@ -387,14 +387,18 @@ PIVOTS = [curve(points, .16) for points in (
     [(36.52, -15.25), (37.21, -15.44), (37.57, -15.78), (37.74, -16.32)],
     [(29.33, -5.93), (30.31, -5.68), (30.92, -5.24), (31.22, -4.43)],
 )]
+# The wider litter turns off the old trolley path. Its rear castors stand
+# 1.5 m apart. The inner one picks up grit as it pivots towards the ward.
+PIVOTS.append((curve([(31.6875, -11.42), (31.6875, -11.95), (31.55, -13.1),
+                      (31.03, -14.35), (30.11, -15.62), (29.21, -16.54)], .17), 1.5))
 
 
 def scuffs(p, color):
-    for line in PIVOTS:
-        margin = .86
+    for line, axle in PIVOTS:
+        margin = axle + .24
         pick = np.all((p[:, :2] > line.min(0) - margin) & (p[:, :2] < line.max(0) + margin), 1)
         q = p[pick]
-        for side, strength in ((.0, .52), (.62, .32)):
+        for side, strength in ((.0, .52), (axle, .32)):
             track = beside(line, side)
             fade = np.minimum(np.linalg.norm(q[:, :2] - track[0], axis=1), np.linalg.norm(q[:, :2] - track[-1], axis=1))
             tire = np.clip(1 - from_line(q[:, :2], track) / .062, 0, 1)
@@ -405,7 +409,7 @@ def scuffs(p, color):
 def lay_tracks(net):
     """Lines along every track and path, so that a worn line keeps its shape and fades out on both sides."""
     lines = [beside(route, wheel + d) for route in ROUTES for wheel in (-GAUGE, GAUGE) for d in (-0.11, 0.0, 0.11)]
-    lines += [beside(line, side + d) for line in PIVOTS for side in (0, .62) for d in (-.061, 0, .061)]
+    lines += [beside(line, side + d) for line, axle in PIVOTS for side in (0, axle) for d in (-.061, 0, .061)]
     lines += [beside(line, d) for line, _ in WALKS for d in (-1.0, -0.45, 0.0, 0.45, 1.0)]
     # None may touch the barrier, whose slots have heights of their own.
     sides = [line[:, 0].mean() > COVER_W for line in lines]

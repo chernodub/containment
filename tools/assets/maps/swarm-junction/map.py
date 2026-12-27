@@ -46,4 +46,4 @@ FINISHES = {
     'sap': ('glow', 0xc9e467),
 }
 
-PARTS = ['deck', 'apron', 'track', 'car', 'tissue', 'anchors', 'drop', 'shielding', 'hull']
+PARTS = ['deck', 'apron', 'track', 'car', 'tissue', 'anchors', 'drop', 'shielding', 'hull', 'boarding']

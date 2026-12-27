@@ -190,6 +190,12 @@ export const overloadFloor:MapBuilder=plan=>{
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
+  // Opposite mouths of the bore. Raking orange light meets the blue-white contact at the final relay.
+  deckLight:{
+   shade:0x563e4c,
+   pools:[[621,640,496,396,0xb44313],[458,325,385,301,0x983925],[1028,325,254,266,0x6c80a6],[1112,662,225,230,0x91451b]],
+   beams:[[739,525,1096,147,324,3,0xea985a],[471,591,164,861,218,2,0xc85525]],
+  },
   root,state:'ready',ready,encounterProgress:true,heatOrigin:{x,z},
   light:{
    ambient:{sky:0xe9efff,ground:0x9588a6,intensity:.84},
@@ -205,11 +211,12 @@ export const overloadFloor:MapBuilder=plan=>{
    {x:1012/U,y:1.95,z:69/U,color:0xffaf65,power:22,distance:3.9},
    {x,y:-2.72,z:z+.38,color:0xffbb60,power:21,distance:3.3},
   ],
-  update({time,dt,incoming,reducedMotion,encounterProgress=0,cleared,campaign}){
+  update(frame){
+   const {encounterProgress=0,cleared,campaign}=frame;
    const arc=campaign?.stage==='finale'?T.MathUtils.smoothstep(
     campaign.seconds+(campaign.beat==='core-lock'?0:3.1),.3,6.8):0;
    expose(encounterProgress,cleared,arc);
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return false;
   },
   dispose(){

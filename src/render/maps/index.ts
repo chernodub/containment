@@ -1,3 +1,4 @@
+import {lightDeck} from './deckLight';
 import type {TemplateId} from '../../game/roguelike/types';
 import {mapPlan} from '../../game/maps';
 import type {MapBuilder,MapScene} from './contract';
@@ -47,5 +48,5 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
  const plan=mapPlan(id),build=SCENES[id];
- return plan&&build?.(plan);
+ return plan&&build?lightDeck(plan,build(plan)):undefined;
 }

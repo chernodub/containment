@@ -44,6 +44,12 @@ export const crewCheckpoint:MapBuilder=plan=>{
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[1.25,4.4,37.7,23.45,5.65]]));
 
  return {
+  // Crossed beams from the watch and the fallen flood. The rear approach is in shadow.
+  deckLight:{
+   shade:0x394759,
+   pools:[[636,688,320,220,0x40525d],[1049,215,203,177,0x856439],[1188,532,220,170,0x6a401b]],
+   beams:[[832,472,312,313,196,2,0x98afb2],[277,556,528,899,136,1,0xb5723b],[248,509,18,661,91,3,0xbae8ff]],
+  },
   root,state:'ready',ready,
   light:LIGHT,
   lamps:[
@@ -54,11 +60,11 @@ export const crewCheckpoint:MapBuilder=plan=>{
    {x:1420/U,y:2.4,z:452/U,color:0xffae5c,power:103,distance:6.9},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    watch?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    dust.update(reducedMotion?0:time);
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved;
   },
   dispose(){

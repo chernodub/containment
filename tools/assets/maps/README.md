@@ -31,11 +31,13 @@ It is deterministic: use `kit.random(name)`, never the clock or global `random`.
 Every mesh is closed, faces outward, and is socketed at least 1 cm into what carries it.
 Two visible faces never share a plane: keep them 1 cm apart or more.
 
+[fittings.py](kit/fittings.py) provides a local frame for cover. Give `footprint` the same top-left corner, width and depth as the solid in the map plan, in game units. Model in metres about its centre. Pad heights measure from the bottom. Boss heights measure to the axle centre.
+
 ## Surface
 
 The model is plain glTF: a few standard materials and one color per corner (`COLOR_0`, linear).
-No textures and no custom attributes. The game loads it as it is and lights it like
-everything else.
+The meshes need no UVs or material textures. The builder also packs one small, greyscale
+occlusion image in the scene extras. It travels and loads with the model.
 
 | Material | Roughness | Metalness | For |
 |---|---|---|---|
@@ -77,6 +79,21 @@ When cover sinks into the dark and no lamp is left, add a `wash` to the map's li
 patch from above that costs almost nothing and looks the same on Low. At most two. It lights the
 deck and models, not characters. Paint the top edges of cover lighter than the deck as well, so
 its outline survives without light.
+
+## Deck light
+
+[occlusion.py](kit/occlusion.py) samples the static triangles at four plan units per texel
+using a fixed hemisphere of 32 directions. The probe starts 48 mm above the deck. Near
+surfaces count more than distant ones and the ray ends at 2.4 m. Moving groups, glass
+and glow faces leave the field open. Keep doors and moving lifts in their pivot groups
+so the open position has no baked shadow from the closed one.
+
+In the scene's `deckLight`, set a base shade, then place the light pools and panes
+in **plan units**. Pool sizes are radii. Angles are in radians. A beam runs from the
+first point to the second. RGB values are linear gains with `0x707070` neutral.
+[deckLight.ts](../../../src/render/maps/deckLight.ts) folds the occlusion into that
+field before readiness. Only the upward surfaces near deck level receive it. The field
+belongs to the prepared room and remains the same on High and Low.
 
 ## Checking the packed room
 

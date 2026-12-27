@@ -83,17 +83,24 @@ def build(k):
             thread('resin', [(57,378,z-3,1), (60,381,z-1,2.2),
                              (65,383,z,1.7), (71,380,z+2,1.7), (73,377,z+3,.7)])
 
-    # Three drying roots have cleared the stop. One splits on the deck.
-    for x, dx, length in ((-21,-9,45), (0,-2,77), (17,12,56)):
+    # The two drying outer roots disappear into the docking rails.
+    for x, dx, length in ((-21,-9,45), (17,12,56)):
         fibre('resin', [(x,330,13,1.4), (x+dx*.33,342,11.6,2.6), (x-dx*.18,367,11.8,2.3),
                         (x+1,375,15,2.5), (x+2,381,13.3,2.3), (x+3,385,3,2.2),
                         (x+dx*.32,393,1.12,1.8), (x+dx*.8,380+length*.72,.54,1.04),
                         (x+dx,380+length,.12,.19)])
-    fibre('skin', [(1,393,1,1.3), (-7,404,.84,1.2), (-10,416,.36,.78), (-19,426,0,.15)])
+    # The middle one has forked and found both tracks. Leave the space
+    # directly above the marine's helmet clear from the entrance camera.
+    fibre('resin', [(0,330,13,1.4), (0,342,11.6,2.6), (0,367,11.8,2.3),
+                    (1,375,15,2.5), (2,381,13.3,2.3), (3,385,3,2.2),
+                    (1,393,1.12,1.94), (2,402,1.18,1.7), (9,411,.78,1.35),
+                    (22,412,.57,1.05), (29,420,.82,.62), (29.4,424,.45,.21)])
+    fibre('skin', [(1,393,1,1.3), (-7,404,.84,1.2), (-10,413,.62,1.01),
+                   (-20,417,.43,.85), (-29,423,.32,.55), (-30,428,.36,.21)])
 
     fibre('skin', [(-24,394,1,1.1), (-32,398,.55,.95), (-41,398,.3,.64), (-46,402,0,.12)])
     fibre('resin', [(25,418,.82,.8), (31,420,.38,.72), (36,427,.3,.45), (42,429,0,.11)])
-    fibre('skin', [(-1,425,.7,.74), (3,433,.45,.6), (8,436,.1,.24)])
+    fibre('skin', [(9,411,.79,.87), (15,417,.63,.66), (15,423,.12,.17)])
 
     # Tension webs run from the wetted bed onto the pressed feet. The
     # centre is starting to unzip, exposing a thread of violet resin.

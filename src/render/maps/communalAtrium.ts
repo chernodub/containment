@@ -38,8 +38,9 @@ const LAMPS:readonly MapLamp[]=[
  {x:11.6,y:4.6,z:20.6,color:0xffb35d,power:183,distance:7.3},
  // 3. North Security Airlock Threshold Work-Lamps.
  {x:21.25,y:4.4,z:3.2,color:0xff9d50,power:248,distance:7.0},
- // 4. East Banquet Loggia & NE Catering Trolley Lamp.
- {x:32.6,y:4.8,z:18.6,color:0xff9951,power:335,distance:7.6},
+ // The east loggia lights the main fight. Keep the warm floor bounce
+ // below the pack so pale heads and orange melee arcs stay distinct.
+ {x:32.6,y:4.8,z:18.6,color:0xffac68,power:172,distance:7.6},
 ];
 
 // Octagonal ceiling opening frames the circular rotunda and alcoves while leaving outer hull ribs in moody shadow.
@@ -127,6 +128,18 @@ function finishWater(model:T.Group,clock:T.Uniform<number>){
    vec2 ripple=sin(mat2(7.5,-9.6,15.2,12.7)*p+1.25*swell+1.7*bend-.48*raceTime);
    vec2 wake=sin(mat2(-4.5,12.4,22.,6.1)*p+1.6*swell.yx-1.6*bend.yx+.57*raceTime);
    vec2 slope=.12*swell+.07*bend+(.21+.045*bend.x)*ripple+.13*wake;
+   // The still-working intake in the north-west canal draws short
+   // crests towards the brass collar. Match the drop in parts/filter.py.
+   vec2 toPipe=p-vec2(15.37375,12.5475);
+   float radius=length(toPipe);
+   float crest=0.;
+   if(radius<1.12){
+    float reach=1.-smoothstep(.2,1.12,radius);
+    float phase=radius*23.+raceTime*3.1+.57*swell.y;
+    slope+=toPipe/max(.16,radius)*(.19*cos(phase)*reach);
+    float glint=smoothstep(.72,.99,sin(phase));
+    crest=reach*glint*(.61+.28*bend.x+.11*ripple.y);
+   }
    vec3 N=normalize(vec3(slope.x,1.,slope.y));
    vec3 viewDir=normalize(cameraPosition-racePoint);
    vec3 ray=reflect(-viewDir,N);
@@ -144,10 +157,11 @@ function finishWater(model:T.Group,clock:T.Uniform<number>){
     float facing=max(0.,dot(ray,L));
     reflected+=lampTint[i]*(.22*pow(facing,9.)+1.25*pow(facing,38.));
    }
+   totalEmissiveRadiance+=vec3(.113,.29,.26)*crest;
    totalEmissiveRadiance+=bank*(reflected*(.68+.22*bend.y+.52*fresnel)+caustTint*caustic*(.28+.18*bend.x));
   `);
  };
- material.customProgramCacheKey=()=>key+':atrium-water-caustics';
+ material.customProgramCacheKey=()=>key+':atrium-water-intake';
  race.material=material;
 }
 
@@ -351,7 +365,7 @@ export const communalAtrium:MapBuilder=plan=>{
  const hatches=hatchGlow(plan.hatches,{
   'greywater main':[8.625,8.05],
   'misting return':[33.25,8.625],
-  'root-drain sump':[33.875,32.95],
+  'root-drain sump':[33.875,32.54],
   'pantry shutter':[9.25,32.375],
  });
  root.add(hatches.mesh);
@@ -359,20 +373,26 @@ export const communalAtrium:MapBuilder=plan=>{
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,CEILING_OPENINGS));
 
  return {
+  // Sunset reaches under the crown. The four exposed canals return a cooler light.
+  deckLight:{
+   shade:0x50455b,
+   pools:[[533,561,284,352,0x1f5854],[854,725,289,330,0x194f45],[663,128,175,236,0x98814a],[343,800,255,262,0x804523],[1106,620,218,343,0x4d3025]],
+   beams:[[1129,266,630,1017,530,4,0xba6737],[567,199,164,784,228,2,0x894026]],
+  },
   root,
   state:'ready',
   ready,
   light:LIGHT,
   lamps:LAMPS,
   update(frame){
-   const {time,dt,exitOpen,snapExit,reducedMotion,incoming}=frame;
+   const {time,dt,exitOpen,snapExit,reducedMotion}=frame;
    table?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion)clock.value=time;
    const gain=reducedMotion?1:1+.07*Math.sin(time*.55);
    for(const {color,steady} of emitters)color.copy(steady).multiplyScalar(gain);
    if(!reducedMotion)motes.update(time);
-   hatches.update(time,dt,incoming,reducedMotion);
+   hatches.update(frame);
    return doorMoved;
   },
   dispose(){

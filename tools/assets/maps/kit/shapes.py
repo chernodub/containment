@@ -20,7 +20,7 @@ from mathutils import Matrix, Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 MAIN, EDGE, ROUND = 0, 1, 2
-WEAR_STEP = 0.34  # long chamfers are cut this often, so wear can come and go along them
+WEAR_STEP = 0.44  # long chamfers are cut this often, so wear can come and go along them
 
 
 # --------------------------------------------------------------------------- small maths
@@ -33,12 +33,17 @@ def _unit(v):
 
 def sides(radius, least=6):
     """How many flat sides make a circle of this radius look round in the game."""
-    n = math.pi / math.acos(max(0.0, 1 - 0.0034 / max(radius, 0.0035)))
+    n = math.pi / math.acos(max(0.0, 1 - 0.0046 / max(radius, 0.0047)))
     return int(min(40, max(least, 2 * round(n / 2))))
 
 
 def _arc_steps(angle, radius):
     """How many straight pieces a bend needs."""
+    # A two-segment quarter turn on a 6 cm fillet misses the curve by
+    # at most 4.6 mm (0.32 px at 1080p). Keep the closer sampling on
+    # larger silhouettes, where a flat spot survives the ink pass.
+    if radius <= .06:
+        return max(2, math.ceil(angle / math.radians(45) - 1e-6))
     each = 2 * math.acos(max(0.5, 1 - 0.004 / max(radius, 0.0045)))
     return max(2, math.ceil(angle / min(each, math.radians(30)) - 1e-6))
 

@@ -33,4 +33,4 @@ FINISHES = {
     'sodium': ('glow', 0xFFAB3B),
     'sleeper': ('glow', 0x50CAD1),
 }
-PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments', 'bolts', 'archive', 'accumulator', 'repairs']
+PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments', 'bolts', 'archive', 'accumulator', 'repairs', 'escapement']

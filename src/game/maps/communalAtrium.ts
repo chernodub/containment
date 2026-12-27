@@ -53,6 +53,8 @@ export const COMMUNAL_ATRIUM=defineMap({
   [1216,488,52,84],
   // Built-in viewing settee centered on the south promenade wall.
   [584,1152,192,49],
+  // A pump straddles the open canal, with its suction line still on the wet side.
+  [464,332,102,52],
  ],
  spawn:{x:408,y:656},
  exit:{x:680,y:88,side:'north'},
@@ -71,6 +73,7 @@ export const COMMUNAL_ATRIUM=defineMap({
   {name:'South promenade',x:460,y:988,width:440,height:160},
   {name:'Inner root court',x:456,y:456,width:448,height:400},
  ],
+ surges:[['misting return','root-drain sump',3],['greywater main','pantry shutter',2]],
  counterattacks:[
   {grammar:'crossfire',label:'Cut across the garden spokes or circle the ring to silence the Spitter',packs:[
    [500,'misting return',5,'spitter'],[2900,'pantry shutter',6],[5050,'root-drain sump',6],[7400,'greywater main',6]]},

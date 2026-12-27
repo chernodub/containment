@@ -21,4 +21,4 @@ FINISHES = {
     'graphite': ('soft', 0x242439, 0x434259),
 }
 
-PARTS = ['deck', 'reactor', 'leaves', 'hull', 'well', 'bus', 'service', 'magazines']
+PARTS = ['deck', 'reactor', 'leaves', 'hull', 'well', 'bus', 'service', 'magazines', 'busbar']

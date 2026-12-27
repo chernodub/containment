@@ -1,6 +1,6 @@
 """The recovery hall: where people who slept for years learn to see, sit and walk again.
 
-Four things stand along its edges, and the middle stays free.
+Four things stand along its edges. A litter waits between them.
 
 * The morning lamp on the north wall. A wide, dim paper moon that imitates a slow sunrise for eyes
   that have been shut for decades. It hangs in a yoke on two pivots and is tipped up a little, the
