@@ -18,7 +18,7 @@ import type {BuildState,HazardKind,MutationId,RunCheckpoint,RunNode,RunResources
 export type Expedition = Readonly<{run:RunState;build:BuildState;resources:RunResources;abilities?:RunCheckpoint['abilities'];stats?:RunCheckpoint['stats'];heldSpread?:HeldSpread; wager?:Readonly<{depth:number;catalog:RewardCatalog}>}>;
 export type ExpeditionRuntimeState = Pick<Expedition,'abilities'|'stats'>;
 type SnapshotRuntime = ExpeditionRuntimeState & Pick<Expedition,'heldSpread'|'wager'>;
-export type ExpeditionStartOptions = {campaign?:boolean;outfit?:Outfit;launch?:Launch;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
+export type ExpeditionStartOptions = {campaign?:boolean;firstExpedition?:boolean;outfit?:Outfit;launch?:Launch;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
 const resourcesCopy=(resources:RunResources):RunResources=>Object.freeze({...resources,ammo:Object.freeze(Object.fromEntries(Object.entries(resources.ammo).map(([key,ammo])=>[key,Object.freeze({...ammo})])) as RunResources['ammo'])});
 // The receipt belongs to the pending Cache, not to the underlying route state.
 export function withoutRerollSpend<T>(run:T):T {
@@ -70,7 +70,7 @@ export function createExpedition(seed:number,resources:RunResources,options:Expe
     ...createRun(seed),
     dealerEdition:isDealerEdition(STATION_CATALOG_EDITION)?STATION_CATALOG_EDITION:LAST_UNSTAMPED_EDITION,
     ...(options.recipePin?{recipePin:options.recipePin}:{}),
-    ...(drafting?{starterGroup:'random' as const}:{}),
+    ...(drafting?{starterGroup:options.firstExpedition?'intro' as const:'random' as const}:{}),
     ...(launch?{launch}:{}),
     ...(outfit?{outfit}:{}),
     ...(drafting&&options.liaison?{liaison:options.liaison}:{}),
@@ -156,14 +156,14 @@ function rollRewardSpreads(expedition:Expedition,legacyLateSpread=false,catalog:
   const spreads:(readonly DraftOffer[])[]=[],excluded:string[]=[];
   // The opening draw has its own stream. Hashing a seed with its own decimal node prefix
   // would, for example, give every single-digit seed the same opening hand.
-  const cacheSeed=run.starterGroup==='random'?run.seed:(offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))>>>0;
+  const cacheSeed=run.starterGroup==='random'||run.starterGroup==='intro'?run.seed:(offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))>>>0;
   for(let roll=0;roll<=(run.draftRoll??0);roll++){
     const seed=(cacheSeed+Math.imul(roll,0x9e3779b9))>>>0;
     // Replay each roll at its own rules milestone, including the cards excluded by rerolls.
     const supportForms=roll>=(run.supportDraftFromRoll??Infinity);
     const offers=starting
       ? run.starterGroup
-        ? draftStartingCache(seed,build,run.starterGroup,run.launch,run.liaison,run.openingCore)
+        ? draftStartingCache(seed,build,run.starterGroup,run.launch,run.liaison,run.openingCore,dealEdition(run))
         : legacyStartingCache(seed,build,excluded,run.liaison,run.openingCore)
       : draftCache(build,{seed,cacheSeed,depth:node.depth,weapon:expedition.resources.weapon,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
     const plainModule=roll<(run.moduleDraftFromRoll??Infinity);

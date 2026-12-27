@@ -662,7 +662,10 @@ on Veteran. Story difficulty and Infinite keep full stacking and charge.
 ## Run flow
 
 1. **Starting Cache** deals three distinct Standard perks in Expedition and Infinite. Pick one.
-   Each eligible Core and standalone Logistics card has equal odds. A recalled Core reserves its
+   Each eligible Core and standalone Logistics card has equal odds in an ordinary draw.
+   On the first Expedition only, if none of the three opens Q, F or V, the last card becomes
+   a seeded pick from those actions. Returning players and Infinite keep the original draw.
+   A recalled Core reserves its
    slot. Liaisons and Repeat goals cannot reserve a card. There are no tabs or rerolls.
    Fresh expeditions and retries get a new seed from the browser. The same seed and Recall
    reproduce the same draw on Continue, including while choosing a handling form. Older saves
@@ -1214,7 +1217,8 @@ so an older expedition continued here can earn follow-ups from its next signal.
 Edition 9 adds `RunState.openingCore`, the repeated Core the Starting Cache was
 asked to hold. It is legal only on a version-3 run still at its Starting Cache
 without a preset rig. New runs mark the opening deal with `RunState.starterGroup = 'random'`
-and cannot carry `openingCore`. A Core Repeat now highlights the card when it appears and
+or, for the first Expedition from edition 19 onward, `'intro'`. Neither can carry
+`openingCore`. A Core Repeat now highlights the card when it appears and
 stays active until the player resolves a Cache that offered it.
 
 Editions 3 to 5 could reserve or award station cards that have no native payment

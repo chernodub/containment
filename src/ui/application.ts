@@ -225,7 +225,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             playUiCue(audio,'confirm');
         } else {
             const seed=debugRunSeed(location.search)??crypto.getRandomValues(new Uint32Array(1))[0];
-            const options={campaign,liaison,recipePin,launch:screens.launch,outfit:screens.outfit};
+            const options={campaign,liaison,recipePin,launch:screens.launch,outfit:screens.outfit,firstExpedition:screens.firstExpedition};
             if(retry){
                 if(!game.retryLoadout(seed,options))return;
             }else game.newRun(seed,options);

@@ -137,7 +137,7 @@ export function createScreens(context: ScreenContext) {
   };
   const difficultySummary = (mode: typeof modes[number]) => {
     if (mode === 'story') return 'Gentler attacks and more healing. Boons stack at full damage.';
-    const pressure = mode === 'veteran' ? 'More simultaneous attacks. Same starting armor as Standard.' : 'Limited supplies. Improve your kit between runs.';
+    const pressure = mode === 'veteran' ? 'More simultaneous attacks. Same starting armor as Standard.' : 'Fewer supplies. Dodge early. You can lower difficulty from Pause.';
     const percent = Math.round(EXPEDITION_BOONS[mode].overlapDamage * 100);
     return `${pressure} Extra hits from overlapping boons deal ${percent}% damage.`;
   };
@@ -1090,6 +1090,7 @@ export function createScreens(context: ScreenContext) {
     syncScreen,reviewDialogue,
     get specimen(){return headquarters.open?headquarters.study:undefined;},
     get launch(){return launch();},
+    get firstExpedition(){return !fieldRecord.runs;},
     get outfit(){const {weapon,ranks}=headquarters.store.data;return {weapon,ranks};},
     resumeFieldRun() {
       // Continue adopts the saved attempt, even if a different tab reused this seed.

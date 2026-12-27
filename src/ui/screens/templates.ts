@@ -42,7 +42,7 @@ import {contractFor, contractIndex, CONTRACT_ENDS} from '../../game/roguelike/co
 import {junctionConsequence, runHeader} from '../../game/roguelike/shipConditions';
 import {roomBackdrop, routeVignette} from './routeVignettes';
 import {storyRoomFor} from '../../game/roguelike/storyRooms';
-import {getClosingLessons, fittedCardName, hazardCost, hazardReward, getDamageCredit, getSuitCredit, getWeaponInventory, getAbilities, getRunStats, getRoomOpening, getRouteThreat, getShipCondition} from '../gameAdapter';
+import {getClosingLessons, fittedCardName, hazardCost, hazardReward, getDamageCredit, getSuitCredit, getWeaponInventory, getAbilities, getRunStats, getRoomOpening, getRouteOpening, getShipCondition} from '../gameAdapter';
 import {icon} from '../icons';
 import {boonIcon} from '../boonPresentation';
 import {augmentUpgradeOutcome, boonDescription, boonSummary, capstoneChecklist, capstoneShortfall, offeredHandling, handlingStatRows, rewardCardModel, LATE_TOOL_NOTE} from '../boonBenefits';
@@ -464,8 +464,13 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   // When every pick advances the same reaction, say it once and leave the diagrams clear.
   const common=projections[0]?.progress;
   const sharedGain=common&&projections.every(p=>p.progress===common)?common:'';
+  const equipped=kitOf(build);
+  const unlockKey=({kind,slot}:DraftOffer)=>kind==='ability'&&slot!=='passive'&&slot!=='weapon'&&!equipped[slot]?SLOT_KEYS[slot]:undefined;
+  const openKeys=[...new Set(offers.flatMap(offer=>unlockKey(offer)??[]))];
   const card=(offer: DraftOffer,index: number)=>{
     const m=modelOf(offer);
+    const passed=openKeys.filter(key=>key!==unlockKey(offer));
+    const passedHint=passed.length?` ${passed.join(' and ')} would stay empty.`:'';
     const legendary=isLegend(offer.key);
     const {projected,after,progress}=projections[index];
     const moves:string[]=[], rules:string[]=[];
@@ -570,21 +575,21 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       +`${swap?`<span class="division-swap"><span>${out}</span>${swap.oldStats?`<span>${escapeHtml(swap.oldStats)}</span>`:''}${carry}${changes}${swap.recipes.map(recipe=>`<span><b>${escapeHtml(recipeHeadline(recipe))}</b> · ${escapeHtml(recipe.changes.join(' · '))}</span>`).join('')}</span>`:''}`
       +`${m.cost?`<span class="division-cost" id="cost-${index}">${escapeHtml(m.cost)}</span>`:''}`
       +`<span class="division-stats">${handling?'':m.inspectRows.map(statRow).join('')}</span>`
-      +`<span class="division-hints">${extra}${m.hints.map(hint=>`<span data-hint="${hint.kind}">${escapeHtml(hint.text)}</span>`).join('')}</span>`
+      +`<span class="division-hints">${passedHint?`<span>${passedHint}</span>`:''}${extra}${m.hints.map(hint=>`<span data-hint="${hint.kind}">${escapeHtml(hint.text)}</span>`).join('')}</span>`
       +m.checklists.map(list=>{
         const move='move' in list && typeof list.move==='string' && list.move!==m.description ? list.move : '';
         return `<span class="capstone-requirements"><b>${escapeHtml(list.name)} requirements${list.afterPick?' after this pick':''}</b>${move?`<span>${escapeHtml(move)}</span>`:''}${checklistRows(list.rows)}</span>`;
       }).join('')
       +'<small class="inspect-guide"><span>← / → Compare cards &nbsp; · &nbsp; I or Esc to close</span><span>Release to close &nbsp; · &nbsp; Press I to keep open</span></small></span></span>';
     const meta=`<span class="cf-meta"><span class="cf-class">${m.className}</span>${capstone||m.fixed?'':`<span class="cf-pips" aria-hidden="true">${Array.from({length:4},(_,i)=>`<i data-filled="${i<=offer.tier}"></i>`).join('')}</span><span class="division-rarity cf-rarity" data-tier="${offer.tier}">${RARITIES[offer.tier].name}</span>`}</span>`;
-    return `<button class="choice-card" data-mutation="${offer.key}"${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
+    return `<button class="choice-card" data-mutation="${offer.key}"${unlockKey(offer)?' data-unlocks="true"':''}${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
       ${rarityFx(capstone?2:tier)}
       <span class="cf-top"><kbd>${index+1}</kbd><span class="cf-issuer">${cacheEmblem(issuer)}<span class="division-band">${m.division.short}</span>${m.partner&&partner?`<span class="cf-pair">×</span>${cacheEmblem(partner)}<span class="division-band">${m.partner.short}</span>`:''}</span>${keyChip(m.keyCap)}</span>
       <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span>${preview}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
       <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(needsEcho&&offer.key==='mirror-self'?'Needs a damaging ability':face.line)}</span>
-      <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)} ${escapeHtml(rules.join(' '))}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
+      <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)}${passedHint} ${escapeHtml(rules.join(' '))}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
       ${detail}
     </button>`;
   };
@@ -605,7 +610,9 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const context=run.bonusDraft?'Bonus pick':`${location}${support}${payout?' &nbsp; / &nbsp; '+payout:''}`;
   const issuer=starting||!source?'starting':source;
   const color=issuer==='starting'?'var(--paper)':rewardSource(issuer).color;
-  const note=offers.length&&!run.bonusDraft?'<span class="cf-prompt">Choose one</span>':'';
+  const keys=openKeys.join(' / ');
+  const prompt=keys?`<span>Unlock ${keys}</span><span class="cf-passed">${keys} still empty</span>`:'Choose one';
+  const note=offers.length&&!run.bonusDraft?`<span class="cf-prompt">${prompt}</span>`:'';
   return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}">
     <div class="screen-heading" style="--issuer:${color}">
       ${studioImage(`route-${cachePlates[issuer]}`,'cf-plate')}
@@ -766,6 +773,9 @@ export function shopScreen(game: DepthGame, payout=''): string {
   };
 
   const offerRevive=!infinite&&depth===18&&run.version===3;
+  const pairPrice=serviceCost('revive',depth)+serviceCost('final-fitting',depth);
+  const canBuyPair=offerRevive&&fitting&&!fitting.installed&&credits>=pairPrice&&
+    game.canPurchaseService('revive')&&game.canPurchaseService('final-fitting',fitting.id);
   const consumables=SERVICE_IDS.map(id=>{
     if(id==='reroll'&&!game.futureRerollAvailable)return '';
     if(id==='reroll')return stockButton(id,SERVICE_CATALOG[id].name,'+1 reroll',`Rerolls ${tokens} → ${tokens+1}`);
@@ -821,7 +831,7 @@ export function shopScreen(game: DepthGame, payout=''): string {
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
       ${pairRow}
       <section class="service-shop requisition-groups" data-unified="${offerRevive||!!infinite}" aria-labelledby="shop-optional">
-        <h3 id="shop-optional">Optional purchases</h3>
+        <h3 id="shop-optional">${canBuyPair ? `Last stop · Revive and final fitting together for ${pairPrice} CR` : offerRevive ? 'Last stop · Buy any you can afford' : 'Optional purchases'}</h3>
         <div class="requisition-grid">${consumables}</div>
         <div class="requisition-upgrades">${fittingCard}${upgradeCards}</div>
         ${routeSupply}
@@ -933,8 +943,9 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         const routeArt = firstJunction && detour ? (salvage ? 'brood' : 'plate-breaker')
           : direct && game.node.depth===2 ? 'locker' : legacyArt ?? vignette;
         const showOpening = !routeArt || routeArt==='protected-passage';
+        const opening = getRouteOpening(game, destination, salvage);
         const threat = showOpening && (run.runStructure || game.difficulty==='story' || run.version!==3)
-          ? getRouteThreat(game,destination,salvage) : undefined;
+          ? opening?.[0] : undefined;
         const changes:string[] = [];
         const repair = (amount:number) => gain(inventory.health,amount,100,'HP','Health full');
         const grenades = (count:number) => gain(inventory.grenades,count,6,count===1||inventory.grenades===5?'grenade':'grenades','Grenades full');
@@ -949,6 +960,8 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         else if (direct) changes.push(workshop?'Keep all your credits':'Keep your supplies');
         const balance = inventory.credits - (cost ?? 0);
         const blocked = workshop && salvage && !augment ? 'Requires an eligible augment' : `Need ${-balance} CR`;
+        const depleted = inventory.health <= 60 && inventory.armor <= 10;
+        const lineup = !workshop && !disabled && !branching && opening?.map(id=>id[0].toUpperCase()+id.slice(1)).join(' · ');
         const subtitle = variant ?? (cost ? 'Alternate approach' : risk) ?? ROOM_KIND_LABELS[destination.kind];
         const terms = condition ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
         const label = workshop ? (direct?'Medical bay':augment?'Augment upgrade':'Workshop') : undefined;
@@ -964,6 +977,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
           </span>
           <span class="route-approach">
             <span class="route-option-subtitle"><b>${branching?'Next stop':'Next fight'}</b> ${escapeHtml(subtitle)}</span>
+            ${lineup?`<small class="${depleted?'route-risk':''}">${depleted?'Low suit · ':''}Opening wave · ${escapeHtml(lineup)}</small>`:''}
             ${terms}
             ${firstJunction&&risk?`<small class="route-later"><b>Sector ${GUARDIAN_ROUTE_DEPTH+1}</b> ${escapeHtml(risk)}</small>`:''}
             ${consequence&&!firstJunction?`<small>Later · ${escapeHtml(consequence)}</small>`:''}
@@ -1378,13 +1392,14 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
     if(rest>=0.5)lines.push(`<p>Unattributed · ${format(rest)}</p>`);
     return `<details class="damage-credit-suit"><summary>${escapeHtml(row.name)} · Sources</summary>${lines.join('')}</details>`;
   }).join('');
-  const creditList=outfitLine||leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${breakdown}${suitLine}${outfitLine}${unreadLine}</section>`:'';
+  const creditList=outfitLine||leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?'<p class="damage-credit-suit">Weapons include grenades. Effects triggered by shots count toward the card or status that dealt the damage.</p>':''}${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${breakdown}${suitLine}${outfitLine}${unreadLine}</section>`:'';
 
   const cell=(id:string,value:string,label:string,detail='')=>`<div data-stat="${id}"><b>${value}</b><span>${label}</span>${detail?`<small class="stat-detail">${detail}</small>`:''}</div>`;
   // Mission Profile is the default next step. A quick start redrafts the kit unless the run used a preset.
   const legacyRig=!!game.expedition.build.rig;
   const recruited=legacyRig?undefined:debriefLiaison(game,fieldRecord,fieldChange);
-  const profile=recruited?`New expedition · ${DIVISIONS[recruited].short} liaison`:'New expedition';
+  const earlyLoss=!complete&&game.difficulty==='standard'&&game.node.depth<6&&fieldRecord&&fieldRecord.runs>=2&&fieldRecord.bestSector<=6;
+  const profile=earlyLoss?'Choose difficulty':recruited?`New expedition · ${DIVISIONS[recruited].short} liaison`:'New expedition';
   const shortcut=complete?'':`<button id="retry-rig" class="secondary">${legacyRig?'Retry preset':'Quick start'}</button>`;
   const aside=debriefRecipe(game,shownStationLinks);
   const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;

@@ -123,6 +123,13 @@
   white-space: nowrap;
   color: var(--paper);
 }
+#overlay .cf-prompt .cf-passed { display: none; }
+/* Follow the highlighted shortcut even if the pointer is parked on another card. */
+#overlay .cf-cache:has(.choice-card:not([data-unlocks]):focus-visible) .cf-prompt,
+#overlay .cf-cache:not(:has(.choice-card:focus-visible)):has(.choice-card:not([data-unlocks]):hover) .cf-prompt {
+  & > span:first-child { display: none; }
+  & .cf-passed { display: inline; color: var(--accent); }
+}
 #overlay .cf-cache :is(.cf-peek, .cf-progress) { display: flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--muted); }
 #overlay .cf-cache .cf-progress b { color: var(--accent); font-variant-numeric: tabular-nums; }
 #overlay .cf-cache:has([data-inspect=true]) :is(.cf-prompt, .cf-peek, .cf-progress) { display: none; }

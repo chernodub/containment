@@ -807,11 +807,15 @@ export function getRoomOpening(game: DepthGame, depth?: number, salvage?: boolea
   return game.openingName(depth, salvage);
 }
 
-/** Pick a subject from the actual first dispatch, including seeded and guardian-route openings. */
-export function getRouteThreat(game: DepthGame, destination: RunNode, salvage: boolean) {
+/** Keep the opening lineup independent of the artwork used for a route deal. */
+export function getRouteOpening(game: DepthGame, destination: RunNode, salvage: boolean) {
   if(destination.kind!=='combat'&&destination.kind!=='elite')return undefined;
-  const opening=routePlan(game,destination,salvage).schedule[0];
-  return opening?.guardian??opening?.enemyId;
+  const {schedule,beats}=routePlan(game,destination,salvage);
+  const beat=beats?.[0];
+  const dispatch=beat?schedule.slice(beat.start,beat.end):schedule.filter(spawn=>spawn.wave===schedule[0]?.wave);
+  const opening=dispatch.filter(spawn=>!spawn.reinforcement&&spawn.guardianReserveAtMs===undefined);
+  const enemies=[...new Set(opening.map(spawn=>spawn.guardian??spawn.enemyId))];
+  return enemies.length?enemies:undefined;
 }
 
 function routePlan(game:DepthGame,destination:RunNode,salvage:boolean){
