@@ -1,5 +1,4 @@
 import {isWeaponCard, WEAPON_BOONS} from '../game/roguelike/weaponCards';
-import {progressionFor} from '../game/roguelike/progression';
 import {generateRun} from '../game/roguelike/run';
 import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import type {ClosingLesson} from '../game/roguelike/checkpoints';
@@ -317,8 +316,8 @@ export function getHeadquartersReturn(game:DepthGame) {
   const {run}=game.expedition, infinite=getInfinite(game);
   const won=isExpeditionWon(game);
   const completed=infinite?[]:generateRun(run.seed,run.version,run.roomOrder).nodes.filter(node=>run.completedNodeIds.includes(node.id)||won&&node.id===run.currentNodeId);
-  const guardians=completed.flatMap(node=>progressionFor(node).guardianKind??[]);
   const stats=getRunStats(game);
+  const guardians=infinite?[]:[...(stats.guardians??[])];
   // A passive kill alone is not participation. Run stats survive checkpoint restores.
   const fought=stats.kills.total>0&&(stats.damageDealt.weapon>0||stats.shotsFired>0||Object.values(stats.abilityUses).some(n=>n>0));
   return {kills:stats.kills.byFamily,fought,guardians,clears:completed.length,story:!infinite&&run.version===3,

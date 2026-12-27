@@ -2632,7 +2632,7 @@ export class DepthGame {
  if(cut){
   if(bend)this.reserveBendRecoil={...bend,at:this.elapsed,room:this.roomRevision};
   this.encounterEvents([cut]);
- }}const training=this.dodgeDrill?.id===e.enemyId||this.rigDrill?.ids.includes(e.enemyId);if(!training){this.kills++;this.runStats.recordKill(e.enemyType);}
+ }}const training=this.dodgeDrill?.id===e.enemyId||this.rigDrill?.ids.includes(e.enemyId);if(!training){this.kills++;this.runStats.recordKill(e.enemyType,e.guardian);}
  if(this.survival){
   this.awardCredits(this.survival.kill(e,this.kills,this.pickups,this.combat));
   if(e.elite)this.presentation.push({type:'boon',boon:'charge',x:e.x,y:e.y,radius:100});

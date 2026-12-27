@@ -48,6 +48,7 @@ export type IncomingDamageOrigin = Readonly<{source: IncomingDamageSource; enemy
 export type IncomingDamageReceipt = IncomingDamageOrigin & Readonly<{amount: number; room: string; atMs: number}>;
 type RoomLoss = Readonly<{total: number; leadingHit: IncomingDamageReceipt}>;
 export type RunStatsSnapshot = Readonly<{
+  guardians?: readonly ('warden'|'matron')[];
   kills: Readonly<{ total: number; byFamily: Readonly<Record<EnemyId, number>> }>;
   damageDealt: Readonly<Record<DamageSource, number>>;
   damageByCard?: DamageByCard;
@@ -97,8 +98,15 @@ function validIncoming(value: unknown): value is IncomingDamageReceipt {
 export function isValidRunStatsSnapshot(value: unknown, run?: RunState): value is RunStatsSnapshot {
   try {
     if(!plain(value))return false;
-    const keys=[...KEYS,...['selfBlastDamage','costliestRoom','damageByCard','roomDamageByCard','suitByCard','roomSuitByCard'].filter(key=>Object.hasOwn(value,key))];
+    const keys=[...KEYS,...['guardians','selfBlastDamage','costliestRoom','damageByCard','roomDamageByCard','suitByCard','roomSuitByCard'].filter(key=>Object.hasOwn(value,key))];
     if (!(exact(value, keys) || exact(value, [...keys, 'lastDamage', 'recentDamage'])) || !exact(value.kills, ['total', 'byFamily']) || !bounded(value.kills.total, RUN_STATS_LIMITS.counter, true) || !counts(value.kills.byFamily, FAMILIES, true) || Object.values(value.kills.byFamily).reduce((sum, n) => sum + n, 0) !== value.kills.total || !counts(value.damageDealt, SOURCES, false) || !counts(value.abilityUses, SLOTS, true)) return false;
+    if (Object.hasOwn(value,'guardians')) {
+      const receipts=value.guardians;
+      if (!Array.isArray(receipts) || receipts.length>value.kills.total ||
+          receipts.some(kind=>kind!=='warden'&&kind!=='matron') ||
+          receipts.filter(kind=>kind==='warden').length>value.kills.byFamily.brute ||
+          receipts.filter(kind=>kind==='matron').length>value.kills.byFamily.carrier) return false;
+    }
     for (const field of ['damageByCard', 'roomDamageByCard', 'suitByCard', 'roomSuitByCard']) {
       if (!Object.hasOwn(value, field)) continue;
       const tally = value[field], suit = field.endsWith('SuitByCard') || field === 'suitByCard';
@@ -163,6 +171,7 @@ export function isValidRunStatsSnapshot(value: unknown, run?: RunState): value i
 
 const zeroRecord = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map(key => [key, 0])) as Record<K, number>;
 type MutableStats = {
+  guardians?: RunStatsSnapshot['guardians'];
   kills: { total: number; byFamily: Record<EnemyId, number> };
   damageDealt: Record<DamageSource, number>;
   damageByCard: Partial<Record<DamageCardKey, number>>;
@@ -183,7 +192,7 @@ type MutableStats = {
   recentDamage: IncomingDamageReceipt[];
 };
 const empty = (): MutableStats => ({ kills: { total: 0, byFamily: zeroRecord(FAMILIES) }, damageDealt: zeroRecord(SOURCES), damageByCard: {}, roomDamageByCard: {}, suitByCard: {}, roomSuitByCard: {}, damageTaken: 0, shotsFired: 0, shotsHit: 0, abilityUses: zeroRecord(SLOTS), overdrivesUsed: 0, highestMultiKill: 0, roomTimeMs: {}, creditsEarned: 0, lastDamage: null, recentDamage: [] });
-const clone = (s: RunStatsSnapshot): RunStatsSnapshot => Object.freeze({ ...s, ...(s.costliestRoom?{costliestRoom:Object.freeze({...s.costliestRoom,leadingHit:Object.freeze({...s.costliestRoom.leadingHit})})}:{}), kills: Object.freeze({ ...s.kills, byFamily: Object.freeze({ ...s.kills.byFamily }) }), damageDealt: Object.freeze({ ...s.damageDealt }), damageByCard: Object.freeze({ ...s.damageByCard }), roomDamageByCard: Object.freeze({ ...s.roomDamageByCard }), suitByCard: Object.freeze({ ...s.suitByCard }), roomSuitByCard: Object.freeze({ ...s.roomSuitByCard }), abilityUses: Object.freeze({ ...s.abilityUses }), roomTimeMs: Object.freeze({ ...s.roomTimeMs }), lastDamage: s.lastDamage ? Object.freeze({...s.lastDamage}) : null, recentDamage: Object.freeze((s.recentDamage ?? []).map(receipt => Object.freeze({...receipt}))) });
+const clone = (s: RunStatsSnapshot): RunStatsSnapshot => Object.freeze({ ...s, ...(s.guardians?{guardians:Object.freeze([...s.guardians])}:{}), ...(s.costliestRoom?{costliestRoom:Object.freeze({...s.costliestRoom,leadingHit:Object.freeze({...s.costliestRoom.leadingHit})})}:{}), kills: Object.freeze({ ...s.kills, byFamily: Object.freeze({ ...s.kills.byFamily }) }), damageDealt: Object.freeze({ ...s.damageDealt }), damageByCard: Object.freeze({ ...s.damageByCard }), roomDamageByCard: Object.freeze({ ...s.roomDamageByCard }), suitByCard: Object.freeze({ ...s.suitByCard }), roomSuitByCard: Object.freeze({ ...s.roomSuitByCard }), abilityUses: Object.freeze({ ...s.abilityUses }), roomTimeMs: Object.freeze({ ...s.roomTimeMs }), lastDamage: s.lastDamage ? Object.freeze({...s.lastDamage}) : null, recentDamage: Object.freeze((s.recentDamage ?? []).map(receipt => Object.freeze({...receipt}))) });
 const increment = (current: number, amount: number, limit: number = RUN_STATS_LIMITS.counter): number => Math.min(limit, current + amount);
 
 /** Authoritative receipts accumulate using simulation time only. Snapshots stay stable until a receipt changes state. */
@@ -262,7 +271,7 @@ export class RunStats {
   }
 
   /** Count each confirmed death once, including status/boon deaths. */
-  recordKill(family: EnemyId): void {
+  recordKill(family: EnemyId, guardian?: 'warden'|'matron'): void {
     if (!FAMILIES.includes(family) || this.value.kills.total >= RUN_STATS_LIMITS.counter) return;
     this.prune();
     if (this.killCount === RUN_STATS_LIMITS.multiKill) {
@@ -270,6 +279,7 @@ export class RunStats {
       this.killCount--;
     }
     this.kills[(this.killHead + this.killCount++) % RUN_STATS_LIMITS.multiKill] = this.time;
+    if (guardian) this.value.guardians=[...(this.value.guardians??[]),guardian];
     this.value.kills.total++;
     this.value.kills.byFamily[family]++;
     this.value.highestMultiKill = Math.max(this.value.highestMultiKill, this.killCount);
