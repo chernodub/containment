@@ -175,6 +175,15 @@
 .study-stamp { left: 2%; pointer-events: none; }
 .study-rank { right: 2%; }
 .study-tools, .study-stage [role=group] { display: flex; align-items: center; gap: clamp(4px,.55cqw,8px); }
+.study-plates {
+  position: absolute; bottom: clamp(12px,1.75vh,20px); left: 2%; z-index: 1;
+  background: #0b1a21eb; color: var(--fd-amber); border: 1px solid #9abfc451; border-radius: 5px;
+  padding: 3px; font: 700 clamp(13px,1.32cqw,19px)/1.2 var(--fd-mono); text-transform: uppercase;
+}
+.study-stage .study-plates[hidden] { display: none; }
+.study-plates span { padding-inline: .27em; font-variant-numeric: tabular-nums; }
+#overlay .study-plates button { padding: 0; }
+#overlay .study-plates button[aria-disabled=true] { opacity: .56; cursor: default; filter: none; }
 .study-tools { padding: clamp(7px,1.15vh,14px) 1.5%; border-top: 1px solid #b1dbde42; background: #1b2a32; }
 .study-tools div:last-child { margin-left: auto; }
 #overlay .study-stage button {

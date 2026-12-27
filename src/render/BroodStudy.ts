@@ -21,9 +21,17 @@ export type SpecimenView = {
   zoom: number;
   paused: boolean;
   slow: boolean;
+  broken: number;
+  firstPlate: 'left' | 'right';
   canvas?: HTMLCanvasElement;
 };
 
+// The combat canvas has no MSAA. When a pose is held still, refine the
+// existing 2D copy with subpixel pairs. Render the center first, so
+// dragging, zooming and playback cost one render and never mix poses.
+const samples = [
+  [0,0], [1,3], [-1,-3], [-3,1], [3,-1], [4,2], [-4,-2], [-2,4], [2,-4],
+] as const;
 const bearing = Math.PI / 2;
 const championOf = (id: Species) => id==='warden'||id==='matron' ? id : undefined;
 const familyOf = (id: Species) => id==='warden' ? 'brute' : id==='matron' ? 'carrier' : id;
@@ -134,7 +142,7 @@ class ContactShade {
   private readonly size=96;
   private pixels=new Uint8Array(this.size*this.size);
   readonly texture=new T.DataTexture(this.pixels,this.size,this.size,T.RedFormat);
-  private pads:Array<{mesh:T.SkinnedMesh; index:number}>=[];
+  private pads:Array<{mesh:T.SkinnedMesh; index:number; part:number}>=[];
   private point=new T.Vector3();
 
   constructor(){
@@ -144,18 +152,19 @@ class ContactShade {
   measure(root:T.Group,box:T.Box3,span:number){
     const grid=16;
     const heights=new Float32Array(grid*grid).fill(Infinity);
-    const patches:Array<{mesh:T.SkinnedMesh; index:number}>=[];
+    const patches:typeof this.pads=[];
     const p=this.point;
     root.traverseVisible(mesh=>{
       if(!(mesh instanceof T.SkinnedMesh))return;
       const count=mesh.geometry.getAttribute('position').count;
+      const parts=mesh.geometry.getAttribute('_broodpart');
       for(let i=0;i<count;i+=3){
         mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld);
         const x=Math.min(grid-1,Math.floor(grid*(p.x-box.min.x)/span));
         const z=Math.min(grid-1,Math.floor(grid*(p.z-box.min.z)/span));
         const bin=z*grid+x;
         if(p.y<heights[bin]){
-          patches[bin]={mesh,index:i};
+          patches[bin]={mesh,index:i,part:parts?.getX(i)??0};
           heights[bin]=p.y;
         }
       }
@@ -163,11 +172,12 @@ class ContactShade {
     this.pads=patches.filter(Boolean);
   }
 
-  update(deck:T.Mesh,span:number){
+  update(deck:T.Mesh,span:number,missing=0){
     const {size,pixels,point:p}=this;
     pixels.fill(255);
     const scale=.5*size/deck.scale.x;
-    for(const {mesh,index} of this.pads){
+    for(const {mesh,index,part} of this.pads){
+      if(part&missing)continue;
       mesh.getVertexPosition(index,p).applyMatrix4(mesh.matrixWorld).sub(deck.position);
       const h=Math.max(0,p.y/span);
       if(h>=.45)continue;
@@ -222,6 +232,8 @@ export class BroodStudy {
   private lastYaw=0;
   private lastPitch=0;
   private lastZoom=0;
+  private lastBroken=0;
+  private settled=0;
 
   constructor(private pool:ActorPool, environment:T.Texture|null){
     this.deck.material.aoMap=this.shade.texture;
@@ -379,18 +391,27 @@ export class BroodStudy {
     const canvas=view.canvas;
     if(!canvas?.isConnected)return;
     const switched=view.id!==this.species||view.elite!==this.elite||view.pose!==this.pose;
-    const moved=canvas!==this.lastView||this.lastYaw!==view.yaw||this.lastPitch!==view.pitch||this.lastZoom!==view.zoom;
+    const breach=view.firstPlate==='left'?view.broken:-view.broken;
+    const moved=canvas!==this.lastView||this.lastYaw!==view.yaw||this.lastPitch!==view.pitch||
+      this.lastZoom!==view.zoom||this.lastBroken!==breach;
     this.elapsed+=Math.min(.05,delta);
     if(!switched&&!moved&&this.elapsed<1/30)return;
     const world=renderer.domElement;
     const scale=Math.min(1.75,world.width/canvas.clientWidth,world.height/canvas.clientHeight);
     const w=Math.floor(canvas.clientWidth*scale),h=Math.floor(canvas.clientHeight*scale);
     if(!w||!h)return;
-    if(!switched&&!moved&&view.paused&&canvas.width===w&&canvas.height===h)return;
+    const stable=!switched&&!moved&&view.paused&&canvas.width===w&&canvas.height===h;
+    const sample=stable?this.settled:0;
+    if(sample===samples.length)return;
     const ctx=canvas.getContext('2d',{alpha:false});
     if(!ctx)return;
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     if(switched)this.show(view,reduced);
+    if(this.lastBroken!==breach||(switched&&view.broken)){
+      // Changing plates leaves the lens, actor and animation clock alone.
+      this.actor!.damage?.inspectPlates(view.broken,view.firstPlate);
+      this.lastBroken=breach;
+    }
     // Slow the pose clock while keeping input and presentation at the same cadence.
     if(!view.paused)this.advance(view,Math.min(.05,this.elapsed)*(view.slow ? .4 : 1));
     this.elapsed=0;
@@ -402,7 +423,7 @@ export class BroodStudy {
     camera.aspect=w/h;
     const depth=Math.max(extent.x,extent.z);
     this.actor!.root.updateMatrixWorld(true);
-    this.shade.update(this.deck,depth);
+    if(!sample)this.shade.update(this.deck,depth,this.actor!.damage?.missingParts);
     const angle=Math.sin(view.pitch),horizontal=Math.cos(view.pitch);
     // Perspective support distances for the near lip, far shoulder, and
     // widest visible section, including when a player orbits to deck level.
@@ -422,7 +443,8 @@ export class BroodStudy {
     camera.position.set(Math.sin(view.yaw)*horizontal,angle,Math.cos(view.yaw)*horizontal)
       .multiplyScalar(distance).add(this.look);
     camera.lookAt(this.look);
-    camera.updateProjectionMatrix();
+    if(sample)camera.setViewOffset(w,h,samples[sample][0]/9,samples[sample][1]/9,w,h);
+    else camera.updateProjectionMatrix();
     this.key.position.set(-2.2,3.9,2.1).multiplyScalar(depth).applyAxisAngle(T.Object3D.DEFAULT_UP,view.yaw).add(center);
     this.fill.position.set(3,1.5,2).applyAxisAngle(T.Object3D.DEFAULT_UP,view.yaw);
     this.rim.position.set(1,2,-3).applyAxisAngle(T.Object3D.DEFAULT_UP,view.yaw);
@@ -440,12 +462,17 @@ export class BroodStudy {
       renderer.setViewport(0,0,w/ratio,h/ratio);
       renderer.setScissor(0,0,w/ratio,h/ratio);
       renderer.setScissorTest(true);
-      shadows.enabled=shadows.needsUpdate=true;
+      shadows.enabled=true;
+      shadows.needsUpdate=!sample;
       if(halo)halo.visible=false;
       this.relief.apply();
       renderer.render(this.scene,camera);
+      ctx.globalAlpha=1/(sample+1);
       ctx.drawImage(world,0,world.height-h,w,h,0,0,w,h);
+      this.settled=view.paused?sample+1:0;
     }finally{
+      ctx.globalAlpha=1;
+      if(sample)camera.clearViewOffset();
       this.relief.restore();
       if(halo)halo.visible=visible!;
       renderer.setViewport(this.viewport);

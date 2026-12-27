@@ -1,4 +1,5 @@
 import type { SpecimenView, StudyPose } from '../../render/BroodStudy';
+import { plated } from '../../game/enemies/speciesTactics';
 import { specimenImage } from '../studioArt';
 import { icon } from '../icons';
 import { escapeHtml } from '../screens/initialTemplates';
@@ -13,6 +14,7 @@ const special: Partial<Record<Creature,string>> = {
 };
 
 export function selectStudy(view:SpecimenView, id:Creature) {
+  if(view.id!==id)view.broken=0;
   view.id=id;
   if(id==='matron'||id==='warden')view.elite=false;
   if(view.pose==='melee'&&!special[id])view.pose='attack';
@@ -20,7 +22,22 @@ export function selectStudy(view:SpecimenView, id:Creature) {
 }
 
 export function newStudy(id:Creature):SpecimenView {
-  return {...initialView,id,pose:'idle',elite:false,slow:false,paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
+  return {...initialView,id,pose:'idle',elite:false,broken:0,firstPlate:'right',slow:false,paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
+}
+
+export const plateControls = `<div class="study-plates" id="hq-plates" role="group" aria-label="Armor plates" hidden>
+  <button id="hq-break" aria-label="Remove one armor plate" title="Remove one armor plate">−</button>
+  <span aria-live="polite" aria-atomic="true"></span>
+  <button id="hq-restore" aria-label="Restore one armor plate" title="Restore one armor plate">+</button>
+</div>`;
+
+export function syncPlates(root:HTMLElement,view:SpecimenView){
+  const controls=root.querySelector<HTMLElement>('#hq-plates')!;
+  controls.hidden=view.id!=='warden'&&!plated(view.id);
+  if(controls.hidden)return;
+  controls.querySelector('span')!.textContent=`Plates ${3-view.broken}/3`;
+  controls.querySelector('#hq-break')!.setAttribute('aria-disabled',String(view.broken===3));
+  controls.querySelector('#hq-restore')!.setAttribute('aria-disabled',String(view.broken===0));
 }
 
 export function specimenStage(view:SpecimenView, item:Exhibit, index:number) {
@@ -33,6 +50,7 @@ export function specimenStage(view:SpecimenView, item:Exhibit, index:number) {
       ${specimenImage(view.id,view.elite)}
       <canvas id="hq-model" tabindex="0" role="img"
         aria-label="${view.elite?'Elite ':''}${escapeHtml(item.name)} in 3D. Drag or use arrow keys to turn. Use plus and minus to zoom. Home resets the view."></canvas>
+      ${plateControls}
       <span class="study-stamp">Scan ${String(index).padStart(2,'0')}</span>
       ${boss?'<b class="study-rank">Guardian</b>':`<div class="study-rank" role="group" aria-label="Rank">
         <button id="hq-regular" data-rank="regular" aria-pressed="${!view.elite}">Standard</button>
@@ -104,6 +122,18 @@ export function bindStudy(root:HTMLElement,view:SpecimenView,
     }
     event.preventDefault();
   };
+  const adjustPlates=(step:number)=>{
+    const next=view.broken+step;
+    if(next<0||next>3)return;
+    // Break the facing shoulder first. Turning a damaged model must
+    // leave the wound on that same shoulder until fully restored.
+    if(!view.broken)view.firstPlate=Math.sin(view.yaw)>0?'left':'right';
+    view.broken=next;
+    syncPlates(root,view);
+  };
+  syncPlates(root,view);
+  button('break').onclick=()=>adjustPlates(1);
+  button('restore').onclick=()=>adjustPlates(-1);
   button('fit').onclick=reset;
   button('in').onclick=()=>zoom(1.18);
   button('out').onclick=()=>zoom(1/1.18);
