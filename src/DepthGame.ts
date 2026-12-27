@@ -1834,8 +1834,10 @@ export class DepthGame {
    return `${threats.length} left in wave · nearest ${nearest.type}`;
   }
   if((encounter.canceledReinforcements??0)>0&&!(encounter.lullRemainingMs??0))return `Reinforcements stopped · ${encounter.canceledReinforcements} arrivals canceled`;
-  if(!encounter.lullRemainingMs && threats.some(enemy=>enemy.type==='crawler')){
+  if(!encounter.lullRemainingMs && threats.some(enemy=>swarms(enemy.type))){
    if(threats.some(enemy=>enemy.type==='stalker'&&enemy.meleePhase==='windup'))return 'Stalker winding up · sidestep';
+   if(threats.some(enemy=>enemy.type==='quillback'&&enemy.pendingAttack==='spit'))return 'Quillback volley · take cover';
+   if(threats.some(enemy=>enemy.type==='mortar'&&enemy.pendingAttack==='spit'))return 'Mortar incoming · leave the ring';
    if(threats.some(enemy=>enemy.type==='spitter'&&!enemy.pod))return 'Spitter in the swarm · break line of sight';
   }
   return (encounter.lullRemainingMs??0)>0?`Regroup · next wave in ${Math.ceil(encounter.lullRemainingMs!/1000)}s`:(encounter.beatLabel??'');}
