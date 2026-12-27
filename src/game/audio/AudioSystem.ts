@@ -589,7 +589,7 @@ export class AudioSystem implements GameAudioDirector {
         voice = recipe ? this.cue(recipe, {pan: side, distance, minDistanceGain: .58,
           rate: warning ? this.hostileTimeScale : Math.sqrt(this.hostileTimeScale)}) : null;
       } else {
-        voice = this.enemy(family, warning ? 'warning' : 'attack', effect.elite, side, distance, effect.durationMs, cueSeed(`${family}:${effect.id ?? 0}:${effect.x}:${effect.y}`), !!effect.meleeShape);
+        voice = this.enemy(family, warning ? 'warning' : 'attack', effect.elite, side, distance, effect.durationMs, cueSeed(`${family}:${effect.id ?? 0}:${effect.x}:${effect.y}`), !!effect.meleeShape, effect.strongBite);
       }
       if (voice && warning && effect.id !== undefined) {
         const id = effect.id;
@@ -994,7 +994,7 @@ export class AudioSystem implements GameAudioDirector {
     this.mixer?.stop(voice, .022);
     this.warnings.delete(id);
   }
-  private enemy(family: string, phase: 'warning' | 'attack' | 'death', elite = false, pan = 0, distance = 0, durationMs?: number, seed = 0, melee = false): MixVoice | null {
+  private enemy(family: string, phase: 'warning' | 'attack' | 'death', elite = false, pan = 0, distance = 0, durationMs?: number, seed = 0, melee = false, strongBite = false): MixVoice | null {
     const swarm = swarms(family) && phase !== 'death';
     const warning = phase === 'warning';
     const variation = seed ? .93 + (seed % 111) / 1000 : 1;
@@ -1014,7 +1014,7 @@ export class AudioSystem implements GameAudioDirector {
     const length = signature?.duration ?? sfx?.duration ?? recipe.duration;
     const stretch = windup ? Math.max(signature ? .82 : .88, Math.min(signature ? 1.25 : 1.09, length / windup)) : 1;
     const baseRate = signature ? (elite ? .94 : 1) : route.baseRate;
-    const pitch = baseRate * variation * stretch;
+    const pitch = baseRate * variation * stretch * (strongBite ? .74 : 1);
     // Let the first jaw lock on either side cut through. When a pack keeps
     // advancing, the following calls on that flank should not push the
     // rifle and score back continuously. Preserve the actual strike clock.

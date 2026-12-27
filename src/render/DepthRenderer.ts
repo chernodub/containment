@@ -1804,6 +1804,7 @@ export class DepthRenderer {
    this.tumbles.get(e.id)?.restore(model);
    const position=this.motion.enemy(e);
    model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);
+   if(e.type==='crawler'&&e.fodder)this.actorPool.setCrawlerBite(model,!!e.strongBite,e.meleePhase==='windup'?e.meleeProgress:0);
    const distanceToSuit=blackout?Math.hypot(e.x-p.x,e.y-p.y):0;
    model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(distanceToSuit,170,260):1);
    // Catch the edges of overlapping shells in the suit lamp. Keep the falloff

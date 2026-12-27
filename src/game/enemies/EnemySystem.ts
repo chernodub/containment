@@ -165,7 +165,7 @@ export type CamouflageState = 'camouflaged' | 'revealed' | 'none';
 export type PodStage = 'sealed' | 'swelling' | 'opening';
 type ReadyBehaviour = "skitter" | "pace" | "step" | "brace" | "relocate";
 
-export type EnemySnapshot = Readonly<{elitePower?:ElitePowerSnapshot;fodder?:true;arrivalProtected?:true;arrivalBanked?:number;broodDestination?:'relay'|'supply';laneCutter?:boolean;readyBehaviour?:ReadyBehaviour;feintProgress?:number;wallStunAngle?:number;chargeWarningLength?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;pod?:boolean;podRemainingMs?:number;podStage?:PodStage;podProgress?:number;stunRemainingMs?:number;broodRemainingMs?:number;lesson?:'crawler'|'brute'|'stalker';
+export type EnemySnapshot = Readonly<{strongBite?:boolean;elitePower?:ElitePowerSnapshot;fodder?:true;arrivalProtected?:true;arrivalBanked?:number;broodDestination?:'relay'|'supply';laneCutter?:boolean;readyBehaviour?:ReadyBehaviour;feintProgress?:number;wallStunAngle?:number;chargeWarningLength?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;pod?:boolean;podRemainingMs?:number;podStage?:PodStage;podProgress?:number;stunRemainingMs?:number;broodRemainingMs?:number;lesson?:'crawler'|'brute'|'stalker';
   guardAngle?: number;
   id: number;
   type: StandardEnemyId;
@@ -1314,7 +1314,8 @@ export class EnemySystem {
       windupDurationMs:enemy.pendingAttack?enemy.windupDurationMs:0,
       lockX:enemy.lockX,lockY:enemy.lockY,specialCooldownMs:enemy.specialCooldownMs,chargeMs:enemy.chargeMs,
       contactDamage: enemy.contactDamage,
-      meleeDamage: calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion),
+      meleeDamage: this.#meleeDamage(enemy),
+      strongBite: enemy.type==='crawler'&&!!enemy.fodder&&this.#meleeDamage(enemy)>=calculateMeleeDamage('crawler',false),
       creditReward: enemy.creditReward,
       dropChance: enemy.dropChance,
       contactCooldownRemainingMs: enemy.contactCooldownRemainingMs,
@@ -1892,6 +1893,12 @@ export class EnemySystem {
     }
   }
 
+  #meleeDamage(enemy:EnemyState){
+    return calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion)
+      *(this.#canCommit&&!enemy.champion?1.26:1)
+      *(enemy.lessonDamageScale??(enemy.lesson==='stalker'?.65:1));
+  }
+
   #integrate(enemy: EnemyState, deltaMs: number,player:EnemyPlayerState,events:EnemyEvent[]): void {
     if(deltaMs===0||enemy.windupMs>0||enemy.meleePhase!=='approach')return;
     const distance=Math.hypot(enemy.targetX-enemy.x,enemy.targetY-enemy.y);
@@ -2119,7 +2126,7 @@ export class EnemySystem {
         events.push(freezeEvent({type:'melee-strike',elite:enemy.elite,arrivalSwing:enemy.arrivalSwing,enemyId:enemy.id,enemyType:enemy.type,x:enemy.meleeOriginX,y:enemy.meleeOriginY,angle:enemy.meleeAngle,shape:enemy.meleeShape}));
         enemy.meleeConnected=meleeStrikeContains(enemy.meleeShape,enemy.meleeOriginX,enemy.meleeOriginY,enemy.meleeAngle,player.x,player.y,player.radius??DEFAULT_PLAYER_RADIUS)&&this.#canAttack?.(enemy,player)!==false;
         if(enemy.meleeConnected){
-          events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,origin:{x:enemy.x,y:enemy.y},damage:calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion)*(this.#canCommit&&!enemy.champion?1.26:1)*(enemy.lessonDamageScale??(enemy.lesson==='stalker'?.65:1))}));
+          events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,origin:{x:enemy.x,y:enemy.y},damage:this.#meleeDamage(enemy)}));
         }
         if(enemy.type==='blister'){
           enemy.health=0;

@@ -1349,7 +1349,7 @@ export class AttackEffects {
         warning.striking = enemy.meleePhase === 'strike';
         w.progress = warning.striking ? 1 : enemy.meleeProgress;
         warning.remainingMs = enemy.meleeRemainingMs;
-        warning.weight = meleeWarningWeight(enemy.type, enemy.elite);
+        warning.weight = enemy.strongBite ? .26 : meleeWarningWeight(enemy.type, enemy.elite);
         continue;
       }
       warning.brooding = false;
