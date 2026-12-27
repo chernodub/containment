@@ -51,7 +51,7 @@ type Host = {
   visible: (a: Point, b: Point) => boolean;
   strike: (t: Target, amount: number, card?: DamageCard, diagKey?: string) => void;
   launch: (t: Target, x: number, y: number, corpse: boolean) => void;
-  status: (t: Target, status: Status, amount: number) => void;
+  status: (t: Target, status: Status, amount: number, producer?: WeaponCardId) => void;
   breakIce: (t: Target) => void;
   chilled: (id: number) => boolean;
   frozen: (id: number) => boolean;
@@ -209,11 +209,12 @@ export class EvolutionRuntime {
     shove = 0,
     diagKey?: string,
     meta?: BoonVisualMeta,
+    producer?: WeaponCardId,
   ) {
     this.h.fx(kind, p, r, 440, undefined, meta);
     for (const t of this.near(p, r, 6)) {
       if (shove) this.push(t, angle(p, t), shove);
-      if (status) this.h.status(t, status, status === 'shock' ? 180 : 1);
+      if (status) this.h.status(t, status, status === 'shock' ? 180 : 1, producer);
       this.h.strike(t, amount, card, diagKey);
     }
   }
@@ -275,6 +276,7 @@ export class EvolutionRuntime {
     card?: WeaponCardId,
     diagKey?: string,
     meta?: BoonVisualMeta,
+    producer?: WeaponCardId,
   ) {
     let d = reach;
     if (!this.h.visible(p, offset(p, a, d))) {
@@ -294,7 +296,7 @@ export class EvolutionRuntime {
         y = v.y - p.y;
       return v.id !== exclude && x * dx + y * dy >= 0 && Math.abs(x * dy - y * dx) <= width + v.radius;
     })) {
-      if (kind === 'icicle') this.h.status(t, 'chill', 2);
+      if (kind === 'icicle') this.h.status(t, 'chill', 2, producer);
       else {
         if (kind === 'rail') this.h.status(t, 'shock', 240);
         this.push(t, a, 520);
@@ -306,7 +308,7 @@ export class EvolutionRuntime {
     const primed = this.primedFuses.get(target.id);
     if (!primed || primed.until <= this.now) return false;
     this.primedFuses.delete(target.id);
-    this.blast(target, early ? 105 : 80, early ? 36 : FORM_EFFECT.Fuse.base, 'fire', 'burn', primed.card, 0, undefined, { id: 'weapon-fuse', tier: 2 });
+    this.blast(target, early ? 105 : 80, early ? 36 : FORM_EFFECT.Fuse.base, 'fire', 'burn', primed.card, 0, undefined, { id: 'weapon-fuse', tier: 2 }, CARD_BY_FORM.Fuse);
     return true;
   }
   directHit(t: Target, swapped = false) {
@@ -333,25 +335,26 @@ export class EvolutionRuntime {
     volley.contact = t;
     this.directHit(t);
     if (!shot.form) return;
-    const card = this.h.combat.build.autoEvolutions ? undefined : CARD_BY_FORM[shot.form];
+    const producer = CARD_BY_FORM[shot.form];
+    const card = this.h.combat.build.autoEvolutions ? undefined : producer;
     const effect = FORM_EFFECT[shot.form].base;
     switch (shot.form) {
       case 'Rime':
         if (shot.precision) {
-          this.h.status(t, 'freeze', 1050);
+          this.h.status(t, 'freeze', 1050, producer);
           this.h.fx('wave', t, 50, 280, undefined, { id: 'weapon-rime', tier: 2 });
           for (const v of this.near(t, 145, 3, v => v.id !== t.id)) {
             this.h.fx('icicle', t, 0, 245, v, { id: 'weapon-rime', tier: 2 });
             const bonus = this.h.chilled(v.id) ? 8 : 0;
-            this.h.status(v, 'chill', 2);
+            this.h.status(v, 'chill', 2, producer);
             this.h.strike(v, effect + bonus, card);
           }
         }
         break;
       case 'Flare':
-        if (this.h.burning(t.id) && this.ready(`flare:${t.id}`, 350)) this.blast(t, 92, effect, 'fire', 'burn', card, 0, undefined, { id: 'weapon-flare', tier: 2 });
+        if (this.h.burning(t.id) && this.ready(`flare:${t.id}`, 350)) this.blast(t, 92, effect, 'fire', 'burn', card, 0, undefined, { id: 'weapon-flare', tier: 2 }, producer);
         else if (!this.h.burning(t.id)) {
-          this.h.status(t, 'burn', 1);
+          this.h.status(t, 'burn', 1, producer);
           this.h.fx('fuse', t, 38, 280, undefined, { id: 'weapon-flare', tier: 2 });
         }
         break;
@@ -376,7 +379,7 @@ export class EvolutionRuntime {
             y = v.y - anchor.y;
           return x * dx + y * dy >= 0 && x * dx + y * dy <= reach + 0.01 && Math.abs(x * dy - y * dx) <= v.radius + 12;
         })) {
-          this.h.status(v, 'shock', 130);
+          this.h.status(v, 'shock', 130, producer);
           this.h.strike(v, effect, card);
         }
         break;
@@ -387,9 +390,9 @@ export class EvolutionRuntime {
           this.streak = { id: t.id, hits: 0, until: this.now + 1000 };
         if (++this.streak.hits === 3) {
           this.streak = undefined;
-          if (this.ready(`sleet-freeze:${t.id}`, 1200)) this.h.status(t, 'freeze', 600);
+          if (this.ready(`sleet-freeze:${t.id}`, 1200)) this.h.status(t, 'freeze', 600, producer);
           this.h.strike(t, 18, card);
-          for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 190, 16, effect, 'icicle', t.id, card, undefined, { id: 'weapon-sleet', tier: 2 });
+          for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 190, 16, effect, 'icicle', t.id, card, undefined, { id: 'weapon-sleet', tier: 2 }, producer);
         }
         break;
       case 'Fuse':
@@ -401,7 +404,7 @@ export class EvolutionRuntime {
             const current = this.primedFuses.get(t.id);
             if (!current || current.token !== token) return;
             this.primedFuses.delete(t.id);
-            this.blast(t, 80, effect, 'fire', 'burn', card, 0, undefined, { id: 'weapon-fuse', tier: 2 });
+            this.blast(t, 80, effect, 'fire', 'burn', card, 0, undefined, { id: 'weapon-fuse', tier: 2 }, producer);
           });
         }
         break;
@@ -417,17 +420,17 @@ export class EvolutionRuntime {
       case 'Hail':
         if (this.h.chilled(t.id)) {
           const alreadyFrozen = this.h.frozen(t.id);
-          if (!alreadyFrozen && this.ready(`hail-freeze:${t.id}`, 1800)) this.h.status(t, 'freeze', effect);
+          if (!alreadyFrozen && this.ready(`hail-freeze:${t.id}`, 1800)) this.h.status(t, 'freeze', effect, producer);
           this.h.strike(t, alreadyFrozen ? 24 : 14, card);
-        } else this.h.status(t, 'chill', 2);
+        } else this.h.status(t, 'chill', 2, producer);
         this.h.fx('icicle', offset(t, shot.angle, -52), 0, 235, t, { id: 'weapon-hail', tier: 2 });
         break;
       case 'Prism':
-        if (first) for (const side of [-1, 1]) this.line(t, shot.angle + side * 0.52, 210, 13, effect, 'icicle', t.id, card, undefined, { id: 'weapon-prism', stacks: side === -1 ? 1 : 2, tier: 2 });
+        if (first) for (const side of [-1, 1]) this.line(t, shot.angle + side * 0.52, 210, 13, effect, 'icicle', t.id, card, undefined, { id: 'weapon-prism', stacks: side === -1 ? 1 : 2, tier: 2 }, producer);
         break;
       case 'Halo':
         if (++this.haloHits % 3 === 0)
-          for (let i = 0; i < 2; i++) this.later(250 * i, () => this.blast(this.h.player(), 145, effect, 'halo', 'shock', card, 0, undefined, { id: 'weapon-halo', tier: 2, stacks: i + 1 }));
+          for (let i = 0; i < 2; i++) this.later(250 * i, () => this.blast(this.h.player(), 145, effect, 'halo', 'shock', card, 0, undefined, { id: 'weapon-halo', tier: 2, stacks: i + 1 }, producer));
         break;
     }
   }
@@ -435,7 +438,8 @@ export class EvolutionRuntime {
     const p = copy(point),
       fire = shot.form === 'Daybreak';
     if (shot.form !== 'Daybreak' && shot.form !== 'Quake') return;
-    const card = this.h.combat.build.autoEvolutions ? undefined : CARD_BY_FORM[shot.form];
+    const producer = CARD_BY_FORM[shot.form];
+    const card = this.h.combat.build.autoEvolutions ? undefined : producer;
     const damage = FORM_EFFECT[shot.form].base;
     const radius = fire ? 120 : 115;
     for (let i = 0; i < 3; i++) {
@@ -456,6 +460,7 @@ export class EvolutionRuntime {
           fire ? 0 : 450,
           undefined,
           fire ? { id: 'weapon-daybreak', tier: 2, stacks: i } : { id: 'weapon-quake', tier: 2, stacks: i + 1 },
+          producer,
         ),
       );
     }
