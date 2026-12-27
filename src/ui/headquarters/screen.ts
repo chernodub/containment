@@ -147,7 +147,7 @@ export class HeadquartersScreen {
     const next=ARMORY.find(id=>CLEAR_TARGET[id]>h.deepest);
     const goal=next?`Clear sector ${CLEAR_TARGET[next]} to recover the ${SPECIALIZATIONS[next].name} plans.`:'All weapon plans recovered.';
     const help=this.section==='bays'?'Choose one support option. Select a monitor to browse the archives.':
-      this.section==='perks'?'Earn parts on defeat or victory. Perks apply to new expeditions only.':
+      this.section==='perks'?'Fight and score a kill to earn parts. Perks apply to new expeditions only.':
       h.recent.length?`Best clear · ${h.deepest} / 20 &nbsp; · &nbsp; ${goal}`:'Your first return earns at least two parts. '+goal;
     const room=`<div class="hq-room" aria-label="Berth 13 bays and archive monitors">${BAYS.map((id,index)=>{
             const level=h.levels[id],cost=COSTS[level];

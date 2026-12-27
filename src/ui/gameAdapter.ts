@@ -318,7 +318,10 @@ export function getHeadquartersReturn(game:DepthGame) {
   const won=isExpeditionWon(game);
   const completed=infinite?[]:generateRun(run.seed,run.version,run.roomOrder).nodes.filter(node=>run.completedNodeIds.includes(node.id)||won&&node.id===run.currentNodeId);
   const guardians=completed.flatMap(node=>progressionFor(node).guardianKind??[]);
-  return {kills:getRunStats(game).kills.byFamily,guardians,clears:completed.length,story:!infinite&&run.version===3,
+  const stats=getRunStats(game);
+  // A passive kill alone is not participation. Run stats survive checkpoint restores.
+  const fought=stats.kills.total>0&&(stats.damageDealt.weapon>0||stats.shotsFired>0||Object.values(stats.abilityUses).some(n=>n>0));
+  return {kills:stats.kills.byFamily,fought,guardians,clears:completed.length,story:!infinite&&run.version===3,
     won,level:infinite?.level};
 }
 
