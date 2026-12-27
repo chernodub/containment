@@ -91,8 +91,8 @@ export class ActorPool {
   return model;
  }
  /** Apply the warning pose relative to the original rig every frame. A
-  * recycled Crawler can change both size and bite on the next borrow. */
- setCrawlerBite(model:ActorModel,strong:boolean,windup:number){
+  * recycled swarm actor can change both size and bite on the next borrow. */
+ setSwarmBite(model:ActorModel,strong:boolean,windup:number){
   const baseline=this.baselines.get(model);
   if(!baseline)return;
   const scale=model.root.scale.copy(baseline.rootScale).multiplyScalar(FODDER_VISUAL_SCALE);

@@ -1279,6 +1279,7 @@ export class EnemySystem {
   }
 
   #snapshotEnemy(enemy: EnemyState): EnemySnapshot {
+    const meleeDamage=this.#meleeDamage(enemy);
     // Build the common shape in one allocation. Only the exceptional states
     // need extra fields, and snapshots stay immutable once published.
     const snapshot: {-readonly [K in keyof EnemySnapshot]: EnemySnapshot[K]} = {
@@ -1317,8 +1318,8 @@ export class EnemySystem {
       windupDurationMs:enemy.pendingAttack?enemy.windupDurationMs:0,
       lockX:enemy.lockX,lockY:enemy.lockY,specialCooldownMs:enemy.specialCooldownMs,chargeMs:enemy.chargeMs,
       contactDamage: enemy.contactDamage,
-      meleeDamage: this.#meleeDamage(enemy),
-      strongBite: enemy.type==='crawler'&&!!enemy.fodder&&this.#meleeDamage(enemy)>=calculateMeleeDamage('crawler',false),
+      meleeDamage,
+      strongBite: !!enemy.fodder&&swarms(enemy.type)&&meleeDamage>=calculateMeleeDamage(enemy.type,false),
       creditReward: enemy.creditReward,
       dropChance: enemy.dropChance,
       contactCooldownRemainingMs: enemy.contactCooldownRemainingMs,
