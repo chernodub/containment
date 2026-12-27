@@ -4,7 +4,7 @@ import type {UiCue} from '../../game/audio/contract';
 import {MANUAL_CONTROLS, type InfiniteAssists, type InfiniteSnapshot} from '../../game/infinite/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
 import type {RunStatsSnapshot} from '../../game/abilities/RunStats';
-import {previewInfiniteArena} from '../gameAdapter';
+import {previewInfiniteArena, survivalTime} from '../gameAdapter';
 import {icon} from '../icons';
 import {incomingDamageLabel} from './incomingDamageLabel';
 import {escapeHtml, infiniteMark} from './initialTemplates';
@@ -55,7 +55,7 @@ function rigCard(rig: RigId, index: number, selected: RigId): string {
 }
 
 /** Show the starting sector using its generated cover and spawn point. */
-function arenaPreview(seed: number): string {
+function arenaPreview(seed: number, best: number): string {
   const {boundary, voids, width, height, spawn, name, obstacles} = previewInfiniteArena(seed);
   const polygon = (points: readonly {x:number;y:number}[]) => 'M' + points.map(p => `${p.x},${p.y}`).join(' ') + 'Z';
   const outline = boundary ? polygon(boundary) : `M0 0H${width}V${height}H0Z`;
@@ -63,10 +63,15 @@ function arenaPreview(seed: number): string {
     <path d="${outline}${(voids ?? []).map(polygon).join('')}" fill="#17303d" fill-rule="evenodd" stroke="currentColor" stroke-width="12"/>
     ${obstacles.map(r => `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="#73929f"/>`).join('')}
     <circle cx="${spawn.x}" cy="${spawn.y}" r="22" fill="currentColor" />
-  </svg><span><small>Starting area</small><strong>${escapeHtml(name)}</strong></span>`;
+  </svg><span><small>Starting area</small><strong>${escapeHtml(name)}</strong></span>
+    <span class="infinite-seed-best" title="Best time on this seed with the selected assists">
+      <small>Seed best</small><strong>${best ? survivalTime(best) : '––:––'}</strong>
+    </span>`;
 }
 
 export class InfiniteSetup {
+  constructor(private readonly bestForSeed: (seed: number, assists: InfiniteAssists) => number) {}
+
   open = false;
   private rig: RigId = 'breacher';
   private seed = '';
@@ -85,7 +90,7 @@ export class InfiniteSetup {
         <div><h2 id="infinite-title">${infiniteMark} Infinite</h2>
           <p>Choose a liaison to find more of that Division’s Caches until Resonance. Your three starting perks are random.</p>
         </div>
-        <div class="infinite-record"><small>Best time</small><b>${best}</b></div>
+        <div class="infinite-record"><small>Overall best</small><b>${best}</b></div>
       </header>
       <div class="infinite-rigs" role="group" aria-label="Choose a Division liaison">${RIG_IDS.map((id,i)=>rigCard(id,i,this.rig)).join('')}</div>
       ${controls(this.assists)}
@@ -106,7 +111,6 @@ export class InfiniteSetup {
   }
 
   bind(root: HTMLElement, play: (cue: UiCue) => void, deploy: (rig: RigId, seed: number, assists: InfiniteAssists) => void) {
-    bindAssists(root, value => {this.assists = value; play('toggle');});
     const form = root.querySelector<HTMLFormElement>('#infinite-setup')!;
     const seed = form.querySelector<HTMLInputElement>('#infinite-seed')!;
     const begin = form.querySelector<HTMLButtonElement>('#infinite-begin')!;
@@ -133,8 +137,10 @@ export class InfiniteSetup {
       error.textContent = valid ? '' : 'Enter a whole number from 1 to 2147483647.';
       begin.disabled = !valid;
       daily.setAttribute('aria-pressed',String(this.seed === dailySeed()));
-      preview.innerHTML = valid ? arenaPreview(Number(this.seed)) : '';
+      const value = Number(this.seed);
+      preview.innerHTML = valid ? arenaPreview(value, this.bestForSeed(value, this.assists)) : '';
     };
+    bindAssists(root, value => {this.assists = value; updateSeed(); play('toggle');});
     seed.addEventListener('input', updateSeed);
     seed.addEventListener('focus', () => seed.select());
     form.querySelector('#infinite-shuffle')!.addEventListener('click', () => {seed.value = String(randomArenaSeed());updateSeed();play('reroll');});
@@ -149,9 +155,12 @@ export class InfiniteSetup {
 }
 
 function infiniteRecap(run: InfiniteSnapshot, time: string, kills: number): string {
+  const {autoFire, autoCast} = run.usedAssists;
+  const assists = [autoFire && 'Auto-fire', autoCast && 'Auto-cast'].filter(Boolean).join(' + ') || 'Manual';
   return `<div class="infinite-recap" data-element="${RIG_CATALOG[run.rig].element}">
     ${marinePortrait(run.rig)}
-    <div><span class="eyebrow">${DIVISIONS[run.rig].short} · ${escapeHtml(run.arena)}</span><b>${time}</b><span>Seed <strong>${run.seed}</strong> · ${run.sectors} ${run.sectors===1?'area':'areas'} entered</span></div>
+    <div><span class="eyebrow">${DIVISIONS[run.rig].short} · ${escapeHtml(run.arena)}</span><b>${time}</b><span>Seed <strong>${run.seed}</strong> · ${run.sectors} ${run.sectors===1?'area':'areas'} entered</span>
+      <span>${assists} · Seed best <strong>${survivalTime(run.seedBest)}</strong></span></div>
     <dl>${[['Wave', run.wave], ['Level', run.level], ['Kills', kills], ['Elites', run.elites]].map(([label, count]) => `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
   </div>`;
 }
@@ -161,16 +170,17 @@ export function infiniteResults(run: InfiniteSnapshot, time: string, best: strin
   const advice = fatal?.power === 'ring' ? 'Cross either edge of the ring before the pulse.'
     : fatal?.power === 'lance' ? 'Step out of the beam lane before it fires.'
     : fatal?.source === 'acid-pool' ? 'Move off the warning ring before the acid lands.'
-    : fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'spitter' ? 'Sidestep the shot or take cover.' : '';
+    : fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'quillback' ? 'Take cover before the quill volley.'
+     : fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'spitter' ? 'Move across the shot or take cover.' : '';
   return `<section class="panel infinite-panel infinite-results screen-enter" aria-labelledby="infinite-title">
     <header class="infinite-header">
       <div><span class="eyebrow">${infiniteMark} Infinite</span>
       <h2 id="infinite-title">${run.newBest ? 'New best time' : 'Marine down'}</h2></div>
-      <div class="infinite-record"><small>Best time</small><b>${best}</b></div>
+      <div class="infinite-record"><small>Overall best</small><b>${best}</b></div>
     </header>
     ${infiniteRecap(run,time,stats.kills.total)}
     ${fatal ? `<p class="infinite-fatal">Fatal hit · <strong>${escapeHtml(incomingDamageLabel(fatal))}</strong>${advice ? ' · ' + advice : ''}</p>` : ''}
-    ${run.newBest && !run.bestSaved ? '<p class="save-note" role="status">Could not save your best time on this device.</p>' : ''}
+    ${!run.bestSaved ? '<p class="save-note" role="status">Could not save all records on this device.</p>' : ''}
     ${headquarters}
     <details class="result-details"><summary>View build <kbd>I</kbd></summary><div class="build-recap">${build}</div></details>
     <footer class="infinite-actions">

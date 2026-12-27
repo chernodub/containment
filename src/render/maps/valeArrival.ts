@@ -3,8 +3,7 @@ import type {MapWash} from './contract';
 import {pose} from './hardware';
 import {Fittings,place,print,shaft,smooth,spot,stage,text} from './campaignProps';
 
-/** Mara's pear, this time in pencil on address stock, and again in gold foil
- * on the two dinner tickets. The Vales can find their places without a number. */
+/** Mara's pear in pencil on address stock and again on her place card. */
 export function pear(c:CanvasRenderingContext2D,x:number,y:number,scale:number){
  c.save();
  c.translate(x,y);c.scale(scale,scale);
@@ -18,6 +17,20 @@ export function pear(c:CanvasRenderingContext2D,x:number,y:number,scale:number){
  c.fill(new Path2D('M-3 -41 L-17 -77 -5 -80 2 -56 Q28 -77 60 -68 Q47 -47 5 -51 L5 -42Z'));
  c.fillStyle='#fffcc5';
  c.fill(new Path2D('M-40 29 Q-38 10 -24 7 L-28 15 -34 39Z'));
+ c.restore();
+}
+
+/** Oren sketched their new house number on his luggage and place card. */
+export function orchardHouse(c:CanvasRenderingContext2D,x:number,y:number,scale:number){
+ c.save();
+ c.translate(x,y);c.scale(scale,scale);
+ c.lineCap='round';c.lineJoin='round';
+ const house=new Path2D('M-51 -12 L-1 -57 51 -13 50 54 -50 53Z');
+ c.fillStyle='#ffcf7e';c.fill(house);
+ c.strokeStyle='#54311d';c.lineWidth=8;c.stroke(house);
+ c.stroke(new Path2D('M-68 1 L-1 -59 68 0'));
+ c.strokeStyle='#202e36';c.lineWidth=9;
+ c.stroke(new Path2D('M-36 4 L-21 -6 -21 35 M22 36 L23 -7 2 21 35 21'));
  c.restore();
 }
 
@@ -95,7 +108,8 @@ function reservation(name:string,y:number){
   c.fillRect(9,8,494,9);c.fillRect(9,234,494,9);
   c.fillStyle='#20483c';c.fillRect(12,21,488,5);
   text(c,name,303,186,165,350,'#172a27','Kalam');
-  pear(c,75,137,.78);
+  if(name==='Mara')pear(c,75,137,.78);
+  else orchardHouse(c,75,137,.78);
  });
  const rest=new Fittings();
  // Tuck the backing inside the fold, clear of the printed edge on both sides.

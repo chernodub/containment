@@ -616,3 +616,10 @@
   #overlay .branch-console .route-destination .route-option { grid-template-columns: 25% 1fr; }
   #overlay .branch-console .route-option .route-option-copy { padding: 8px; }
 }
+
+#overlay .destroy-panel .incident {
+  margin-block: 6px;
+  font: 500 16px/1.35 var(--font-body);
+  text-align: left;
+}
+.destroy-panel .incident summary { cursor: pointer; color: #ffcf91; }

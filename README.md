@@ -64,13 +64,13 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 ## Two ways aboard
 
-**Expedition** takes you through 20 rooms across 10 environments. Your first run starts with a rifle and Thruster Evade. Standard and Veteran pilots get 35 armor and one medkit. Relaxed starts with 50 armor and two medkits. The Starting Cache deals three random perks. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+**Expedition** takes you through 20 rooms across 10 environments. Your first run starts with a rifle and Thruster Evade. Standard and Veteran pilots get 35 armor and one medkit. Relaxed starts with 50 armor and two medkits. The Starting Cache offers three perks. On your first Expedition, at least one gives you an action on **Q**, **F** or **V**. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
 
-**Want to meet the passengers?** Switch on **Meridian story** when you choose a difficulty. Break out of pod 4112, get the cooling pumps running and aim the ship’s dish at New Earth. Follow PURSER’s light and listen for two knocks. All 20 rooms have voiced scenes with subtitles. Press **J** to pause and replay a line. The story is off by default and works on every difficulty.
+**Want to meet the passengers?** Switch on **Meridian story** when you choose a difficulty. Break out of pod 4112, get the cooling pumps running and aim the ship’s dish at New Earth. Follow PURSER’s light and listen for two knocks. All 20 rooms have voiced scenes with subtitles. Press **J** to pause and replay a line. At the uplink, you can attach a passenger’s message before you transmit. After a defeat, turn on **Skip seen dialogue** to skip lines you’ve already heard. You still control every interaction. The story is off by default and works on every difficulty.
 
 Your suit shows your two strongest Divisions on the helmet and shoulders. The leading Division supplies the backpack. Its lights brighten as Overdrive charges. Three cards from one Division paint the gauntlet on its side, and five paint the knee. Logistics adds ivory cuffs.
 
-**Infinite** gives you one life and a ship that keeps growing. Choose one of three random starting perks. Your liaison makes its Division’s later Caches more likely until Resonance activates. Replay a seed with a new build, or race a friend on the **Daily seed**, shared worldwide until midnight UTC.
+**Infinite** gives you one life and a ship that keeps growing. Choose one of three random starting perks. Your liaison makes its Division’s later Caches more likely until Resonance activates. Replay a seed with a new build, or race a friend on the **Daily seed**, shared worldwide until midnight UTC. The map preview shows your best time with the selected assists.
 
 > **Try to beat two minutes on seed `1729`.** Kills pay XP immediately. Grab the cyan shards to get paid twice. At 35 seconds the first elite arrives. Kill it to sweep up every loose shard, collect 40 credits and recover up to 15 HP.
 
@@ -82,7 +82,7 @@ Your suit shows your two strongest Divisions on the helmet and shoulders. The le
 - **Suit perks** stack. Field Weld repairs armor after a clear, Trauma Case adds medkits at launch, Grenade Press replenishes grenades and Second Pulse brings you back from one lethal hit per run. Buy higher ranks to strengthen each perk.
 - **Service bays** supply one extra benefit. Restore the Foundry for 25 armor, Relay for 75 credits or Nursery for a medkit. Upgrade a bay to recall a discovered Dash, Overdrive or Power Core at a cost of 35 starting armor. Select the monitors to inspect scans, pin blueprints and hear the passengers’ recordings with transcripts.
 
-Your first return starts at two parts. On later runs, fight and score a kill or clear a sector to earn one part. A new scan, blueprint or distance record adds one more to that payout. Every two sectors cleared add one part. Victory adds two more. Infinite earns parts every three levels gained, up to five extra, and keeps its own starting conditions. Parts stop accruing when you can afford every remaining upgrade.
+Your first return starts at two parts. On later runs, fight and score a kill, clear a sector or win to earn one part. A new scan, blueprint or distance record adds one part to a qualifying repeat run. Discoveries stay in your archive even if you earn no parts. Every two sectors cleared add one part. Victory adds two more. Infinite earns parts every three levels gained, up to five extra, and keeps its own starting conditions. Parts stop accruing when you can afford every remaining upgrade.
 
 Headquarters and checkpoints save separately in this browser. **Continue** keeps the weapon specialization, suit ranks and support that you took on that run. **Quick start** uses your latest equipment.
 
@@ -109,9 +109,10 @@ In **Headquarters → Service bays → Specimens**, choose **Inspect in 3D** to 
 - When several boons hit the same enemy within 450 ms, the strongest hit counts in full. The others deal 58% damage on Standard and 55% on Veteran. Relaxed keeps every hit at full strength.
 - Boon and status damage and kills earn 46% of the usual Overdrive charge on Standard and 44% on Veteran. Direct hits with weapons and active abilities still earn full charge.
 - Every five small swarm kills restore armor. The smaller Crawlers, Skates, Needles, Leeches and Blisters all count. Relaxed restores 3 armor per five. Standard and Veteran start at 3 per five, with a 6-armor room limit for issued suits. From room 5 the rate is 1 per five, up to 12 armor per room. On Veteran the limit drops to 8 from room 11.
+- At a supply stop, each repair shows how much it adds after the free recovery. At the last stop, **Field Discipline** pays 180 CR because there are no Caches left to reroll.
 - Infinite changes attack patterns every 45 seconds. The first 16 elite hunts feature 16 different families. Follow the gold arrow to a timed supply drop for a grenade and a shard sweep. Reserves are unlimited. You still have to reload.
 - Each Infinite level earns a draft or service stop. Extra XP carries over. After the last stop, the late rewards repeat and you keep your build.
-- Expedition checkpoints include pending rewards when browser storage is available. **Continue** restores the last checkpoint. Death clears it. Leaving Infinite ends that run and keeps your Expedition checkpoint safe. Your best survival time is stored on this device.
+- Expedition checkpoints include pending rewards when browser storage is available. **Continue** restores the last checkpoint, including any pending handling choice. Death clears that run’s checkpoint. If a newer run takes over in another tab, the older tab warns you and leaves the newer checkpoint alone. Leaving Infinite ends that run and keeps your Expedition checkpoint safe. This device keeps your overall best and the best time for each of the last 64 seed and assist combinations. Any assist enabled during a run counts, even if you switch it off. Older times count only toward the overall best.
 
 </details>
 

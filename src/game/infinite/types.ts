@@ -8,6 +8,8 @@ export type InfiniteSnapshot = Readonly<{
   seed: number;
   rig: RigId;
   assists: InfiniteAssists;
+  usedAssists: InfiniteAssists;
+  seedBest: number;
   arena: string;
   level: number;
   xp: number;

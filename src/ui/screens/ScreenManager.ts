@@ -1,3 +1,4 @@
+import {skipSeen,toggleReplay} from '../campaign/replay';
 import {EXPEDITION_BOONS} from '../../game/difficulty';
 import {HeadquartersStore, HQ_KEY, equipped, launchName, canUpgrade} from '../headquarters/progress';
 import {HeadquartersScreen, headquartersStatus} from '../headquarters/screen';
@@ -26,7 +27,7 @@ import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import type {HitConfirmation} from '../hud/HitConfirmation';
 import type {RigId} from '../../game/abilities/contract';
 import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './infinite';
-import {getHeadquartersReturn, isExpeditionWon, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
+import {getHeadquartersReturn, isExpeditionWon, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, getInfiniteSeedBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
 import {el} from '../shell';
 import {syncFullscreenControls} from '../fullscreen';
 import {icon} from '../icons';
@@ -107,7 +108,7 @@ export function createScreens(context: ScreenContext) {
     if (cue === 'hover') { if (hasAudioDirector(audio)) audio.playUi(cue); }
     else playUiCue(audio, cue);
   });
-  const setup = new InfiniteSetup();
+  const setup = new InfiniteSetup((seed, assists) => getInfiniteSeedBest(storage, seed, assists));
   let difficultyOpen = false;
   let campaign = false;
   let pendingDifficulty = '';
@@ -556,6 +557,12 @@ export function createScreens(context: ScreenContext) {
         const card=root.querySelectorAll<HTMLButtonElement>('[data-mutation]')[index];
         (card&&!card.disabled?card:root.querySelector<HTMLButtonElement>('[data-mutation]:not(:disabled)'))?.focus({preventScroll:true});
       }});
+    listen('skip-seen',()=>{
+      toggleReplay();
+      const button=el('skip-seen');
+      button.setAttribute('aria-pressed',String(skipSeen));
+      button.textContent='Skip seen dialogue · '+(skipSeen?'On':'Off');
+    });
     listen('retry-rig',()=>{playUiCue(audio,'confirm');start(false,true,activeLiaison());});
     listen('claim',()=>openReward());
     // Passing on a Cache takes the same path as an empty one.

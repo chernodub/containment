@@ -1,8 +1,11 @@
+import { replayLine } from './replay';
+import { incidentRecords, rescueSummary } from './incidentRecords';
 import type { DepthGame } from '../../DepthGame';
 import type { DepthRenderer } from '../../render/DepthRenderer';
 import { AI, DISH, PILOT } from '../../game/campaign/screenplay';
 import { getCampaign, projectWorld } from '../gameAdapter';
 import { CryoCanopy } from './CryoCanopy';
+import { isPassengerMessage, passengerMessages } from '../../game/campaign/recordings';
 import './campaign.css';
 
 const markup = `
@@ -26,8 +29,9 @@ const markup = `
   <section class="scene-interlock" aria-labelledby="turn-title" hidden>
     <small>Reactor control &nbsp; / &nbsp; Local only</small>
     <h2 id="turn-title">Destroy Meridian</h2>
-    <p id="turn-warning">The overload will stop the boarders from reaching New Earth.
+    <p id="turn-warning">${rescueSummary} Overloading the reactor will stop them.
       <strong>You and all 4,111 sleeping passengers will die.</strong> There is no escape. This cannot be undone.</p>
+    ${incidentRecords}
     <button type="button" aria-describedby="turn-warning turn-stop">
       <i aria-hidden="true"></i><span>Hold <kbd>Y</kbd> to turn Key II</span>
     </button>
@@ -102,6 +106,18 @@ export class CampaignHud {
     this.speaker = find('.scene-speaker');
     this.speech = find('.scene-subtitles p');
     this.instrument = find('.scene-instrument');
+    this.instrument.addEventListener('pointerdown', event => {
+      if ((event.target as Element).closest('summary')) event.preventDefault();
+    });
+    // Keep arrow navigation within the selector. X still uses the console after
+    // choosing a tape or comparing readings, including when outside its radius.
+    this.instrument.addEventListener('keydown', event => {
+      if (event.code !== 'KeyX' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || !this.ready()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.game.interact();
+      this.renderer.canvas.focus({preventScroll: true});
+    });
     this.saveNote = find('.scene-save');
     this.warning = find('[role=alert]');
     this.consent = ['#turn-title','#turn-warning','.scene-interlock button','#turn-stop']
@@ -122,6 +138,9 @@ export class CampaignHud {
       }
     });
     this.interlock = find('.scene-interlock');
+    this.interlock.querySelectorAll('summary').forEach(summary => {
+      summary.addEventListener('pointerdown', event => event.preventDefault());
+    });
     this.travel = find('.scene-interlock i');
     this.bindKey(find('.scene-interlock button'));
     this.next = find('[data-next]');
@@ -188,6 +207,7 @@ export class CampaignHud {
       }
       return;
     }
+    if (this.ready() && replayLine(frame)) this.game.advanceDialogue();
     const {beat, seconds, action, line} = frame;
     const pod = beat === 'sealed' || beat === 'cracked' || beat === 'opening' ? beat : null;
     if (this.lastBeat !== beat) {
@@ -201,10 +221,33 @@ export class CampaignHud {
       set(this.task, action?.verb ?? '');
       set(this.actionLabel, action?.verb ?? '');
       this.interlock.hidden = !action?.turnKey;
+      if (!action?.turnKey) this.interlock.querySelectorAll('details[open]').forEach(record => record.removeAttribute('open'));
       set(this.warning, action?.turnKey ? this.consent : '');
       if (!action?.aimDish && document.activeElement === this.dial) this.renderer.canvas.focus({preventScroll: true});
       this.tuner.hidden = !action?.aimDish;
       this.instrument.innerHTML = instrumentFor(beat);
+      const passenger = frame.message && passengerMessages[frame.message];
+      if (beat === 'uplink-send') {
+        this.instrument.innerHTML = '<label>Attach a message <select><option value="">None</option>' +
+          Object.entries(passengerMessages).map(([id, [,name]]) => `<option value="${id}">${name}</option>`).join('') +
+          '</select></label><span aria-live="polite"></span>';
+        const menu = this.instrument.querySelector('select')!;
+        const text = this.instrument.querySelector('span')!;
+        menu.value = frame.message ?? '';
+        set(text, passenger?.[3] ?? '');
+        let pointer = false;
+        menu.onpointerdown = () => { pointer = true; };
+        menu.onkeydown = () => { pointer = false; };
+        menu.onchange = () => {
+          const message = isPassengerMessage(menu.value) ? menu.value : undefined;
+          if (game.attachMessage(message)) set(text, message ? passengerMessages[message][3] : '');
+          if (pointer) this.renderer.canvas.focus({preventScroll: true});
+        };
+      } else if (passenger && ['uplink-ack','brake-cold','names'].includes(beat)) {
+        const [,name, pod] = passenger;
+        if (beat === 'brake-cold') this.instrument.innerHTML = `<b>${name}</b><span>${pod} · Asleep</span><span>Consent to purge · Never asked</span>`;
+        else this.instrument.innerHTML += `<span>${beat === 'names' ? 'In memory of' : 'Message received from'} ${name}</span>`;
+      }
       this.instrument.hidden = !this.instrument.firstElementChild;
       host.toggleAttribute('data-pod', !!pod);
       host.toggleAttribute('data-shot', !!frame.current?.shot);
@@ -215,7 +258,7 @@ export class CampaignHud {
     if (!this.saveNote.hidden) {
       this.saveNote.toggleAttribute('data-warning', !saved);
       if (this.saveNote.title !== game.checkpointNote) this.saveNote.title = game.checkpointNote;
-      set(this.saveNote, saved ? 'Checkpoint saved' : status === 'unavailable' ? 'Saving unavailable'
+      set(this.saveNote, saved ? 'Checkpoint saved' : status === 'superseded' ? 'Checkpoint changed in another tab · Saving stopped' : status === 'unavailable' ? 'Saving unavailable'
         : status === 'clear-failed' ? 'Couldn’t remove old save' : 'Save failed · Progress at risk');
     }
     if (action?.turnKey) this.travel.style.transform = 'scaleX(' + frame.progress + ')';
@@ -269,8 +312,25 @@ export class CampaignHud {
   }
 }
 
+// The two luggage marks meet again over the last view of the vault.
+function orchardTag(mara: boolean) {
+  const mark = mara
+    ? '<path d="M17 10Q16 4 21 2M17 8Q7 7 8 2Q16 1 17 8M16 10C10 9 12 15 7 20C0 32 30 33 25 21C19 15 22 10 16 10Z"/>'
+    : '<path d="M3 15L16 4L29 15M7 13V28H25V13M10 18L13 16V24M20 24V16L16 21H22"/>';
+  return `<span class="orchard-tag"><svg aria-hidden="true" viewBox="0 0 32 32">${mark}</svg>
+    ${mara ? '042 · Mara Vale' : '043 · Oren Vale'}</span>`;
+}
+
 function instrumentFor(id: string) {
   switch (id) {
+    case 'vault-mara':
+    case 'home-address':
+      return orchardTag(true);
+    case 'table-oren':
+    case 'table-empty':
+      return orchardTag(false);
+    case 'core-pear':
+      return orchardTag(true) + orchardTag(false) + '<span>14 Orchard Row</span>';
     case 'vault-reserve':
       return '<b>042 &nbsp; Mara Vale</b><span>Reserve cooling</span>';
     case 'vault-restart':
@@ -297,6 +357,10 @@ function instrumentFor(id: string) {
       return '<b>0 survivors</b><span>Simulation · All decks destroyed</span>';
     case 'sim-actual':
       return '<b>4,111 alive</b><span>Live count · Overload off</span>';
+    case 'audit-pull':
+      return '<b>Live · 4,111 asleep</b><details><summary>Compare purge result</summary><span>Simulation · 0 survivors</span><span>Pull strip for receipt time</span></details>';
+    case 'audit-proof':
+      return '<b>Purge result received</b><span>PURSER · 2 min before wake</span>';
     case 'brake-flow':
       return '<b>Braking circuit</b><span>Repaired with alien resin</span>';
     case 'shaft-dark':
@@ -307,7 +371,6 @@ function instrumentFor(id: string) {
       return '<b>Overload authorized</b><span>Defend the relays</span>';
     case 'core-lock':
     case 'core-last':
-    case 'core-pear':
     case 'core-window':
       return '<b>4,111 alive</b><span>Overload locked</span>';
     case 'names':

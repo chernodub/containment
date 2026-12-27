@@ -67,6 +67,7 @@ import {generateRun} from './game/roguelike/run';
 import {authorizeExpeditionDestruction} from './game/roguelike/expedition';
 import {RIFLE} from './game/campaign/screenplay';
 import {Meridian, type CampaignFrame} from './game/campaign/Meridian';
+import {isPassengerMessage, type PassengerMessage} from './game/campaign/recordings';
 import {storyRoomFor,SACRIFICE_ENDING} from './game/roguelike/storyRooms';
 import type {ElementalImpact, FlightVisitor} from './game/roguelike/elementalImpact';
 import {buildBoonMeta, SIGNATURE_META, type BoonVisualMeta} from './game/roguelike/boonMeta';
@@ -1277,7 +1278,7 @@ export class DepthGame {
   this.combat=c;
   this.difficultyMode=difficultyId(cp.difficulty);
   this.expedition=restoreExpedition(cp);
-  this.meridian=cp.campaign?new Meridian(cp.campaign):undefined;
+  this.meridian=cp.campaign?new Meridian(cp.campaign,cp.passengerMessage):undefined;
   this.openSession();
   this.restorePaymentHistory(cp);
   this.unreadLessons=cp.unreadLessons??[];
@@ -1397,6 +1398,11 @@ export class DepthGame {
  private meridian?:Meridian;
  get campaign():CampaignFrame|undefined{return this.meridian;}
  get inScene(){return !!this.meridian?.quiet;}
+ attachMessage(message?:PassengerMessage){
+  if(this.status!=='playing'||this.meridian?.beat!=='uplink-send'||(message!==undefined&&!isPassengerMessage(message)))return false;
+  this.meridian.message=message;
+  return true;
+ }
  advanceDialogue(all=false){if(this.status==='playing')this.meridian?.advance(all);}
  interact(){
   const scene=this.meridian;
@@ -1488,7 +1494,8 @@ export class DepthGame {
  const retired=build.stationCards?.filter(id=>!isPayableStationCard(id)||this.rerollOwed&&isRevivedStationCard(id))??[];
  const history=Object.fromEntries([...this.paymentHistory].filter(([id,fit])=>paymentSignature(build,id)===fit));
  const unread=run.phase==='reward'?this.unreadLessons.filter(lesson=>paymentSignature(build,lesson.id.replace(/^boon:/,'').split('#')[0])):[];
- const result=this.checkpoint.save({version:1,...(this.meridian?{campaign:this.meridian.checkpoint}:{}),paymentHistory:history,...(retired.length?{retiredCards:retired}:{}),...(retired.length&&this.rerollOwed?{rerollOwed:true}:{}),...(unread.length?{unreadLessons:unread}:{}),...(this.repeatReturnFit&&run.recipePin==='return-round'?{repeatReturnFit:this.repeatReturnFit}:{}),...(this.repeatCore&&run.phase!=='rig-select'&&kitOf(build).tactical!==this.repeatCore?{repeatCore:this.repeatCore}:{}),...(this.repeatRecipe&&run.recipePin===this.repeatRecipe&&!build.stationCards?.includes(this.repeatRecipe)?{repeatRecipe:this.repeatRecipe}:{}),difficulty:this.difficulty,savedAt:Math.round(this.elapsed*1000),...expeditionSaveFields(this.expedition,this.combat.protocolTriggers),...(Object.keys(this.lastProtocolOutcomes).length?{lastProtocolOutcomes:this.lastProtocolOutcomes}:{}),...(this.lastRepair?{repairDecision:this.lastRepair}:{}),...(this.nextRigDrill&&['reward','route'].includes(this.expedition.run.phase)?{pendingRigDrill:this.nextRigDrill.augment}:{}),abilities:{overdriveCharge:this.abilities.snapshot.overdrive.charge},stats:this.stats});if(result.status==='saved'){this.suppressSave=false;this.checkpointState='saved';}else if(result.status==='unavailable'||result.status==='invalid'){if(this.checkpointState!=='clear-failed')this.checkpointState=this.storage?'save-failed':'unavailable';}}
+ const result=this.checkpoint.save({version:1,...(this.meridian?{campaign:this.meridian.checkpoint}:{}),
+  ...(this.meridian?.message?{passengerMessage:this.meridian.message}:{}),paymentHistory:history,...(retired.length?{retiredCards:retired}:{}),...(retired.length&&this.rerollOwed?{rerollOwed:true}:{}),...(unread.length?{unreadLessons:unread}:{}),...(this.repeatReturnFit&&run.recipePin==='return-round'?{repeatReturnFit:this.repeatReturnFit}:{}),...(this.repeatCore&&run.phase!=='rig-select'&&kitOf(build).tactical!==this.repeatCore?{repeatCore:this.repeatCore}:{}),...(this.repeatRecipe&&run.recipePin===this.repeatRecipe&&!build.stationCards?.includes(this.repeatRecipe)?{repeatRecipe:this.repeatRecipe}:{}),difficulty:this.difficulty,savedAt:Math.round(this.elapsed*1000),...expeditionSaveFields(this.expedition,this.combat.protocolTriggers),...(Object.keys(this.lastProtocolOutcomes).length?{lastProtocolOutcomes:this.lastProtocolOutcomes}:{}),...(this.lastRepair?{repairDecision:this.lastRepair}:{}),...(this.nextRigDrill&&['reward','route'].includes(this.expedition.run.phase)?{pendingRigDrill:this.nextRigDrill.augment}:{}),abilities:{overdriveCharge:this.abilities.snapshot.overdrive.charge},stats:this.stats});if(result.status==='saved'){this.suppressSave=false;this.checkpointState='saved';}else if(result.status==='unavailable'||result.status==='invalid'){if(this.checkpointState!=='clear-failed')this.checkpointState=this.storage?'save-failed':'unavailable';}}
  /** Cards of the pending draft (starting Cache, Division Cache, Logistics drop or Overclock Module). */
  get rewardOffers():readonly DraftOffer[]{return this.status==='reward'?expeditionRewardOffers(this.expedition):[];}
  /** Source of the pending draft, or null when the current reward is not a draft. */

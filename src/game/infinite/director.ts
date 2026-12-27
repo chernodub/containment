@@ -109,6 +109,7 @@ export class InfiniteDirector {
   update(ms: number, player: EnemyPlayerState, enemies: EnemySystem, pending: readonly Pending[]): readonly Arrival[] {
     if (ms <= 0) return NONE;
     this.elapsed += ms;
+    this.trackRoute(ms, player);
     const wave = 1 + Math.floor(this.elapsed / WAVE_MS);
     const within = this.elapsed % WAVE_MS;
     if (wave !== this.wave) {
@@ -216,6 +217,20 @@ export class InfiniteDirector {
     return variants[(roll >>> 8) % variants.length];
   }
 
+  private bearing = 0;
+  private straightMs = 0;
+  get laneHeading() { return this.straightMs >= 4000 ? this.bearing : undefined; }
+
+  private trackRoute(ms: number, player: EnemyPlayerState) {
+    const x = player.vx ?? 0, y = player.vy ?? 0;
+    const angle = Math.atan2(y, x);
+    if (Math.hypot(x, y) < 120) this.straightMs = 0;
+    else if (!this.straightMs || Math.cos(angle - this.bearing) < .94) {
+      this.bearing = angle;
+      this.straightMs = ms;
+    } else this.straightMs += ms;
+  }
+
   private heading(player: EnemyPlayerState) {
     // Aim into the marine's route. A stationary marine gets a seeded approach.
     const vx = player.vx ?? 0, vy = player.vy ?? 0;
@@ -224,6 +239,11 @@ export class InfiniteDirector {
   }
 
   private direction(index: number, count: number, player: EnemyPlayerState) {
+    // Peel one pair off every third formation, alternating the exposed flank.
+    const lane = this.laneHeading;
+    if (lane !== undefined && this.pack % 3 === 0 && index < 2 && this.phase !== 'Elite hunt') {
+      return lane + (this.pack % 2 ? 1 : -1) * (.42 + index * .24);
+    }
     const offset = (index - (count - 1) / 2) * .16;
     switch (this.phase) {
       case 'Pincer': return this.axis + (index + this.pack) % 2 * Math.PI + offset;

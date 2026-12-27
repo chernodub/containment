@@ -1,3 +1,4 @@
+import {skipSeen} from '../campaign/replay';
 import {SPECIALIZATIONS} from '../../game/combat/specializations';
 import {outfitRecap} from '../headquarters/workshop';
 import {isWeaponCard, WEAPON_BOONS} from '../../game/roguelike/weaponCards';
@@ -42,6 +43,7 @@ import {contractFor, contractIndex, CONTRACT_ENDS} from '../../game/roguelike/co
 import {junctionConsequence, runHeader} from '../../game/roguelike/shipConditions';
 import {roomBackdrop, routeVignette} from './routeVignettes';
 import {storyRoomFor} from '../../game/roguelike/storyRooms';
+import {incidentRecords,rescueSummary} from '../campaign/incidentRecords';
 import {getClosingLessons, fittedCardName, hazardCost, hazardReward, getDamageCredit, getSuitCredit, getWeaponInventory, getAbilities, getRunStats, getRoomOpening, getRouteOpening, getShipCondition} from '../gameAdapter';
 import {icon} from '../icons';
 import {boonIcon} from '../boonPresentation';
@@ -1240,7 +1242,7 @@ export function pauseScreen(game: DepthGame, renderer: DepthRenderer, active: Pa
 
 /** Destruction is only ever dispatched from the visible, explicit consent button. */
 export function destroyScreen(): string {
-  return `<section class="panel result-panel destroy-panel sector-console screen-enter">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">The passengers are alive. Overload will kill them and you. New Earth has received the warning.</p><div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
+  return `<section class="panel result-panel destroy-panel sector-console screen-enter">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">${rescueSummary} Overload kills you and all 4,111 sleeping passengers.</p>${incidentRecords}<div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
 }
 
 function resultsRunRecord(game: DepthGame) {
@@ -1400,19 +1402,24 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const recruited=legacyRig?undefined:debriefLiaison(game,fieldRecord,fieldChange);
   const earlyLoss=!complete&&game.difficulty==='standard'&&game.node.depth<6&&fieldRecord&&fieldRecord.runs>=2&&fieldRecord.bestSector<=6;
   const profile=earlyLoss?'Choose difficulty':recruited?`New expedition · ${DIVISIONS[recruited].short} liaison`:'New expedition';
+  const replay=game.campaign && !complete ? `<button id="skip-seen" class="quiet" aria-pressed="${skipSeen}">Skip seen dialogue · ${skipSeen?'On':'Off'}</button>` : '';
   const shortcut=complete?'':`<button id="retry-rig" class="secondary">${legacyRig?'Retry preset':'Quick start'}</button>`;
   const aside=debriefRecipe(game,shownStationLinks);
-  const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
+  const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}${replay}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
   const report = complete ? undefined : incomingDamageReport(game, stats);
   const dialogue=game.campaign?pauseRoomRecords(game, playback):'';
   const folded=`${report?.details??''}${dialogue}${aside?.fold??''}${goalFirst}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
+  const milestone = !game.storyRoom || game.node.depth < 10 ? '' :
+    game.campaign?.authorized || game.node.templateId === 'overload-floor'
+      ? 'Both keys turned. The relays fell before overload locked.'
+      : 'New Earth received the warning. Meridian is still on course.';
   const heading = report ? `<div class="defeat-summary">
     <header class="defeat-scene">
       ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','defeat-marine')}
       <div class="defeat-location">
         <span class="defeat-label">Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}</span>
-        <h2>Expedition Lost</h2>
+        <h2>Expedition Lost</h2>${milestone ? `<span class="defeat-label">${milestone}</span>` : ''}
       </div>
       <dl class="defeat-stats">
         <div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
