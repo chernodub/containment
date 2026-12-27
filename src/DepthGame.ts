@@ -1063,7 +1063,7 @@ export class DepthGame {
    selectedBank:crossing&&this.relayBank?(this.relayBank.x===this.relayBanks[0].x&&this.relayBank.y===this.relayBanks[0].y?'near':'far'):undefined,
    nearLaneWindup:this.relayVolley!==undefined,
    nearMeleePressure:crossing&&!this.relayBank&&this.enemies.snapshot.enemies.some(enemy=>{
-    if(enemy.health<=0||enemy.pod||enemy.type==='spitter')return false;
+    if(enemy.health<=0||enemy.pod||ranged(enemy.type))return false;
     const near=this.relayBanks[0],dx=near.x-this.siegePoint.x,dy=near.y-this.siegePoint.y;
     const along=Math.max(0,Math.min(1,((enemy.x-this.siegePoint.x)*dx+(enemy.y-this.siegePoint.y)*dy)/(dx*dx+dy*dy)));
     const intercept={x:this.siegePoint.x+dx*along,y:this.siegePoint.y+dy*along};
