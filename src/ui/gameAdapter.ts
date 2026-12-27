@@ -28,6 +28,7 @@ import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from '../game/combat/catalog
 import {deployableContact, planPowerPlacements} from '../game/abilities/AbilitySystem';
 import type {DepthGame} from '../DepthGame';
 export {startingInfiniteSector as previewInfiniteArena} from '../game/infinite/arena';
+export {readInfiniteSeedBest as getInfiniteSeedBest} from '../game/infinite/InfiniteRun';
 import type {InfiniteSnapshot, InfiniteAssists} from '../game/infinite/types';
 import type {DepthRenderer} from '../render/DepthRenderer';
 import {MUTATION_CATALOG} from '../game/roguelike/mutationCatalog';

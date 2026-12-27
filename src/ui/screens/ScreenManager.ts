@@ -27,7 +27,7 @@ import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import type {HitConfirmation} from '../hud/HitConfirmation';
 import type {RigId} from '../../game/abilities/contract';
 import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './infinite';
-import {getHeadquartersReturn, isExpeditionWon, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
+import {getHeadquartersReturn, isExpeditionWon, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, getInfiniteSeedBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
 import {el} from '../shell';
 import {syncFullscreenControls} from '../fullscreen';
 import {icon} from '../icons';
@@ -108,7 +108,7 @@ export function createScreens(context: ScreenContext) {
     if (cue === 'hover') { if (hasAudioDirector(audio)) audio.playUi(cue); }
     else playUiCue(audio, cue);
   });
-  const setup = new InfiniteSetup();
+  const setup = new InfiniteSetup((seed, assists) => getInfiniteSeedBest(storage, seed, assists));
   let difficultyOpen = false;
   let campaign = false;
   let pendingDifficulty = '';

@@ -26,6 +26,7 @@ export function readInfiniteBest(storage: StorageLike | null) {
 
 const HISTORY_KEY = 'containment.infinite.history.v1';
 type RecordEntry = { seed: number; mask: number; ms: number };
+const assistMask = ({ autoFire, autoCast }: InfiniteAssists) => Number(autoFire) + 2 * Number(autoCast);
 
 function readHistory(storage: StorageLike | null): RecordEntry[] {
   const raw = storage?.getItem(HISTORY_KEY);
@@ -36,6 +37,13 @@ function readHistory(storage: StorageLike | null): RecordEntry[] {
   return data.slice(0, 64).filter(entry => entry && Number.isInteger(entry.seed)
     && entry.seed > 0 && entry.seed <= 0x7fffffff && Number.isInteger(entry.mask)
     && entry.mask >= 0 && entry.mask <= 3 && Number.isSafeInteger(entry.ms) && entry.ms > 0);
+}
+
+export function readInfiniteSeedBest(storage: StorageLike | null, seed: number, assists: InfiniteAssists) {
+  const mask = assistMask(assists);
+  try {
+    return (readHistory(storage).find(entry => entry.seed === seed && entry.mask === mask)?.ms ?? 0) / 1000;
+  } catch { return 0; }
 }
 
 /** All clocks below advance only while playing. The deck, threats and drafts use independent rolls. */
@@ -84,7 +92,7 @@ export class InfiniteRun {
   finish(seconds: number, best: number, storage: StorageLike | null) {
     const ms = Math.round(seconds * 1000);
     // The legacy overall time has no provenance. Only classify completed runs.
-    const mask = Number(this.usedAssists.autoFire) + 2 * Number(this.usedAssists.autoCast);
+    const mask = assistMask(this.usedAssists);
     const matches = (entry: RecordEntry) => entry.seed === this.seed && entry.mask === mask;
     this.seedBest = seconds;
     try {

@@ -406,6 +406,12 @@
 #infinite-setup #infinite-map svg {
   height: 48px;
 }
+#infinite-setup .infinite-seed-best {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 #infinite-setup #infinite-map path {
   fill: #174638;
 }
@@ -466,6 +472,6 @@
     flex-wrap: wrap;
   }
   #overlay #infinite-setup #infinite-map {
-    min-width: 215px;
+    min-width: 290px;
   }
 }

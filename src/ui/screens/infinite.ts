@@ -55,7 +55,7 @@ function rigCard(rig: RigId, index: number, selected: RigId): string {
 }
 
 /** Show the starting sector using its generated cover and spawn point. */
-function arenaPreview(seed: number): string {
+function arenaPreview(seed: number, best: number): string {
   const {boundary, voids, width, height, spawn, name, obstacles} = previewInfiniteArena(seed);
   const polygon = (points: readonly {x:number;y:number}[]) => 'M' + points.map(p => `${p.x},${p.y}`).join(' ') + 'Z';
   const outline = boundary ? polygon(boundary) : `M0 0H${width}V${height}H0Z`;
@@ -63,10 +63,15 @@ function arenaPreview(seed: number): string {
     <path d="${outline}${(voids ?? []).map(polygon).join('')}" fill="#17303d" fill-rule="evenodd" stroke="currentColor" stroke-width="12"/>
     ${obstacles.map(r => `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="#73929f"/>`).join('')}
     <circle cx="${spawn.x}" cy="${spawn.y}" r="22" fill="currentColor" />
-  </svg><span><small>Starting area</small><strong>${escapeHtml(name)}</strong></span>`;
+  </svg><span><small>Starting area</small><strong>${escapeHtml(name)}</strong></span>
+    <span class="infinite-seed-best" title="Best time on this seed with the selected assists">
+      <small>Seed best</small><strong>${best ? survivalTime(best) : '––:––'}</strong>
+    </span>`;
 }
 
 export class InfiniteSetup {
+  constructor(private readonly bestForSeed: (seed: number, assists: InfiniteAssists) => number) {}
+
   open = false;
   private rig: RigId = 'breacher';
   private seed = '';
@@ -106,7 +111,6 @@ export class InfiniteSetup {
   }
 
   bind(root: HTMLElement, play: (cue: UiCue) => void, deploy: (rig: RigId, seed: number, assists: InfiniteAssists) => void) {
-    bindAssists(root, value => {this.assists = value; play('toggle');});
     const form = root.querySelector<HTMLFormElement>('#infinite-setup')!;
     const seed = form.querySelector<HTMLInputElement>('#infinite-seed')!;
     const begin = form.querySelector<HTMLButtonElement>('#infinite-begin')!;
@@ -133,8 +137,10 @@ export class InfiniteSetup {
       error.textContent = valid ? '' : 'Enter a whole number from 1 to 2147483647.';
       begin.disabled = !valid;
       daily.setAttribute('aria-pressed',String(this.seed === dailySeed()));
-      preview.innerHTML = valid ? arenaPreview(Number(this.seed)) : '';
+      const value = Number(this.seed);
+      preview.innerHTML = valid ? arenaPreview(value, this.bestForSeed(value, this.assists)) : '';
     };
+    bindAssists(root, value => {this.assists = value; updateSeed(); play('toggle');});
     seed.addEventListener('input', updateSeed);
     seed.addEventListener('focus', () => seed.select());
     form.querySelector('#infinite-shuffle')!.addEventListener('click', () => {seed.value = String(randomArenaSeed());updateSeed();play('reroll');});
