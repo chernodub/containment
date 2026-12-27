@@ -86,14 +86,14 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     const audioWait = startup.audioWait(audioPreferences.muted || !audioPreferences.master);
     let renderer: DepthRenderer;
     try {
-        const [{DepthRenderer}] = await Promise.all([
+        const [{DepthRenderer}, pickupTemplates] = await Promise.all([
             import('../render/DepthRenderer'),
             preloadAssets(fraction => startup.assets('models', fraction), assetRenderer),
             prepareInterface(fraction => startup.assets('art', fraction)),
             audio.preload(fraction => startup.assets('audio', fraction), audioWait.skip).finally(audioWait.close),
         ]);
         startup.report(30, 'Preparing graphics', 'Building the ship and its lighting…');
-        renderer = new DepthRenderer(el('world') as HTMLCanvasElement, assetRenderer);
+        renderer = new DepthRenderer(el('world') as HTMLCanvasElement, assetRenderer, pickupTemplates);
         configureIntegratedRenderer(renderer);
     } catch (error) {
         audioWait.close();

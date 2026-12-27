@@ -282,7 +282,7 @@ export class DepthRenderer {
  private plasmaMesh:T.InstancedMesh;
  private projectileMeshes:T.InstancedMesh[];
  private dummy=new T.Object3D();private buildLooks=new BuildLooks();private buildSignature?:BuildSignature;private lookHot=new T.Color();
- private pickupInstances=new PickupInstances();
+ private readonly pickupInstances:PickupInstances;
  private colliderDebug=false;
  setColliderDebug(visible:boolean){this.colliderDebug=visible;showIncidentColliders(this.world,visible);}
  private warning=new T.Group();private poolMeshes=new Map<number,T.Mesh<T.BufferGeometry,AcidPoolMaterial>>();private menuActors=new T.Group();private menuMarine=marine();private menuAlien=alien('brute');private lastMenu=false;private menuThreatClock=0;
@@ -291,7 +291,8 @@ export class DepthRenderer {
  private readonly floorChoiceMarkers=new FloorChoiceMarkers();
  private readonly siegeBoundary=new SiegeBoundary(UNIT);
  readonly frameQueue:CombatFrameQueue;
- constructor(readonly canvas:HTMLCanvasElement,assetRenderer?:T.WebGLRenderer){
+ constructor(readonly canvas:HTMLCanvasElement,assetRenderer?:T.WebGLRenderer,pickupTemplates?:T.Group){
+  this.pickupInstances=new PickupInstances(pickupTemplates);
   this.renderer=assetRenderer??new T.WebGLRenderer({canvas,antialias:false,alpha:false,stencil:true});
   this.frameQueue=new CombatFrameQueue(this.renderer.getContext() as WebGL2RenderingContext);
   // Scene roots remain identity; only moving descendants compose local matrices.

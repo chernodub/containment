@@ -23,22 +23,23 @@ export class PickupInstances {
   private disposed = false;
 
   private ready?:Promise<void>;
-  private templates?:T.Group;
   private low=false;
 
-  constructor() {
+  constructor(private templates?:T.Group) {
     this.root.name = 'pickup-instances';
     this.root.matrixAutoUpdate = false;
   }
 
   prepare(renderer:T.WebGLRenderer, register:(root:T.Group)=>void) {
-    return this.ready??=loadPickupModels(renderer).then(templates=>{
-      this.templates=templates;
-      if(this.disposed){this.releaseTemplates();return;}
-      this.populate(templates);
-      this.setLow(this.low);
-      register(this.root);
-    }).catch(error=>{this.ready=undefined;throw error;});
+    return this.ready??=this.prepareDraws(renderer,register).catch(error=>{this.ready=undefined;throw error;});
+  }
+
+  private async prepareDraws(renderer:T.WebGLRenderer,register:(root:T.Group)=>void) {
+    this.templates??=await loadPickupModels(renderer);
+    if(this.disposed){this.releaseTemplates();return;}
+    this.populate(this.templates);
+    this.setLow(this.low);
+    register(this.root);
   }
 
   private populate(templates:T.Group) {
