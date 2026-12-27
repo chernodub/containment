@@ -83,18 +83,30 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     // Let the browser and OS choose the adapter on multi-GPU desktops.
     try {assetRenderer=new WebGLRenderer({canvas:el('world') as HTMLCanvasElement,antialias:false,alpha:false,stencil:true});}
     catch {fail('3D graphics unavailable', 'Open this game in a browser with WebGL 2 enabled.');throw new Error('WebGL renderer unavailable');}
+    const skipAudio = document.createElement('button');
+    skipAudio.textContent = 'Continue while sound loads';
+    let offerTimer = 0;
+    const continueQuietly = new Promise<void>(resolve => {
+        if (audioPreferences.muted || !audioPreferences.master) return resolve();
+        skipAudio.onclick = () => resolve();
+        offerTimer = window.setTimeout(() => el('asset-detail').after(skipAudio), 3500);
+    });
     let renderer: DepthRenderer;
     try {
         const [{DepthRenderer}] = await Promise.all([
             import('../render/DepthRenderer'),
             preloadAssets(fraction => startup.assets('models', fraction), assetRenderer),
             prepareInterface(fraction => startup.assets('art', fraction)),
-            audio.preload(fraction => startup.assets('audio', fraction)),
+            audio.preload(fraction => startup.assets('audio', fraction), continueQuietly).finally(() => {
+                clearTimeout(offerTimer);
+                skipAudio.remove();
+            }),
         ]);
         startup.report(30, 'Preparing graphics', 'Building the ship and its lighting…');
         renderer = new DepthRenderer(el('world') as HTMLCanvasElement, assetRenderer);
         configureIntegratedRenderer(renderer);
     } catch (error) {
+        clearTimeout(offerTimer);
         audio.destroy();
         assetRenderer.dispose();
         fail('Loading interrupted', 'The game could not finish loading. Check your connection and try again.');
