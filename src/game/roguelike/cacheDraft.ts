@@ -1,7 +1,7 @@
 import { isRecall, type Launch, type StarterGroup } from './launch';
 import { LEGEND_IDS, LEGENDS, isLegend } from './legends';
 import { WEAPON_CARDS, isWeaponCard, weaponCacheAt } from './weaponCards';
-import { RARE_GRAVITY_EDITION, REBALANCE_EDITION, WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
+import { ACTION_EDITION, RARE_GRAVITY_EDITION, REBALANCE_EDITION, WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
 /**
  * Division Protocol draft engine: what a Cache, Logistics drop or Overclock Module offers.
  *
@@ -919,7 +919,7 @@ export const openingDivision = (core: unknown): CoreDivisionId | undefined =>
 /** All standalone, standard first picks. Reserve the recalled slot before
  * presenting a choice, since the two cards are installed atomically. */
 export function draftStartingCache(seed: number, build: BuildState, group: StarterGroup = 'random', launch?: Launch,
-  liaison?: CoreDivisionId, openingCore?: AbilityId): readonly DraftOffer[] {
+  liaison?: CoreDivisionId, openingCore?: AbilityId, edition: StationEdition = STATION_CATALOG_EDITION): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid starting draft');
   const reserved = isRecall(launch) ? ABILITY_CATALOG[launch].slot : undefined;
   const pool = [
@@ -932,6 +932,12 @@ export function draftStartingCache(seed: number, build: BuildState, group: Start
     while (picks.length < 3 && pool.length) {
       const [card] = pool.splice(Math.floor(random() * pool.length), 1);
       picks.push({...card, tier: 0});
+    }
+    // Keep the original three draws whenever one already teaches a new control.
+    const action = (card: OfferBase) => card.ability && card.slot !== 'dash';
+    if (edition >= ACTION_EDITION && !picks.some(action)) {
+      const choices = pool.filter(action);
+      if (choices.length) picks[2] = {...choices[Math.floor(random() * choices.length)], tier: 0};
     }
     return Object.freeze(picks);
   }

@@ -163,7 +163,7 @@ function rollRewardSpreads(expedition:Expedition,legacyLateSpread=false,catalog:
     const supportForms=roll>=(run.supportDraftFromRoll??Infinity);
     const offers=starting
       ? run.starterGroup
-        ? draftStartingCache(seed,build,run.starterGroup,run.launch,run.liaison,run.openingCore)
+        ? draftStartingCache(seed,build,run.starterGroup,run.launch,run.liaison,run.openingCore,dealEdition(run))
         : legacyStartingCache(seed,build,excluded,run.liaison,run.openingCore)
       : draftCache(build,{seed,cacheSeed,depth:node.depth,weapon:expedition.resources.weapon,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
     const plainModule=roll<(run.moduleDraftFromRoll??Infinity);
