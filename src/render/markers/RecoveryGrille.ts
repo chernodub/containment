@@ -1,3 +1,4 @@
+import {clipExpeditionLane, type ExpeditionGeometry} from '../../game/world/expeditionGeometry';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -113,7 +114,24 @@ export class RecoveryGrille {
 
   get warmupMeshes() { return [this.frame, this.bars, this.notch, ...this.seals]; }
 
-  update(pose: GrillePose | undefined, time: number, lowGuard = false) {
+  private fitted?: {deck: ExpeditionGeometry; x: number; y: number; angle: number; scale: number};
+
+  private reserveScale(deck: ExpeditionGeometry, {x, y, angle}: GrillePose) {
+    const cached = this.fitted;
+    if (cached && cached.deck === deck && cached.x === x && cached.y === y && cached.angle === angle) return cached.scale;
+    // Sweep the full piston half-width along local Z, including both end caps.
+    const half = 1.848 * 32;
+    let scale = 1;
+    for (const side of [-1, 1]) {
+      const end = {x: x - side * half * Math.sin(angle), y: y + side * half * Math.cos(angle)};
+      const {point, blocked} = clipExpeditionLane(deck, {x, y}, end, 9);
+      if (blocked) scale = Math.min(scale, Math.hypot(point.x - x, point.y - y) / half);
+    }
+    this.fitted = {deck, x, y, angle, scale};
+    return scale;
+  }
+
+  update(pose: GrillePose | undefined, time: number, lowGuard = false, deck?: ExpeditionGeometry) {
     this.frame.visible = !!pose && pose.state !== 'entered';
     if (!pose || !this.frame.visible) return;
     const age = Math.max(0, time - pose.changedAt);
@@ -132,7 +150,7 @@ export class RecoveryGrille {
     const duration = pose.cut ? 3 : guardian ? 0 : 2;
     const lift = closed && duration ? 1 - T.MathUtils.smoothstep(age, duration - .22, duration)
       : guardian ? 1 : T.MathUtils.smoothstep(age, 0, .13);
-    this.frame.scale.set(1, lowGuard ? .55 : 1, Math.max(1, (pose.escorts ?? 2) / 2));
+    this.frame.scale.set(1, lowGuard ? .55 : 1, guardian && deck ? this.reserveScale(deck, pose) : Math.max(1, (pose.escorts ?? 2) / 2));
     this.frame.position.set(pose.x / 32, -.57 * (1 - lift) * this.frame.scale.y, pose.y / 32);
     this.frame.rotation.y = -pose.angle;
     this.bars.position.y = -.378 * (1 - lock) - .052 * settle;

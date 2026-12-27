@@ -181,7 +181,7 @@ export function visitHostileWarnings(game: DepthGame, visit: HostileWarningVisit
     const maximum = enemy.chargeWarningLength ?? chargeReach(enemy.type);
     warningTo.x = enemy.x + dx*maximum;
     warningTo.y = enemy.y + dy*maximum;
-    const {point} = game.clipHostileLane(enemy, warningTo, enemy.radius, true);
+    const {point} = game.clipHostileLane(enemy, warningTo, enemy.radius, true, enemy.id);
     visit(enemy.x, enemy.y, enemy.radius, point.x, point.y);
   }
   for (const p of game.pools) if (p.mortarOwner && p.warning > 0) visit(p.x, p.y, p.radius, p.x, p.y);

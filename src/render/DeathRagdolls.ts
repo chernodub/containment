@@ -1,3 +1,4 @@
+import {fitSkinBounds} from './ActorSkeletonScheduling';
 import {LooseParts} from './damage/LooseParts';
 import type {InfiniteWorld} from './world/InfiniteWorld';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
@@ -1390,6 +1391,19 @@ export class DeathRagdolls {
   if(r.whole&&r.family!=='marine'){
    const y=restingSkinFloor(r.model.root);
    if(Number.isFinite(y))r.support.y=y;
+  }
+  // The marine uses a different skin layout from the compressed creatures.
+  // Refine only the height once, retaining the original pit probe location
+  // and the independent support of shattered fragments.
+  if(r.whole&&r.family==='marine'){
+   this.bounds.makeEmpty();
+   for(const child of r.model.root.children)child.traverseVisible(node=>{
+    if(!(node instanceof T.SkinnedMesh)||node.geometry.hasAttribute('identityRole'))return;
+    const material=node.material;
+    if(Array.isArray(material)?material.every(m=>!m.visible||m.opacity===0):!material.visible||material.opacity===0)return;
+    fitSkinBounds(node,this.bounds);
+   });
+   if(!this.bounds.isEmpty())r.support.y=this.bounds.min.y;
   }
   // Reach the deck even when the terminal skin is embedded, staying below overhead fixtures.
   r.supportLift=T.MathUtils.clamp(r.rootPosition.y+.25-r.support.y,.25,1.1);

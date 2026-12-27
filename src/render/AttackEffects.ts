@@ -232,6 +232,8 @@ else{
   float focus=primary ? 1. : (tm.z>.5 ? .79 : .51);
   fill=max(fill,inside*(.036+.052*advance+.044*charge*focus)*warningFillScale);
   if(lane){
+   // Keep the locked shot connected between moving streaks.
+   if(sz.z>0.)core=max(core,.36*inside*(1.-smoothstep(.028,.083,abs(q.y))));
    laneBoundary=min(laneBoundary,boundary);
    laneFocus=max(laneFocus,focus);
    vec4 lead=warningOrigin[leader],extent=warningSize[leader];
@@ -1235,6 +1237,8 @@ export class AttackEffects {
     const shape = this.warningMarineShape;
     shape.kind = kind === 1 ? 'line' : 'cone'; shape.range = kind === 1 ? length : radius; shape.width = radius * 2; shape.halfAngle = arc;
     const hits = kind === 0 ? Math.hypot(marineX - x, marineZ - z) <= radius + marineRadius : meleeStrikeContains(shape, x, z, angle, marineX, marineZ, marineRadius);
+    // Lines have no cone angle. Use that component for the per-shot crossing flag.
+    if (kind === 1) this.warningSizes[i].z = !outlineOnly && hits && family === 'spitter' ? 1 : 0;
     const previous = this.primaryWarning.value;
     if (!outlineOnly && hits && (previous < 0 || remaining / 1000 < this.warningTimes[previous].y)) this.primaryWarning.value = i;
     const reach = radius + .14, endX = x + (kind === 1 ? Math.cos(angle) * length : 0), endZ = z + (kind === 1 ? Math.sin(angle) * length : 0);
@@ -1391,7 +1395,7 @@ export class AttackEffects {
         this.warningTo.y = enemy.y + Math.sin(angle) * maximum;
         // A barrier can appear or break after a volley locks. The world
         // overlay and the HUD use the same live collision query.
-        const {point} = game ? game.clipHostileLane(this.warningFrom, this.warningTo, radius, charge) :
+        const {point} = game ? game.clipHostileLane(this.warningFrom, this.warningTo, radius, charge, enemy.id) :
           clipExpeditionLane(charge ? geometry : airspace(geometry), this.warningFrom, this.warningTo, radius);
         shape.length = Math.hypot(point.x - enemy.x, point.y - enemy.y) / 32;
       }

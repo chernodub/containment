@@ -10,6 +10,7 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {prepareFlatActorSkin} from './ActorFlatSkin';
 import {authorActorRegions} from './ActorRegions';
+import {decodePickupModels} from './PickupModels';
 export const ASSET_NAMES=['marine','dretch','basilisk','marauder','dragoon','tyrant','pistol','rifle','shotgun','plasma','rocket','brood-pod','matron','brute',...BROOD_SPECIES] as const;
 export type AssetName=typeof ASSET_NAMES[number];
 const rigAssets: Record<BroodRig, AssetName> = {
@@ -82,8 +83,23 @@ export async function preloadAssets(progress:(fraction:number)=>void=()=>{},rend
  assetDirectory=ktx?'assets/models/':'assets/models/plain/';
  if(ktx)loader.setKTX2Loader(ktx);
  // Four concurrent transfers keep startup responsive on slower connections.
- const queue=[...ASSET_NAMES];try{await Promise.all(Array.from({length:4},async()=>{while(queue.length){const name=queue.shift()!;await loadAsset(name,loader);progress(++completed/ASSET_NAMES.length);}}));}finally{ktx?.dispose();}
+ // Decode the pickup atlas with the actor workers while they are still alive.
+ // The scene passes to PickupInstances, which owns its textures and disposal.
+ const queue:Array<AssetName|'pickups'>=[...ASSET_NAMES,'pickups'];
+ const total=queue.length;
+ let pickups:T.Group|undefined;
+ try{
+  await Promise.all(Array.from({length:4},async()=>{
+   while(queue.length){
+    const name=queue.shift()!;
+    if(name==='pickups')pickups=await decodePickupModels(loader);
+    else await loadAsset(name,loader);
+    progress(++completed/total);
+   }
+  }));
+ }finally{ktx?.dispose();}
  await physics;
+ return pickups;
 }
 export function instantiateAsset(name:AssetName){
  const asset=templates.get(name);if(!asset)throw new Error(`Asset ${name} was not loaded`);

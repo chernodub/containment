@@ -57,8 +57,10 @@ function installLab(speciesRigs){
   c.position.set(...view.eye);c.lookAt(...view.focus);c.updateProjectionMatrix();c.updateMatrixWorld();
   r.scene.traverse(o=>{if(o.isDirectionalLight||o.isHemisphereLight||o.isAmbientLight){lights.push([o,o.intensity]);o.intensity*=view.fill;}});
   const env=r.scene.environmentIntensity;r.scene.environmentIntensity=env*view.fill;
-  for(const s of view.subjects)if(s.model)s.model.root.visible=true;
+  const visibility=view.subjects.flatMap(s=>s.model?[[s.model.root,s.model.root.visible]]:[]);
+  for(const [root] of visibility)root.visible=true;
   try{return draw.apply(this,args);}finally{
+   for(const [root,visible] of visibility)root.visible=visible;
    for(const [light,value] of lights)light.intensity=value;r.scene.environmentIntensity=env;
    Object.assign(c,{fov:saved.fov,zoom:saved.zoom,near:saved.near,far:saved.far,aspect:saved.aspect});c.position.copy(saved.p);c.quaternion.copy(saved.q);c.updateProjectionMatrix();c.updateMatrixWorld();
   }
@@ -76,17 +78,18 @@ function installLab(speciesRigs){
   const torso=bones.find(b=>bare(b.name)===TORSO[anatomy]);if(!torso)throw Error(`No ${TORSO[anatomy]} torso bone on ${family}`);
   return {model,torso,head:bones.find(b=>bare(b.name)===(anatomy==='viper'?'headCrest':'head'))??torso,limbs:bones.filter(b=>LIMB[anatomy].test(bare(b.name)))};
  }
- // A detached plate keeps its vertices in the original shared buffers.
- // Sample only the indices the current draw still owns.
- const samples=new WeakMap();
- function skinSamples(g){
-  let selected=samples.get(g);if(selected)return selected;
-  const n=g.getAttribute('position').count,used=new Uint8Array(n);
-  if(g.index)for(let i=0;i<g.index.count;i++)used[g.index.getX(i)]=1;
-  else used.fill(1);
-  selected=[];const stride=Math.max(1,Math.floor(n/2500));
-  for(let i=0;i<n;i+=stride)if(used[i])selected.push(i);
-  samples.set(g,selected);return selected;
+ // Cuts share position buffers with the intact skin. Preserve the sample
+ // stride across cuts, but only count vertices still used by drawn triangles.
+ const masks=new WeakMap();
+ function drawn(g,n){
+  const index=g.index,{start,count}=g.drawRange,end=Math.min(start+count,index?.count??n);
+  if(!index&&start===0&&end===n)return null;
+  const old=masks.get(g);
+  if(old&&old.index===index&&old.version===index?.version&&old.start===start&&old.end===end)return old.mask;
+  const mask=new Uint8Array(n);
+  for(let i=start;i<end;i++)mask[index?index.getX(i):i]=1;
+  masks.set(g,{index,version:index?.version,start,end,mask});
+  return mask;
  }
  /** Lowest rendered skin point: every visible skinned mesh, at most ~2500 CPU-skinned vertices each. */
  function lowest(model,point){
@@ -94,8 +97,9 @@ function installLab(speciesRigs){
   model.root.traverseVisible(o=>{
    if(!o.isSkinnedMesh)return;
    const materials=Array.isArray(o.material)?o.material:[o.material];if(materials.every(m=>!m.visible||m.opacity===0))return;
-   const roles=o.geometry.getAttribute('identityRole');
-   for(const i of skinSamples(o.geometry)){if(roles&&roles.getX(i)>0)continue;const y=o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld).y;if(y<low)low=y;}
+   const n=o.geometry.getAttribute('position').count,stride=Math.max(1,Math.floor(n/2500)),roles=o.geometry.getAttribute('identityRole');
+   const mask=drawn(o.geometry,n);
+   for(let i=0;i<n;i+=stride){if((mask&&!mask[i])||(roles&&roles.getX(i)>0))continue;const y=o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld).y;if(y<low)low=y;}
   });
   return low;
  }
@@ -208,12 +212,18 @@ function installLab(speciesRigs){
     if(f===0)Object.assign(origin,{x:rows[0].mean[0],z:rows[0].mean[2]});
     if(plan?.includes(f)){
      const cell=()=>{const c=document.createElement('canvas');c.width=CELL_W;c.height=CELL_H;return c;},source=r.renderer.domElement;
-     d.refresh();const real=cell();real.getContext('2d').drawImage(source,0,0,CELL_W,CELL_H);cells.game.push(real);
-     view={...camera.at(f),subjects};const hud=r.hudScene.visible;r.hudScene.visible=false;
-     try{d.refresh();const close=cell();close.getContext('2d').drawImage(source,0,0,CELL_W,CELL_H);cells.lab.push(close);}finally{view=null;r.hudScene.visible=hud;}
+     // step() has already drawn the game. A refresh also resynchronizes the
+     // actors, which can change the pose used to start the next death.
+     const real=cell();real.getContext('2d').drawImage(source,0,0,CELL_W,CELL_H);cells.game.push(real);
+     const cursor=random;
+     view={...camera.at(f),subjects};
+     try{
+      r.post.render(0);
+      const close=cell();close.getContext('2d').drawImage(source,0,0,CELL_W,CELL_H);cells.lab.push(close);
+     }finally{view=null;random=cursor;}
     }
     // Stop once every body has been motionless for a while.
-    if(spec.kind!=='hits'&&spec.kind!=='live'&&marks.kills.length===subjects.length&&f>marks.kills.at(-1).frame+60&&frames.length>50){
+    if((!plan||f>=plan.at(-1))&&spec.kind!=='hits'&&spec.kind!=='live'&&marks.kills.length===subjects.length&&f>marks.kills.at(-1).frame+60&&frames.length>50){
      const then=frames[f-45];if(rows.every((row,i)=>row&&then[i]&&Math.hypot(...row.mean.map((v,k)=>v-then[i].mean[k]))<.004&&angle(row.q,then[i].q)<.4))break;
     }
    }
@@ -361,8 +371,7 @@ function installLab(speciesRigs){
  }
  const pack=data=>data.frames.map(rows=>rows.map(row=>row&&[...row.torso,...row.mean,row.low,...row.q,...row.limbs.flat()]));
 
- async function study(spec,{seed,tier,count}){
-  const data=await run(spec,{seed,tier}),control=spec.kind==='hits'?await run(spec,{seed,tier,still:true}):null;
+ function summarize(spec,data,control,tier){
   const summary={id:spec.id,kind:spec.kind,family:spec.family??'mixed',cause:spec.wall?'wall':spec.weapon??spec.kind,tier,shots:data.marks.shots.length};
   if(spec.kind==='hits'){summary.blows=blowMetrics(spec,data,control);summary.zero=summary.blows.find(b=>!b.missed)?.first??0;}
   else{
@@ -374,13 +383,23 @@ function installLab(speciesRigs){
    });
    summary.zero=Math.min(...summary.bodies.map(b=>b.frames.kill));summary.overflow=data.overflow;
   }
-  const plan=chooseFrames(spec,data,summary,spec.kind==='hits'?Math.max(24,count):count),camera=makeCamera(spec,data,plan);
-  const shot=await run(spec,{seed,tier,plan,camera});
-  // The picture pass repeats the measured pass; any difference means the build is not repeatable.
-  const a=pack(data),b=pack(shot);let drift=0;
-  a.slice(0,b.length).forEach((rows,f)=>rows.forEach((row,i)=>{if(row)for(let k=0;k<7;k++)drift=Math.max(drift,Math.abs(row[k]-(b[f][i]?.[k]??Infinity)));}));
+  return summary;
+ }
+
+ async function study(spec,{seed,tier,count}){
+  // Use the first pass only to frame the camera and select the time samples.
+  // Piles can settle differently on replay. The visible pose, metrics, and
+  // exported trajectory must describe the very same run.
+  const scout=await run(spec,{seed,tier}),control=spec.kind==='hits'?await run(spec,{seed,tier,still:true}):null;
+  const plan=chooseFrames(spec,scout,summarize(spec,scout,control,tier),spec.kind==='hits'?Math.max(24,count):count);
+  const camera=makeCamera(spec,scout,plan),data=await run(spec,{seed,tier,plan,camera});
+  const summary=summarize(spec,data,control,tier);
+  const a=pack(scout),b=pack(data);let drift=0;
+  a.slice(0,b.length).forEach((rows,f)=>rows.forEach((row,i)=>{if(!!row!==!!b[f][i])drift=Infinity;else if(row)for(let k=0;k<7;k++)drift=Math.max(drift,Math.abs(row[k]-(b[f][i]?.[k]??Infinity)));}));
   summary.repeatDriftM=round(drift,4)??'body lost';
-  return {summary,plan,lab:strip(spec,data,plan,shot.cells.lab,camera,summary,tier),game:strip(spec,data,plan,shot.cells.game,null,summary,tier),
+  if(a.length!==b.length)summary.pictureFrames={scout:a.length,pictured:b.length};
+  if(summary.repeatDriftM!==0||summary.pictureFrames)summary.pictureWarning='Replay differed from the camera scout. Measurements follow the pictured pass.';
+  return {summary,plan,lab:strip(spec,data,plan,data.cells.lab,camera,summary,tier),game:strip(spec,data,plan,data.cells.game,null,summary,tier),
    trace:data.frames.map((rows,f)=>({f,bodies:rows.map(row=>row&&{torso:row.torso.map(v=>round(v,4)),mean:row.mean.map(v=>round(v,4)),low:round(row.low,4),q:row.q.map(v=>round(v,4)),limbs:row.limbs.map(q=>q.map(v=>round(v,3)))})}))};
  }
 
@@ -457,6 +476,7 @@ try{
    try{result=await page.evaluate(([spec,o])=>window.__bodyLab.study(spec,o),[spec,{seed,tier,count:frames}]);}
    catch(error){errors.push(`${spec.id}: ${error.message}`);console.error(`[bodylab] ${spec.id} failed: ${error.message}`);continue;}
    const {summary,lab,game,trace,plan}=result;summaries.push(summary);
+   if(summary.pictureWarning)console.warn(`[bodylab] ${spec.id}: ${summary.pictureWarning}`);
    await writeFile(resolve(outDir,`${spec.id}.png`),Buffer.from(lab,'base64'));await writeFile(resolve(outDir,`${spec.id}.game.png`),Buffer.from(game,'base64'));
    await writeFile(resolve(outDir,`${spec.id}.json`),JSON.stringify({summary,cells:plan,trace}));console.log(`[bodylab] ${spec.id} ${((Date.now()-started)/1000).toFixed(1)}s drift ${summary.repeatDriftM}`);
   }

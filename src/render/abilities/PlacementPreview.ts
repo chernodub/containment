@@ -11,7 +11,7 @@ export type PlacementPreviewState = {
   y: number;
   angle: number;
   valid: boolean;
-  /** Pointer presence alone stays idle; only a held placement key or denial emphasizes it. */
+  /** Walls show their fitted span on hover. Circular powers stay quiet until aimed. */
   intent?: 'idle' | 'aiming' | 'denied';
   reason?: string;
   points?: readonly PlacementPreviewPoint[];
@@ -60,10 +60,16 @@ void main(){
  // fray the inner lip but never extend the promised reach by a pixel.
  bool wall=data.x>.5;
  float r=length(p);
- vec2 remaining=(1.-abs(p))/max(fwidth(p),vec2(.0001));
+ vec2 pixel=max(fwidth(p),vec2(.0001));
+ vec2 remaining=(1.-abs(p))/pixel;
  float depth=wall?min(remaining.x,remaining.y):(1.-r)/max(fwidth(r),.0001);
- bool idle=data.w<.4&&data.y>.5;
- if(depth<0.||depth>16.&&!(wall&&idle)&&(data.y>.5||length(symbol)>.34))discard;
+ // The wall can slide sideways to clear a blocker. Its centre may be
+ // nowhere near the cursor. Keep both caps and a small hollow diamond
+ // on the projected native span, even before the instant F press.
+ vec2 offset=abs(p)/pixel;
+ float centre=offset.x+offset.y;
+ bool fitted=wall&&data.y>.5;
+ if(depth<0.||depth>16.&&!(fitted&&centre<10.)&&(data.y>.5||length(symbol)>.34))discard;
  // Spatial grain follows the placement. Smooth waves move through the
  // material without reseeding the surface as the pointer travels.
  float along=wall?p.x*2.37:dot(p,vec2(.67,1.2));
@@ -91,32 +97,14 @@ void main(){
    lip=band(at-lift,1.+.69*grain)*(.29+.71*glint);
  }
  float wash=(1.-smoothstep(1.,7.+7.*hot,depth))*(.21+.53*glint)*grain;
- if(idle){
-   // A passive mouse hover should never box in the fight. A few chips
-   // mark the span, with a precise outline reserved for deliberate aim.
-   float trace;
-   if(wall){
-     float u=p.x;
-     float end=abs(u);
-     float drift=.12*sin(12.*u-time*1.6)+.08*sin(u*33.+1.4);
-     float breakage=smoothstep(.03,.91,.54*sin(13.*u+time*.88)+.34*chisel+.41*glint);
-     float ends=smoothstep(.70,.963,end);
-     float feather=1.-smoothstep(.083,.32+.44*grain,abs(p.y-drift));
-     float tip=1.-smoothstep(.023,.246,abs(p.y-drift-(.43+.22*chisel)*u*ends));
-     float shoulder=smoothstep(.33,.86,end);
-     float face=(.34+.66*hot)*feather*(.15+.81*breakage)*shoulder;
-     trace=max(face,ends*(.37*feather+tip*(.58+.42*hot)));
-     trace=max(trace,lip*breakage*shoulder*.57);
-   }else{
-     // Uncommitted napalm sheds embers while the pylon leaks sparks.
-     // Space the tips at varying depths so they don't describe a dashed rim.
-     float breath=.5+.5*sin(p.x*8.6+p.y*5.4+1.6*wave-time*.75);
-     float fleck=smoothstep(.47,.91,.46*breath+.49*grain+.21*glint);
-     float sweep=depth-4.9-2.65*chisel-2.12*wave;
-     float curl=band(sweep,data.z<3.5?1.+1.47*hot:.86);
-     float spark=band(sweep-2.6+1.44*wave,.73)*glint;
-     trace=max(max(curl,spark)*fleck,wash*(.09+.38*fleck));
-   }
+ if(!wall&&data.w<.4&&data.y>.5){
+   // Uncommitted napalm sheds embers while the pylon leaks sparks.
+   float breath=.5+.5*sin(p.x*8.6+p.y*5.4+1.6*wave-time*.75);
+   float fleck=smoothstep(.47,.91,.46*breath+.49*grain+.21*glint);
+   float sweep=depth-4.9-2.65*chisel-2.12*wave;
+   float curl=band(sweep,data.z<3.5?1.+1.47*hot:.86);
+   float spark=band(sweep-2.6+1.44*wave,.73)*glint;
+   float trace=max(max(curl,spark)*fleck,wash*(.09+.38*fleck));
    if(trace<.025)discard;
    gl_FragColor=vec4(mix(color,vec3(1.,.94,.83),.54*hot),trace*data.w);
    #include <tonemapping_fragment>
@@ -130,6 +118,11 @@ void main(){
  }
  float pigment=max(edge*(.56+.44*hot),lip*.91);
  float alpha=max(denied,max(max(edge,soot*.6)*(.32+.68*hot),max(wash,lip*.62)))*data.w;
+ if(fitted){
+   float mark=min(abs(centre-5.8),abs(remaining.x-1.6));
+   pigment=max(pigment,band(mark,1.3));
+   alpha=max(alpha,.87*band(mark,2.7));
+ }
  if(alpha<.005)discard;
  vec3 ink=vec3(.003,.008,.014);
  vec3 light=mix(color,vec3(1.,.95,.82),.54*hot+.23*denied);

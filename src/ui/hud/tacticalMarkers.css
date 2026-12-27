@@ -21,7 +21,12 @@
     stroke-linejoin: round;
     paint-order: stroke;
 }
-.threat-type .shot-glint { display: none; }
+.threat-type :is(.shot-glint, .shot-core) { display: none; }
+.threat-marker[data-ranged-shot=true] .threat-type .shot-core {
+    display: block;
+    opacity: .73;
+    stroke-width: 1.35;
+}
 .threat-marker[data-ranged-shot=true] .threat-type .shot-glint {
     display: block;
     fill: #ffeda5;

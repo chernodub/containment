@@ -106,7 +106,7 @@ export class FloorChoiceMarkers {
      }
      if (reserve.life <= 0 && !reserve.entry) this.reserve = undefined;
    }
-   this.recovery.update(pose, game.elapsed, lowGuard);
+   this.recovery.update(pose, game.elapsed, lowGuard, game.geometry);
    return pose;
  }
  constructor(){

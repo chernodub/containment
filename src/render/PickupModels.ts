@@ -6,6 +6,12 @@ import type {PickupKind} from '../game/pickups/PickupSystem';
 import {groundIndicatorMaterial} from './vfx/GroundIndicatorMaterial';
 
 const colors:Record<Exclude<PickupKind,'xp'>,number>={health:0x85ffd1,armor:0x9fe8ff,ammo:0xf2cc87,grenade:0xffb994,credits:0xffd27a};
+export async function decodePickupModels(loader:GLTFLoader){
+  const folder=loader.ktx2Loader?'':'plain/';
+  return (await loader.loadAsync(import.meta.env.BASE_URL+'assets/props14/'+folder+'props.glb')).scene;
+}
+
+/** Standalone renderers such as the art studio own their decoder. */
 export async function loadPickupModels(renderer:T.WebGLRenderer){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const base=import.meta.env.BASE_URL+'assets/';
@@ -13,7 +19,7 @@ export async function loadPickupModels(renderer:T.WebGLRenderer){
   const transcoder=compressed?new KTX2Loader().setTranscoderPath(base+'basis/').setWorkerLimit(1).detectSupport(renderer):undefined;
   try{
     if(transcoder)loader.setKTX2Loader(transcoder);
-    return (await loader.loadAsync(base+'props14/'+(compressed?'':'plain/')+'props.glb')).scene;
+    return await decodePickupModels(loader);
   }finally{transcoder?.dispose();}
 }
 

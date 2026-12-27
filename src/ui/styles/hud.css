@@ -795,7 +795,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   #desktop-stock .icon, #depth-label, #room-condition, #room-hazard, #pause,
   #story-status, #build-strip, #work-strip, #capstone-strip, #current-weapon-icon, #weapon-name,
   .reload-line, #weapon-picker .icon, .dial-track, .dial-progress, .dash-pips,
-  .overdrive-meter, .ability-charges, .radar-label > .icon, .radar-label::after
+  .overdrive-meter, .ability-charges, .radar-label
 ) { opacity: 0.3; }
 #hud [data-obscures-threat=true] :is(#desktop-stock > span > span, .overdrive-top > span) { opacity: 0; }
 #hud [data-obscures-threat=true] #desktop-stock > span + span { border-left-color: transparent; }
