@@ -176,7 +176,7 @@ export default function apply(plan,cine) {
   // D tracking profile: hip-height long lens, mid-dash left to right, the wake streaking behind.
   reward('reserve-thruster','breacher',camera([.2,1.05,7.2],[.25,.95,0],24,-7),[
     marine('breacher','ram',[.55,0],{frame:.35,aim:0}),
-    enemy('stalker','walk',[2.5,-1.5],{aim:face([2.5,-1.5],[.55,0])}),
+    enemy('harrier','windup',[2.25,-1.5],{aim:2.26,scale:1.32,frame:.29}),
     glow(colors.breacher,[-.4,.1],5,.5),
   ],{
     effect:breach('dash-end',{angle:0,...target([.55,0])}),effectFrames:8,
@@ -332,8 +332,8 @@ export default function apply(plan,cine) {
   const chain=[[-.55,1.35],[.25,.05],[1.75,-.75],[.45,-2.0],[2.0,-3.15]];
   reward('forked-overload','arc',camera([.75,2.5,4.6],[.55,.6,-1.5],30,-3),[
     marine('arc','overload',chain[0],{aim:face(chain[0],chain[1]),frame:.55}),
-    ...chain.slice(1).map((at,i)=>enemy(i===1?'stalker':'crawler','hit',at,
-      {aim:face(at,chain[i]),scale:[1.1,1.05,1.3,1.45][i],shocked:true})),
+    ...chain.slice(1).map((at,i)=>enemy(['needle','siren','leech','crawler'][i],'hit',at,
+      {aim:face(at,chain[i]),scale:[1.1,1.14,1.3,1.45][i],shocked:true})),
     glow(colors.arc,[.0,-.4],5,.6,3.2),
   ],{
     effect:overload('impact',{}),
@@ -354,7 +354,7 @@ export default function apply(plan,cine) {
 
   const pilgrim = (family,marineAt,pylonAt,victimAt,cam,aim=-.18) => stage(family,'pilgrim-pylon','arc',cam,[
     marine('arc','walk',marineAt,{aim,scale:family==='workshop'?1.09:1}),
-    enemy('stalker','walk',victimAt,{aim:2.78,scale:.94}),
+    enemy('siren','walk',victimAt,{aim:2.41,scale:1.18}),
     glow(0xa788ff,pylonAt,5,.24),
   ],{
     deployables:[barrier(1,'pylon',pylonAt,{radius:26,durationMs:9000,remainingMs:5830})],
@@ -367,8 +367,8 @@ export default function apply(plan,cine) {
 
   const liveWire = (family,start,end,cross,cam) => stage(family,'live-wire','arc',cam,[
     marine('arc','overload',start,{aim:Math.atan2(end[1]-start[1],end[0]-start[0]),frame:.57}),
-    enemy('brute','hit',end,{scale:.77,aim:2.7,shocked:true}),
-    enemy('stalker','windup',cross,{scale:1.2,y:.20,frame:.84,aim:1.19,shocked:true}),
+    enemy('mauler','windup',end,{scale:1,aim:2.64,frame:.62,shocked:true}),
+    enemy('harrier','windup',cross,{scale:1.2,y:.20,frame:.80,aim:1.87,shocked:true}),
     glow(0xb890ff,cross,5,.84),
   ],{
     links:[link(1,'overload',start,end)],effect:overload('cast',{...target(end)}),
@@ -405,8 +405,8 @@ export default function apply(plan,cine) {
   reward('napalm-triplet','pyro',camera([-2.6,5.4,4.9],[.6,.1,-.1],34,0),[
     marine('pyro','napalm-charge',[-1.6,0],{aim:0,frame:.52}),
     enemy('crawler','hit',[1.4,.05],{aim:Math.PI,burning:true,scale:1.1}),
-    enemy('crawler','hit',[1.0,-1.6],{aim:2.6,burning:true}),
-    enemy('stalker','walk',[2.7,.9],{aim:-2.8}),
+    enemy('blister','hit',[1.0,-1.6],{aim:2.6,burning:true}),
+    enemy('viper','walk',[2.7,.9],{aim:-2.8}),
     glow(0xff8e36,[1.3,0],5,.4),
   ],{
     effect:napalm('ready',{...target([1.35,0])}),
@@ -579,7 +579,7 @@ export default function apply(plan,cine) {
     const gun=[-.45,-.5], victim=[1.4,0];
     reward('drive-dynamo','arc',camera([-.15,1.55,4.5],[.15,1.05,-.3],30,2),[
       marine('arc','fire',gun,{aim:face(gun,victim)}),
-      enemy('crawler','hit',victim,{aim:face(victim,gun),scale:1.2,shocked:true}),
+      enemy('leech','hit',victim,{aim:face(victim,gun),scale:1.2,shocked:true}),
       enemy('stalker','walk',[-1.45,1.45],{aim:face([-1.45,1.45],gun),scale:1.15}),
       glow(0xbb96ff,[-.45,-.25],7,1.0,2.2),
     ],{
@@ -611,8 +611,8 @@ export default function apply(plan,cine) {
     const at=[0,-.6];
     reward('afterquake','breacher',camera([.2,2.5,5.3],[0,.6,-.4],32,1),[
       marine('breacher','seismic-slam',at,{frame:.75,aim:1.45}),
-      enemy('crawler','hit',[-1.5,1.35],{y:.4,aim:face([-1.5,1.35],at),scale:1.25}),
-      enemy('stalker','hit',[1.55,1.0],{y:.3,aim:face([1.55,1.0],at),scale:1.1}),
+      enemy('skate','hit',[-1.5,1.35],{y:.4,aim:face([-1.5,1.35],at),scale:1.25}),
+      enemy('reaper','hit',[1.55,1.0],{y:.3,aim:face([1.55,1.0],at),scale:1.1}),
       ring(0xbe7238,at,2.05,.027),ring(0x9e612e,at,2.94,.027),
     ],{
       effect:slam('impact',{radius:91}),effectFrames:17,
@@ -620,18 +620,18 @@ export default function apply(plan,cine) {
     },{hide:['solid']});
   }
 
-  // B reverse from the brood's side: the boosted shot bursts out of the barrier face toward the lens; the brute recoils in front.
+  // The lens sits alongside the charging Ram. Let its horn just meet the barrier.
   {
-    const gun=[-.75,-1.0], wall=[.35,-.95], brute=[2.05,-1.35];
-    const aim=face(gun,brute);
-    reward('reinforced-bulwark','breacher',camera([3.3,1.5,3.35],[-.15,1.0,-.9],32,-2),[
+    const gun=[-.75,-1.0], wall=[.35,-.95], ram=[1.49,-1.44];
+    const aim=face(gun,ram);
+    reward('reinforced-bulwark','breacher',camera([2.23,1.48,3.51],[.31,.91,-1.02],33,-2),[
       marine('breacher','fire',gun,{aim}),
-      enemy('brute','hit',brute,{scale:.9,aim:face(brute,gun),y:.1}),
+      enemy('ram','charge',ram,{scale:.96,aim:2.891}),
       glow(0xffc15e,[.8,-.3],6,.9),
     ],{
       deployables:[barrier(1,'barrier',wall,{angle:aim,length:74})],
       effect:bulwark('impact',{...target([wall[0]+.3,wall[1]+.2])}),
-      boonEffects:[line('impact',[wall[0]+.2,wall[1]+.15],brute),hit('shotgun',[brute[0]-.2,brute[1]-.1],aim)],effectFrames:5,
+      boonEffects:[line('impact',[wall[0]+.2,wall[1]+.15],ram),hit('shotgun',[ram[0]-.2,ram[1]-.1],aim)],effectFrames:5,
     });
   }
 
@@ -681,10 +681,10 @@ export default function apply(plan,cine) {
   }
   {
     const gun=[1.75,-1.05], brute=[-.7,.35], adjacent=[-1.75,-.75];
-    reward('executioner','cryo',camera([-1.55,1.25,3.25],[.3,.95,-.6],38,-1),[
+    reward('executioner','cryo',camera([-1.75,1.43,4.23],[.55,.65,-.46],36,-1),[
       marine('cryo','fire',gun,{aim:face(gun,brute)}),
-      enemy('brute','frozen',brute,{scale:.92,aim:face(brute,gun)}),
-      enemy('crawler','hit',adjacent,{aim:face(adjacent,brute),scale:1.1}),
+      enemy('bastion','frozen',brute,{scale:.92,aim:face(brute,gun)}),
+      enemy('needle','hit',adjacent,{aim:face(adjacent,brute),scale:1.1}),
       glow(0xa4eaff,[-.4,.5],7,.8),
     ],{
       boonEffects:[boon('shatter',brute,{radius:48}),hit('rifle',[-.45,.25],face(gun,brute))],effectFrames:7,
@@ -715,7 +715,7 @@ export default function apply(plan,cine) {
     const gun=[1.8,-1.25], first=[-.55,.75], neighbour=[-1.75,-.55];
     reward('wildfire','pyro',camera([-1.35,.95,3.3],[.1,.75,-.6],38,1),[
       marine('pyro','walk',gun,{aim:face(gun,first)}),
-      enemy('crawler','hit',first,{scale:1.35,burning:true,aim:face(first,gun)}),
+      enemy('blister','hit',first,{scale:1.35,burning:true,aim:face(first,gun)}),
       enemy('stalker','hit',neighbour,{burning:true,aim:face(neighbour,first),scale:1.1}),
       glow(0xff742a,[-1.1,.1],8,.6),
     ],{
@@ -728,9 +728,9 @@ export default function apply(plan,cine) {
     const gun=[-1.94,-.65], pool=[-.42,.55], source=[-.48,.55], outside=[1.67,-.65];
     const heading=face(source,outside);
     reward('ember-relay','pyro',camera([.45,2.4,4.95],[-.08,.76,-.28],32,1),[
-      marine('pyro','walk',gun,{aim:face(gun,source)}),
+      marine('pyro','walk',gun,{aim:face(gun,source),aimPitch:-.14,portraitClip:true}),
       enemy('crawler','hit',source,{aim:face(source,gun),scale:1.35,burning:true}),
-      enemy('stalker','hit',outside,{aim:face(outside,source),burning:true,scale:1.05}),
+      enemy('mortar','hit',outside,{aim:2.78,burning:true,scale:1.14}),
       glow(0xff8234,source,10,.45),glow(0xff8530,outside,8,.63),
       ring(0xff670e,pool,1,.03),
       trail(0xff660d,[[-.48,.5,.55],[.07,1.05,.24],[.65,1.22,-.1],[1.16,1.06,-.4],[1.67,.67,-.65]],.026),
@@ -760,17 +760,17 @@ export default function apply(plan,cine) {
   // D tracking profile, mirrored: the Breacher skids right to left, shells seating mid-slide; wake on the right.
   reward('slide-loader','breacher',camera([.1,1.0,7.0],[.05,.95,0],24,7),[
     marine('breacher','walk',[.55,.1],{aim:Math.PI,reload:.43}),
-    enemy('stalker','walk',[-2.2,-1.5],{aim:face([-2.2,-1.5],[.55,.1])}),
+    enemy('viper','idle',[-2.09,-1.5],{aim:.74,scale:1.19}),
     glow(colors.breacher,[.9,.3],5,1.0),
   ],{
     effect:breach('dash-end',{angle:Math.PI,...target([.55,.1])}),effectFrames:10,
     extraEffects:[origin([3.0,.1],breach('dash-start',{angle:Math.PI,length:80}))],
   });
 
-  // D tracking profile: hip-height side view down the ice runway; the marine slides along it, a chilled crawler shares the lane.
+  // The frozen Mortar sits sideways across the runway to expose its spiral.
   reward('ice-road','cryo',camera([.2,2.35,6.4],[.2,.7,0],26,-5),[
     marine('cryo','frost-trail',[-.15,.3],{aim:0,frame:.52,scale:1.08}),
-    enemy('crawler','frozen',[1.85,.15],{aim:Math.PI,scale:1.2}),
+    enemy('mortar','frozen',[1.85,.15],{aim:2.88,scale:1.08}),
     glow(colors.cryo,[-.4,.4],5,.3),
   ],{
     effect:glacier('cast',{...target([1.2,.3])}),effectFrames:8,
@@ -780,8 +780,8 @@ export default function apply(plan,cine) {
   // D tracking profile: the Arc marine strides right, the pilgrim pylon trailing on its live link.
   pilgrim('reward',[.28,.05],[-1.65,.25],[2.35,-1.5],camera([-.1,1.5,6.9],[.04,1.0,0],26,-3),0);
 
-  // D profile along the held tether: marine at the left, the anchor brute at the right, a stalker crossing mid-line.
-  liveWire('reward',[-1.75,.05],[1.85,-.1],[.1,.1],camera([0,1.15,5.9],[0,1.0,0],28,0));
+  // Let the Harrier cross the active tether between the marine and Mauler.
+  liveWire('reward',[-1.75,.05],[1.99,-.1],[.1,.1],camera([.46,1.37,6.28],[.1,1.01,0],29,0));
 
   // E high three-quarter: the stagger fissure runs corner to corner across the deck.
   fissure('reward',[-1.45,.75],[2.95,-1.05],[-1.85,.95],[[.75,-.05,'stalker'],[1.95,-.6,'crawler']],
@@ -872,7 +872,7 @@ export default function apply(plan,cine) {
   // F construct hero: the pilgrim pylon towers in the foreground; the marine strides away beyond it, link live.
   stage('workshop','pilgrim-pylon','arc',camera([1.55,.35,3.25],[-.35,1.2,-.9],30,-1),[
     marine('arc','walk',[-1.25,-1.35],{aim:face([.75,1.05],[-1.25,-1.35]),scale:1.09}),
-    enemy('stalker','walk',[-2.9,-2.6],{aim:face([-2.9,-2.6],[-1.25,-1.35]),scale:.94}),
+    enemy('siren','walk',[-2.9,-2.6],{aim:.61,scale:1.18}),
     glow(0xa788ff,[.75,1.05],5,.24),
   ],{
     deployables:[barrier(1,'pylon',[.75,1.05],{radius:26,durationMs:9000,remainingMs:5830})],
@@ -887,30 +887,41 @@ export default function apply(plan,cine) {
   // The inspection plate belongs to an action, never just a division.
   // Dash profiles use the same camera axis so the wake is easy to compare.
   for (const [id,rig] of [['ram','breacher'],['frost-trail','cryo'],['afterburn','pyro'],['static-step','arc']]) {
-    const start=[-2.25,.25], end=[.63,.18], tint=colors[rig];
+    const start=[-2.25,.25], end=[.63,.18], tint=colors[rig], skate=[-1.16,-1.16];
     const zones=id==='afterburn'||id==='frost-trail'?[strip(1,id,rig,start,end,.85,3600)]:[];
-    reward(id,rig,camera(rig==='cryo'?[1.95,2.35,4.15]:rig==='arc'?[-1.85,1.35,4.25]:[1.25,1.18,4.48],[.1,.96,0],34,-4),[
-      marine(rig,id,end,{aim:-.02,frame:.53}), glow(tint,[-.3,0],5,.5),
-      enemy('crawler','hit',id==='ram'?[1.65,-.07]:[-1.42,.22],{aim:id==='ram'?3:0,shocked:rig==='arc',burning:rig==='pyro'}),
+    const lens = rig==='pyro' ? camera([1.43,2.33,4.46],[.05,1.09,-.13],36,-4) :
+      rig==='arc' ? camera([-1.75,2.61,4.18],[-.20,.88,0],35,-4) :
+      camera(rig==='cryo'?[1.95,2.35,4.15]:[1.25,1.18,4.48],[.1,.96,0],34,-4);
+    reward(id,rig,lens,[
+      marine(rig,id,end,{aim:-.02,frame:.53,portraitClip:rig==='pyro'}), glow(tint,[-.3,0],5,.5),
+      id==='afterburn' ? enemy('needle','hit',[-1.42,.22],{aim:.22,scale:1.15,burning:true}) :
+        id==='static-step' ? enemy('skate','hit',skate,{aim:.65,scale:1.38,shocked:true}) :
+        enemy('crawler','hit',id==='ram'?[1.65,-.07]:[-1.42,.22],{aim:id==='ram'?3:0}),
     ],{zones,effect:ability(rig,id,'dash','dash-end',{...target(end),length:92,width:30}),effectFrames:5,
-      extraEffects:[origin(start,ability(rig,id,'dash','dash-start',{length:92,width:30}))],
-      boonEffects:id==='static-step'?[line('arc',start,end)]:id==='ram'?[boon('impact',[1.65,-.07],{radius:28})]:[]});
+      extraEffects:[origin(start,ability(rig,id,'dash','dash-start',{length:92,width:30})),
+        ...(id==='static-step'?[origin(end,ability(rig,id,'dash','link',target(skate)))]:[])],
+      boonEffects:id==='ram'?[boon('impact',[1.65,-.07],{radius:28})]:[]});
   }
   reward('seismic-slam','breacher',camera([1.25,3.8,4.55],[0,.4,-.25],30,2),[
     marine('breacher','seismic-slam',[0,.05],{frame:.72,aim:2.6}),enemy('stalker','hit',[-1.44,.32],{aim:0}),
     enemy('crawler','hit',[1.55,-.6]),glow(0xffc46a,[0,0],6,.35),
   ],{effect:slam('impact',{radius:78}),effectFrames:11});
   for (const [id,rig,kind] of [['bulwark','breacher','barrier'],['glacier','cryo','ice-wall'],['tesla-pylon','arc','pylon']]) {
-    const operator=[-1.42,.6], center=[.25,-.26], victim=[1.95,-.8];
-    reward(id,rig,camera([id==='glacier'?2.35:-2.0,1.85,4.25],[0,.94,-.1],34,1),[
-      marine(rig,id,operator,{aim:face(operator,center),frame:.55}),enemy('stalker','hit',victim,{shocked:rig==='arc',aim:2.7}),
+    const operator=[-1.42,.6], center=[.25,-.26], victim=[id==='bulwark'?2.12:1.95,-.8];
+    const targetEnemy = id==='bulwark' ? enemy('quillback','spit',victim,{scale:1.47,aim:2.61,frame:.65}) :
+      id==='glacier' ? enemy('siren','hit',victim,{aim:2.7}) :
+      enemy('weaver','hit',victim,{scale:.97,aim:2.41,shocked:true});
+    const lens = id==='bulwark' ? camera([-1.68,1.63,4.65],[.07,.85,-.06],34,1) :
+      camera([id==='glacier'?2.35:-2.0,1.85,4.25],[0,.94,-.1],34,1);
+    reward(id,rig,lens,[
+      marine(rig,id,operator,{aim:face(operator,center),frame:.55}), targetEnemy,
       glow(colors[rig],center,4,1),
     ],{deployables:[barrier(1,kind,center,{length:85,radius:23})],links:kind==='pylon'?[link(1,id,center,victim)]:[],
       effect:ability(rig,id,'power','cast',target(center)),effectFrames:14});
   }
   reward('railbreaker','breacher',camera([-1.3,1.66,4.4],[.12,.93,-.9],34,-4),[
     marine('breacher','railbreaker',[-1.62,.55],{aim:-.57,frame:.56}),
-    enemy('stalker','hit',[.25,-.68]),enemy('brute','hit',[1.86,-1.71],{scale:.82}),
+    enemy('viper','hit',[.25,-.68],{scale:1.12}),enemy('bastion','hit',[1.86,-1.71],{aim:2.67,scale:1.06}),
     glow(0xffc270,[.75,-.6],9,1.3),
   ],{effect:ability('breacher','railbreaker','overdrive','impact',{angle:-.57,width:24,length:170}),effectFrames:6});
   plan['reward-pilgrim-pylon'].subjects.push(
@@ -918,7 +929,7 @@ export default function apply(plan,cine) {
   const route=[[-1.53,.61],[-.42,-.75],[.69,.55],[1.92,-.55]];
   reward('overload','arc',camera([.65,2.52,4.05],[.16,.65,-.3],33,-2),[
     marine('arc','overload',route[0],{aim:face(route[0],route[1]),frame:.55}),
-    ...route.slice(1).map((at,i)=>enemy(i===2?'stalker':'crawler','hit',at,{shocked:true,aim:face(at,route[i])})),
+    ...route.slice(1).map((at,i)=>enemy(['skate','blister','harrier'][i],'hit',at,{shocked:true,aim:face(at,route[i])})),
     glow(colors.arc,[.4,-.3],6),
   ],{effect:overload('impact',{}),extraEffects:route.slice(0,-1).map((at,i)=>origin(at,overload('link',target(route[i+1])))),effectFrames:9});
   for(const [id,rig] of [['cryo-nova','cryo'],['whiteout','cryo'],['meltdown','pyro'],['overclock','arc']]){
@@ -926,13 +937,14 @@ export default function apply(plan,cine) {
     const lens={
       'cryo-nova':camera([-.4,4.44,3.63],[0,.57,0],34,0),
       whiteout:camera([1.6,1.67,3.68],[-.22,.81,.05],37,-4),
-      meltdown:camera([.25,2.7,3.94],[0,.68,.05],35,2),
+      meltdown:camera([.25,2.84,4.21],[0,.84,.05],35,2),
       overclock:camera([-1.63,.88,3.62],[.06,.87,.1],37,4),
     }[id];
+    const [left,right] = nova ? ['bell','needle'] : id==='meltdown' ? ['viper','blister'] : ['stalker','crawler'];
     reward(id,rig,lens,[
       marine(rig,id,at,{aim:1.75,frame:id==='meltdown'?.25:.6}),
-      enemy('stalker',rig==='cryo'?'frozen':'hit',[-1.36,.18],{aim:.1,burning:rig==='pyro'}),
-      enemy('crawler',nova?'frozen':'walk',[1.32,.68],{aim:-2.63,scale:1.2}),
+      enemy(left,rig==='cryo'?'frozen':'hit',[-1.36,.18],{aim:.1,burning:rig==='pyro',scale:nova?.75:1}),
+      enemy(right,nova?'frozen':'walk',[1.32,.68],{aim:-2.63,scale:nova?1.26:1.2}),
       glow(color,[.22,.42],5,.8),ring(color,at,1.8,.025),
       ...(id==='overclock' ? [0,.16,.32].map(h=>trail(0xb381ff,[[-1.43,.35+h,.12],[-.8,.38+h,.54],[.28,.45+h,.84],[1.3,.64+h,.5]],.012)):[]),
     ],{effect:ability(rig,id,nova?'tactical':'overdrive','burst',{radius:90}),effectFrames:nova?8:11,
@@ -941,24 +953,40 @@ export default function apply(plan,cine) {
   }
   for(const id of ['flashfire','napalm-charge','firestorm']){
     const at=[-1.28,.6], targetAt=[.92,-.1], fan=id==='flashfire', rain=id==='firestorm';
-    reward(id,'pyro',rain?camera([1.66,1.15,3.98],[.45,.92,-.13],34,2):camera([-.5,fan?1.8:3.4,4.7],[0,.83,-.14],34,1),[
-      marine('pyro',rain?'fire':id,at,{aim:face(at,targetAt),frame:.55}),
-      enemy(rain?'stalker':'crawler','hit',targetAt,{aim:2.78,burning:true,scale:1.15}),
+    reward(id,'pyro',rain?camera([1.27,3.87,3.77],[.02,.52,-.09],36,2):camera([-.5,fan?1.8:3.4,4.7],[0,.83,-.14],34,1),[
+      marine('pyro',rain?'fire':id,at,{aim:face(at,targetAt),frame:.55,portraitClip:rain}),
+      rain ? enemy('choir','hit',targetAt,{aim:2.27,burning:true,scale:.85}) :
+        enemy('crawler','hit',targetAt,{aim:2.78,burning:true,scale:1.15}),
       glow(0xff7626,targetAt,6,.45),
     ],{effect:fan?flashfire('impact',{angle:-.3,arcRadians:1.08,length:97,...target(targetAt)}):napalm('impact',{...target(targetAt),radius:52}),
-      zones:[zone(1,fan?id:'napalm-charge','pyro',targetAt,1.36)],effectFrames:rain?4:14});
+      zones:[zone(1,fan?id:'napalm-charge','pyro',targetAt,1.36)],effectFrames:rain?9:14});
   }
   for (const id of ['thermal-shock','superconductor','cold-circuit']) {
-    const thermal=id==='thermal-shock', rig=thermal?'pyro':'arc', center=[.33,.25];
-    reward(id,rig,camera([thermal?1.7:-1.45,id==='superconductor'?2.65:1.14,4.23],[0,.9,0],36,-1),[
-      marine(rig,'fire',[-1.37,.66],{aim:-.25}),
-      ...(thermal ? [ring(0x71ddff,center,.68,.025)] :
-        [trail(0x9b69ff,[[-.5,1.16,.5],[-.16,.91,.2],[.02,1.05,.24],[.33,.68,.25]],.022)]),
-      ...(id==='superconductor' ? [trail(0xb177ff,[[.33,.68,.25],[.9,1.1,.05],[1,.77,-.15],[1.4,.91,-.43],[1.6,.41,-.65]],.023)] : []),
-      enemy('stalker',id==='cold-circuit'?'frozen':'hit',center,{burning:thermal,shocked:!thermal}),
-      enemy('crawler','hit',[1.6,-.65],{shocked:!thermal}),glow(colors.cryo,center,5,.72),
-    ],{extraEffects:thermal?[]:[origin(id==='superconductor'?center:[-1.37,.66],overload('link',target(id==='superconductor'?[1.6,-.65]:center)))],
-      boonEffects:[boon('frost',center,{radius:37}),thermal?{type:'explosion',elements:['fire'],...xy(center),radius:42}:line('arc',id==='superconductor'?center:[-1.37,.66],id==='superconductor'?[1.6,-.65]:center)],effectFrames:6});
+    const thermal=id==='thermal-shock', rig=thermal?'pyro':'arc', center=thermal?[.33,.25]:[.42,.70];
+    const start=[-1.75,.65], next=[2.26,-.53];
+    const targets = thermal ? [
+      enemy('quillback','walk',[.29,.29],{scale:1.55,aim:2.762,frame:.55,burning:true}),
+      enemy('leech','hit',[1.94,-.55],{scale:1.26,aim:2.885}),
+    ] : [
+      id==='cold-circuit' ? enemy('choir','frozen',center,{aim:face(center,start),scale:.86,shocked:true}) :
+        enemy('weaver','hit',center,{aim:face(center,start),scale:.86,shocked:true}),
+      enemy(id==='cold-circuit'?'needle':'crawler','hit',next,{aim:face(next,center),scale:1.2,shocked:true}),
+    ];
+    const lens = thermal ? camera([1.23,1.89,5.08],[.015,.96,-.08],36,-1)
+      : camera(id==='superconductor'?[-1.48,3.27,4.43]:[-1.55,1.65,4.47],[0,.9,0],36,-1);
+    reward(id,rig,lens,[
+      thermal ? marine(rig,'fire',[-1.57,.66],{aim:-.25,aimPitch:-.16,portraitClip:true}) :
+        marine(rig,'fire',start,{aim:face(start,center)}),
+      ...(thermal ? [ring(0x71ddff,center,.68,.025)] : []),
+      ...targets,glow(colors.cryo,center,5,.72),
+    ],{
+      effect:thermal?undefined:overload('impact',{}),
+      extraEffects:thermal?[]:[origin(start,overload('link',target(center))),
+        ...(id==='superconductor'?[origin(center,overload('link',target(next)))]:[])],
+      boonEffects:[boon('frost',center,{radius:37}),
+        ...(thermal?[{type:'explosion',elements:['fire'],...xy(center),radius:42}]:[])],
+      effectFrames:thermal?7:6,
+    });
   }
 
   for(const [id,shot] of Object.entries(plan)){
