@@ -1,3 +1,4 @@
+import {CONDITION_LIGHT_RADIUS} from './game/roguelike/shipConditions';
 import {aimPointer} from './aimPointer';
 import {ranged} from './game/enemies/speciesTactics';
 import type {DepthGame,GameInput} from './DepthGame';
@@ -94,12 +95,13 @@ export class InputController {
    const q=this.game.boss.snapshot,player=this.game.player;
    // Only a closer candidate (or the lower ID on a tie) needs a visibility
    // and line-of-sight query. Keep the original range and offscreen rules.
-   let nearest=720, selectedId=Infinity;
+   const range=this.game.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720;
+   let nearest:number=range, selectedId=Infinity;
    angle=player.angle;
    for(const t of this.game.targets()){
     if(t.health<=0||t.id===-1&&!q.vulnerable)continue;
     const dx=t.x-player.x,dy=t.y-player.y,distance=Math.hypot(dx,dy);
-    if(distance>=720||distance>nearest||distance===nearest&&t.id>=selectedId)continue;
+    if(distance>=range||distance>nearest||distance===nearest&&t.id>=selectedId)continue;
     if(!this.view.visible(t.x,t.y)){
      if(distance>430)continue;
      const enemy=this.game.enemies.getSnapshot(t.id);
