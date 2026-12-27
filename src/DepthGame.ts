@@ -3393,17 +3393,28 @@ export class DepthGame {
   }).sort((a,b)=>a.entry-b.entry);
  }
 
- canAutoAim(target:MutationTarget){
-  if(target.health<=0||target.arrivalProtected||this.isGuardianReserveEscort(target.id)||this.isShutterProtected(target.id))return false;
-  if(target.id===-1&&!this.boss.snapshot.vulnerable)return false;
-  const drill=this.dodgeDrill;
-  if(drill?.id===target.id&&(!drill.evaded||this.enemies.getSnapshot(target.id)?.meleePhase!=='recovery'))return false;
-  // Check the aim line before spread so a missed pellet cannot stall the shot sequence.
+ /** Nearest reachable contacts, with the same deterministic tie break for
+  * keyboard and simulation. The desktop can skip offscreen contacts. */
+ *assistedTargets(){
+  const targets=this.targets(), player=this.player;
+  const range=this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720;
+  const distance=(t:Point)=>(t.x-player.x)**2+(t.y-player.y)**2;
+  const candidates=targets.filter(t=>t.health>0&&!t.arrivalProtected&&distance(t)<range*range);
+  candidates.sort((a,b)=>distance(a)-distance(b)||a.id-b.id);
   const weapon=WEAPONS[this.combat.snapshot.weaponId];
-  const dx=target.x-this.player.x,dy=target.y-this.player.y,length=Math.hypot(dx,dy);
-  const shot={angle:Math.atan2(dy,dx),speed:weapon.projectileSpeed,radius:weapon.projectileRadius};
-  const first=this.gunneryContacts(this.player,this.targets(),shot,length,this.gunneryShotRadii())[0];
-  return first?.id===target.id&&(!weapon.splashRadius||first.entry*length>=ROCKET_ARM_DISTANCE);
+  const drill=this.dodgeDrill;
+  let radii:ReadonlyMap<number,number>|undefined;
+  for(const t of candidates){
+   if(this.isShutterProtected(t.id)||t.id===-1&&!this.boss.snapshot.vulnerable)continue;
+   if(drill?.id===t.id&&(!drill.evaded||this.enemies.getSnapshot(t.id)?.meleePhase!=='recovery'))continue;
+   // Trace the center line before spread. A protected body can intercept fire
+   // even though it is not itself eligible for a lock.
+   const length=Math.sqrt(distance(t));
+   const shot={angle:Math.atan2(t.y-player.y,t.x-player.x),speed:weapon.projectileSpeed,radius:weapon.projectileRadius};
+   radii??=this.gunneryShotRadii();
+   const first=this.gunneryContacts(player,targets,shot,length,radii)[0];
+   if(first?.id===t.id&&(!weapon.splashRadius||first.entry*length>=ROCKET_ARM_DISTANCE))yield t;
+  }
  }
 
  private gunneryShotRadii(){
@@ -4178,7 +4189,12 @@ export class DepthGame {
   if(this.combat.hasMutation('red-giant')&&(this.combat.snapshot.health<=65||this.combat.snapshot.armor===0))this.abilities.gainCharge(dt*.08);
   this.presentation.update(ms);this.runStats.update(ms,this.survival?undefined:this.expedition.run.currentNodeId);this.elapsed+=dt;if(this.hasExpansionStation())this.stations.advance(this.elapsed*1000,this.stationHost);this.support.update(ms);this.exchangeHistory.sample(this.player,this.elapsed);if(this.elapsed-this.abilitySampleAt>=.1)this.sampleAbilityReadiness();this.heavyHitGrace=Math.max(0,this.heavyHitGrace-dt);this.hurtCooldown=Math.max(0,this.hurtCooldown-dt);const length=Math.max(1,Math.hypot(input.x,input.y));const speed=this.roomCondition?.marineStagger?0:220;this.roomCondition?.advance(ms);if(input.aimPoint!==undefined)this.aimPoint=input.aimPoint;this.abilities.setIntent(input.x,input.y,this.aimPoint);const frameX=this.player.x,frameY=this.player.y;const surge=this.support.surge();const nativeMul=this.abilities.moveSpeedMultiplier*this.mutations.surgeMultiplier()*(this.elapsed<this.returnPadSpeedUntil?1.35:1);const speedMul=nativeMul*surge;const baseline=surge>1&&!this.abilities.dashing?this.conditionWalk(input.x/length*speed*nativeMul,input.y/length*speed*nativeMul,dt):undefined;const moved=this.conditionWalk(input.x/length*speed*speedMul,input.y/length*speed*speedMul,dt);this.player.vx=dt?(moved.x-this.player.x)/dt:0;this.player.vy=dt?(moved.y-this.player.y)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.player.x=moved.x;this.player.y=moved.y;if(!this.abilities.dashing){this.support.movement({x:frameX,y:frameY},moved,input.x||input.y?'walk':'idle',baseline);if(frameX!==moved.x||frameY!==moved.y)this.stationEvent({kind:'foot-path',from:{x:frameX,y:frameY},to:moved});}this.tickFloorObjectives(ms);
   if(this.survival&&(this.survival.assists.autoFire||this.survival.assists.autoCast))input=this.infiniteInput(this.survival,input,ms);
-  else if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const target=this.targets().filter(t=>this.canAutoAim(t)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&this.hasClearShot(this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);else input={...input,fire:false};}
+  else if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;
+  else if(input.autoAim){
+   const target=this.assistedTargets().next().value;
+   if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);
+   else input={...input,fire:false};
+  }
   this.feedbackBatch=true;try{this.abilities.update(ms,this.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);}finally{this.flushFeedback();}this.player.vx=dt?(this.player.x-frameX)/dt:0;this.player.vy=dt?(this.player.y-frameY)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.syncOverclock(weaponOverclock);if(this.status!=='playing')return;
   if(this.survival?.travel(this.player))this.streamDeck(this.survival);
   this.combat.regenerateReserves(ms);
