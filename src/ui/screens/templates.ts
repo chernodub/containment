@@ -1362,7 +1362,23 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
     outfit?.ranks.pulse?`Second pulse · ${stats.rescueSector?'used in S'+stats.rescueSector:outfit.pulseSpent?'used':'unused'}`:'',
   ].filter(Boolean);
   const outfitLine=receipts.length?`<p class="damage-credit-suit">${receipts.join(' · ')}</p>`:'';
-  const creditList=outfitLine||leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${suitLine}${outfitLine}${unreadLine}</section>`:'';
+  const triggers:Record<string,readonly string[]>={
+    'reaction:ice-age':REACTIONS.cryo,'reaction:fire-whirl':REACTIONS.pyro,
+    'reaction:hive-mind':REACTIONS.arc,'reaction:stampede':REACTIONS.breacher,
+    ...Object.fromEntries(Object.entries(FUSIONS).map(([key,value])=>['fusion:'+key,value])),
+  };
+  const breakdown=credit.filter(row=>row.key==='weapon'||row.key==='boon').slice(0,2).map(row=>{
+    const entries=Object.entries(stats.pooledHits??{}).filter(([key])=>key.includes(':')===(row.key==='boon')).sort((a,b)=>b[1]-a[1]);
+    if(!entries.length)return '';
+    const rest=row.amount-entries.reduce((sum,[,n])=>sum+n,0);
+    const lines=entries.map(([key,n])=>{
+      const [name,rule]=triggers[key]??(key==='grenade'?['Grenade','Blast']: [WEAPONS[key as keyof typeof WEAPONS].label,'Weapon hits']);
+      return `<p><b>${escapeHtml(name)} · ${format(n)}</b> · ${escapeHtml(rule)}</p>`;
+    });
+    if(rest>=0.5)lines.push(`<p>Unattributed · ${format(rest)}</p>`);
+    return `<details class="damage-credit-suit"><summary>${escapeHtml(row.name)} · Sources</summary>${lines.join('')}</details>`;
+  }).join('');
+  const creditList=outfitLine||leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${breakdown}${suitLine}${outfitLine}${unreadLine}</section>`:'';
 
   const cell=(id:string,value:string,label:string,detail='')=>`<div data-stat="${id}"><b>${value}</b><span>${label}</span>${detail?`<small class="stat-detail">${detail}</small>`:''}</div>`;
   // Mission Profile is the default next step. A quick start redrafts the kit unless the run used a preset.

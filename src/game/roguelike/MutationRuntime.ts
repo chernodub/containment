@@ -23,7 +23,7 @@ export type MutationHost = Readonly<{
   player?:()=>{x:number;y:number};
   playerDashing?:()=>boolean;
   /** Apply damage and ordinary death rewards; do not report another mutation kill here. */
-  damage: (id: number, amount: number, source?:'status'|'boon'|'weapon', card?:DamageCardKey, outcome?:string|false) => Readonly<{ applied: boolean; died: boolean; damage: number }>;
+  damage: (id: number, amount: number, source?:'status'|'boon'|'weapon', card?:DamageCardKey, outcome?:string|false, initiator?:string) => Readonly<{ applied: boolean; died: boolean; damage: number }>;
   /** Move through the same collision/bounds solver used by ordinary enemies. */
   move: (id: number, dx: number, dy: number) => Readonly<{ blocked: boolean }>;
   /** Called immediately when a launch takes ownership of a live target so buffered knockback is cleared. */
@@ -1103,7 +1103,7 @@ export class MutationRuntime {
     let result:ReturnType<MutationHost['damage']>;
     try{
       beforeDamage?.();
-      result = this.#host.damage(target.id, amount,source,card ?? (source==='status'?'status:burn':command.creditBoon?`boon:${command.creditBoon}`:undefined),outcome);
+      result = this.#host.damage(target.id, amount,source,card ?? (source==='status'?'status:burn':command.creditBoon?`boon:${command.creditBoon}`:undefined),outcome,diagKey);
     }finally{this.#strikeChain=outer;}
     if (result.applied && result.damage > 0) {
       if (diagKey) this.#host.onDiagProc?.(diagKey, result.damage);

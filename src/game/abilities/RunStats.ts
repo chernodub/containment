@@ -9,6 +9,10 @@ import type { GuardianKind } from '../enemies/bossDefinitions';
 import {generateRun} from '../roguelike/run';
 import type {RunState} from '../roguelike/types';
 
+const pooledSource = (key:string) =>
+  /^(pistol|rifle|shotgun|rocket|plasma|grenade)$/.test(key) ? 'weapon' :
+  /^(reaction:(ice-age|fire-whirl|hive-mind|stampede)|fusion:(arc-cryo|arc-pyro|arc-breacher|breacher-cryo|breacher-pyro|cryo-pyro))$/.test(key) ? 'boon' : undefined;
+
 export type DamageSource = 'weapon' | 'ability' | 'status' | 'boon';
 export type DamageCardKey = DamageSource | `ability:${AbilityId}` | `boon:${MutationId | StationCardId}` | 'status:burn' | 'status:cinder';
 export type DamageByCard = Readonly<Partial<Record<DamageCardKey, number>>>;
@@ -64,6 +68,7 @@ export type RunStatsSnapshot = Readonly<{
   roomDamageByCard?: DamageByCard;
   suitByCard?: SuitByCard;
   roomSuitByCard?: SuitByCard;
+  pooledHits?: Record<string,number>;
   weldArmor?: number;
   grenadesPressed?: number;
   grenadesCapped?: number;
@@ -138,11 +143,23 @@ function validIncoming(value: unknown, families: Readonly<Record<string, number>
 export function isValidRunStatsSnapshot(value: unknown, run?: RunState): value is RunStatsSnapshot {
   try {
     if(!plain(value))return false;
+    if (Object.hasOwn(value,'pooledHits')) {
+      if(!plain(value.pooledHits)||!plain(value.damageByCard)) return false;
+      const sums={weapon:0,boon:0};
+      for(const key of Reflect.ownKeys(value.pooledHits)){
+        const pool=typeof key==='string'&&pooledSource(key);
+        if(!pool||typeof key!=='string') return false;
+        const amount=value.pooledHits[key];
+        if(!bounded(amount))return false;
+        sums[pool]+=amount;
+        if(sums[pool]>Number(value.damageByCard[pool]??0)+0.001)return false;
+      }
+    }
     if (Object.hasOwn(value,'weldArmor')&&!bounded(value.weldArmor,360)) return false;
     for (const key of ['grenadesPressed','grenadesCapped','rescueSector'])
       if (Object.hasOwn(value,key)&&!bounded(value[key],20,true)) return false;
     if (value.rescueSector===0 || Number(value.grenadesPressed??0)+Number(value.grenadesCapped??0)>20) return false;
-    const keys=[...KEYS,...['guardians','weldArmor','grenadesPressed','grenadesCapped','rescueSector','selfBlastDamage','costliestRoom','damageByCard','roomDamageByCard','suitByCard','roomSuitByCard'].filter(key=>Object.hasOwn(value,key))];
+    const keys=[...KEYS,...['guardians','pooledHits','weldArmor','grenadesPressed','grenadesCapped','rescueSector','selfBlastDamage','costliestRoom','damageByCard','roomDamageByCard','suitByCard','roomSuitByCard'].filter(key=>Object.hasOwn(value,key))];
     if (!(exact(value, keys) || exact(value, [...keys, 'lastDamage', 'recentDamage'])) ||
         !exact(value.kills, ['total', 'byFamily']) || !bounded(value.kills.total, RUN_STATS_LIMITS.counter, true) ||
         !counts(value.damageDealt, SOURCES, false) || !counts(value.abilityUses, SLOTS, true)) return false;
@@ -231,6 +248,7 @@ type MutableStats = {
   roomDamageByCard: Partial<Record<DamageCardKey, number>>;
   suitByCard: Partial<Record<SuitCardKey, number>>;
   roomSuitByCard: Partial<Record<SuitCardKey, number>>;
+  pooledHits?: Record<string,number>;
   weldArmor?: number;
   grenadesPressed?: number;
   grenadesCapped?: number;
@@ -249,7 +267,7 @@ type MutableStats = {
   recentDamage: IncomingDamageReceipt[];
 };
 const empty = (): MutableStats => ({ kills: { total: 0, byFamily: zeroRecord(FAMILIES) }, damageDealt: zeroRecord(SOURCES), damageByCard: {}, roomDamageByCard: {}, suitByCard: {}, roomSuitByCard: {}, damageTaken: 0, shotsFired: 0, shotsHit: 0, abilityUses: zeroRecord(SLOTS), overdrivesUsed: 0, highestMultiKill: 0, roomTimeMs: {}, creditsEarned: 0, lastDamage: null, recentDamage: [] });
-const clone = (s: RunStatsSnapshot): RunStatsSnapshot => Object.freeze({ ...s, ...(s.guardians?{guardians:Object.freeze([...s.guardians])}:{}), ...(s.costliestRoom?{costliestRoom:Object.freeze({...s.costliestRoom,leadingHit:Object.freeze({...s.costliestRoom.leadingHit})})}:{}), kills: Object.freeze({ ...s.kills, byFamily: Object.freeze({ ...s.kills.byFamily }) }), damageDealt: Object.freeze({ ...s.damageDealt }), damageByCard: Object.freeze({ ...s.damageByCard }), roomDamageByCard: Object.freeze({ ...s.roomDamageByCard }), suitByCard: Object.freeze({ ...s.suitByCard }), roomSuitByCard: Object.freeze({ ...s.roomSuitByCard }), abilityUses: Object.freeze({ ...s.abilityUses }), roomTimeMs: Object.freeze({ ...s.roomTimeMs }), lastDamage: s.lastDamage ? Object.freeze({...s.lastDamage}) : null, recentDamage: Object.freeze((s.recentDamage ?? []).map(receipt => Object.freeze({...receipt}))) });
+const clone = (s: RunStatsSnapshot): RunStatsSnapshot => Object.freeze({ ...s, ...(s.guardians?{guardians:Object.freeze([...s.guardians])}:{}), ...(s.pooledHits?{pooledHits:Object.freeze({...s.pooledHits})}:{}), ...(s.costliestRoom?{costliestRoom:Object.freeze({...s.costliestRoom,leadingHit:Object.freeze({...s.costliestRoom.leadingHit})})}:{}), kills: Object.freeze({ ...s.kills, byFamily: Object.freeze({ ...s.kills.byFamily }) }), damageDealt: Object.freeze({ ...s.damageDealt }), damageByCard: Object.freeze({ ...s.damageByCard }), roomDamageByCard: Object.freeze({ ...s.roomDamageByCard }), suitByCard: Object.freeze({ ...s.suitByCard }), roomSuitByCard: Object.freeze({ ...s.roomSuitByCard }), abilityUses: Object.freeze({ ...s.abilityUses }), roomTimeMs: Object.freeze({ ...s.roomTimeMs }), lastDamage: s.lastDamage ? Object.freeze({...s.lastDamage}) : null, recentDamage: Object.freeze((s.recentDamage ?? []).map(receipt => Object.freeze({...receipt}))) });
 const increment = (current: number, amount: number, limit: number = RUN_STATS_LIMITS.counter): number => Math.min(limit, current + amount);
 
 /** Authoritative receipts accumulate using simulation time only. Snapshots stay stable until a receipt changes state. */
@@ -267,7 +285,7 @@ export class RunStats {
   /** Restore a boundary snapshot (or start a run); transient multi-kill windows never cross rooms. */
   reset(snapshot?: RunStatsSnapshot): void {
     if (snapshot && !isValidRunStatsSnapshot(snapshot)) throw new Error('Invalid run statistics');
-    this.value = snapshot ? { ...snapshot, kills: { ...snapshot.kills, byFamily: { ...zeroRecord(FAMILIES), ...snapshot.kills.byFamily } }, damageDealt: { ...snapshot.damageDealt }, damageByCard: { ...snapshot.damageByCard }, roomDamageByCard: { ...snapshot.roomDamageByCard }, suitByCard: { ...snapshot.suitByCard }, roomSuitByCard: { ...snapshot.roomSuitByCard }, abilityUses: { ...snapshot.abilityUses }, roomTimeMs: { ...snapshot.roomTimeMs }, lastDamage: snapshot.lastDamage ? {...snapshot.lastDamage} : null, recentDamage: (snapshot.recentDamage ?? []).map(receipt => ({...receipt})) } : empty();
+    this.value = snapshot ? { ...snapshot, ...(snapshot.pooledHits?{pooledHits:{...snapshot.pooledHits}}:{}), kills: { ...snapshot.kills, byFamily: { ...zeroRecord(FAMILIES), ...snapshot.kills.byFamily } }, damageDealt: { ...snapshot.damageDealt }, damageByCard: { ...snapshot.damageByCard }, roomDamageByCard: { ...snapshot.roomDamageByCard }, suitByCard: { ...snapshot.suitByCard }, roomSuitByCard: { ...snapshot.roomSuitByCard }, abilityUses: { ...snapshot.abilityUses }, roomTimeMs: { ...snapshot.roomTimeMs }, lastDamage: snapshot.lastDamage ? {...snapshot.lastDamage} : null, recentDamage: (snapshot.recentDamage ?? []).map(receipt => ({...receipt})) } : empty();
     this.cached = null;
     this.time = Object.values(this.value.roomTimeMs).reduce((sum, n) => sum + n, 0);
     this.room = null;
@@ -375,7 +393,7 @@ export class RunStats {
    * Actual health and armor removed, after defenses and clamping overkill.
    * `'first'` when this is the first damage the named card is credited with this room, `'again'` when the named card is credited after that.
    */
-  recordDamage(source: DamageSource, amount: number, card?: DamageCardKey): CardCredit {
+  recordDamage(source: DamageSource, amount: number, card?: DamageCardKey, initiator?: string): CardCredit {
     if (!SOURCES.includes(source) || !Number.isFinite(amount) || amount <= 0) return false;
     let opened = false, named = false;
     const next = increment(this.value.damageDealt[source], amount);
@@ -396,6 +414,10 @@ export class RunStats {
           }
         }
         if (tally === this.value.roomDamageByCard && bucket === card) { named = true; if (!(tally[bucket]! > 0)) opened = true; }
+        if (tally===this.value.damageByCard && bucket===source && initiator && pooledSource(initiator)===source) {
+          const hits=this.value.pooledHits??={};
+          hits[initiator]=(hits[initiator]??0)+credited;
+        }
         tally[bucket] = increment(tally[bucket] ?? 0, credited);
       }
       if (key.startsWith('boon:')) this.boonProcCounts.set(key, (this.boonProcCounts.get(key) ?? 0) + 1);
