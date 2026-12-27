@@ -274,6 +274,7 @@ uniform vec2 uImpactKickDir;
 uniform vec3 lift;
 uniform vec3 gain;
 uniform vec3 fogColor;
+uniform vec3 pitFogColor;
 uniform float fogDensity;
 uniform float fogHeight;
 ${reconstruct}
@@ -436,12 +437,12 @@ void main() {
       float altitude = exp(-max(worldPos.y, 0.0) / max(fogHeight, 0.1));
       float path = min(length(viewPos.xy) + max(fogHeight - worldPos.y, 0.0) * 2.0, 24.0);
       float haze = min(0.062, 1.0 - exp(-fogDensity * path * altitude * 0.62));
-      pitDepth = smoothstep(-0.08, -3.2, worldPos.y);
+      pitDepth = smoothstep(0.08, 3.2, -worldPos.y);
       float pitHaze = pitDepth * 0.46;
       float baseHaze = max(haze, pitHaze);
       float perimeter = smoothstep(10.5, 25.5, length(viewPos.xy)) * 0.14;
       haze = clamp(baseHaze + perimeter * (1.0 - baseHaze), 0.0, 0.54);
-      color = mix(color, fogColor * mix(0.36, 0.66, pitDepth), haze);
+      color = mix(color, mix(fogColor * 0.36, pitFogColor, pitDepth), haze);
       if (bloomEnabled > 0.5) {
         // Subtle analytical practical-light volumetric air scatter around bright fixtures/cores.
         float airScatter = (0.032 + 0.028 * pitDepth) * (1.0 - smoothstep(1.1, 2.8, max(color.r, max(color.g, color.b))));

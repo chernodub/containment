@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(MAPS))  # so parts can write `from kit.shapes import *`
 
 from kit.kit import Kit  # noqa: E402
+from kit.occlusion import deck_occlusion  # noqa: E402
 
 STARTER = '''"""What this map is made of."""
 
@@ -41,7 +42,7 @@ def load(path):
     return module
 
 
-def build(map_id, parts=None):
+def build(map_id, parts=None, *, bake=False):
     """Empty the scene and build the named parts, or all of them. Returns the objects."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     info = MAPS / map_id / "map.py"
@@ -55,16 +56,22 @@ def build(map_id, parts=None):
         started = time.time()
         load(MAPS / map_id / "parts" / f"{name}.py").build(kit)
         print(f"  {name}: {time.time() - started:.1f} s")
-    return kit.finish()
+    objects = kit.finish()
+    if bake:
+        bpy.context.view_layer.update()
+        mask = deck_occlusion(objects, getattr(info, "AREA_LIGHTS", ()))
+        if mask:
+            bpy.context.scene["deckOcclusion"] = mask
+    return objects
 
 
-def export(objects, path):
+def export(objects, path, *, vertex_color="MATERIAL"):
     path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(path), export_format="GLB", export_yup=True, export_apply=False,
         export_normals=True, export_tangents=False, export_texcoords=False, export_animations=False,
-        export_skins=False, export_morph=False, export_attributes=False, export_extras=False,
-        export_vertex_color="MATERIAL", export_cameras=False, export_lights=False)
+        export_skins=False, export_morph=False, export_attributes=False, export_extras=True,
+        export_vertex_color=vertex_color, export_cameras=False, export_lights=False)
     data = path.read_bytes()
     j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
     corners = sum(j["accessors"][p["attributes"]["POSITION"]]["count"] for m in j["meshes"] for p in m["primitives"])
@@ -80,7 +87,7 @@ if __name__ == "__main__":
     if not args:
         sys.exit("Usage: blender -b -P build.py -- <map>")
     try:
-        objects = build(args[0])
+        objects = build(args[0], bake=True)
         if not objects:
             sys.exit(f"{args[0]}/map.py lists no PARTS yet")
         export(objects, ROOT / "public/assets/maps" / f"{args[0]}.glb")

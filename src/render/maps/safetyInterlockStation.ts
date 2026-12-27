@@ -3,7 +3,7 @@ import type {MapBuilder,MapFrame} from './contract';
 import {articulate,pivot,pose} from './hardware';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
-import {cameraSwivel,loadMapModel,shine} from './model';
+import {cameraSwivel,glazedDeck,loadMapModel,shine} from './model';
 import {litByMap} from './light';
 
 const U=32;
@@ -205,6 +205,31 @@ function witness(model:T.Group){
  };
 }
 
+/** The fraction of a beat is time earned at the west post. Stepping
+ * outside, pausing or re-entering leaves both parts on the same tooth. */
+function escapement(model:T.Group){
+ const wheel=model.getObjectByName('hold-wheel'),pawl=model.getObjectByName('hold-pawl');
+ if(!wheel||!pawl)return;
+ // The stationary seat and spindle cast the shadow and support debris.
+ for(const part of [wheel,pawl])part.traverse(child=>{
+  child.castShadow=false;
+  child.userData.ragdollCollision=false;
+ });
+ const smooth=T.MathUtils.smoothstep;
+ let position=0;
+ return ({encounterProgress=0,reducedMotion}:MapFrame)=>{
+  const teeth=reducedMotion?0:(encounterProgress%1)*12;
+  if(position===teeth)return;
+  position=teeth;
+  const phase=smooth(teeth%1,.08,.92);
+  wheel.rotation.y=-(Math.floor(teeth)+phase)*Math.PI/6;
+  // Match the roller and cam generated in parts/escapement.py.
+  pawl.rotation.y=.244*smooth(phase,0,.68)*(1-smooth(phase,.68,1));
+  pose(wheel);
+  pose(pawl);
+ };
+}
+
 export const safetyInterlockStation:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
@@ -215,18 +240,30 @@ export const safetyInterlockStation:MapBuilder=plan=>{
  let door:ReturnType<typeof slidingDoor>|undefined;
  let swivel:ReturnType<typeof witness>|undefined;
  let reader:ReturnType<typeof stripReader>|undefined;
+ let ratchet:ReturnType<typeof escapement>;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   const floor=model.getObjectByName('archive-deck');
-  if(floor instanceof T.Mesh)floor.material=floorFinish();
+  if(floor instanceof T.Mesh){
+   floor.material=floorFinish();
+   glazedDeck(model,floor,.11,.29);
+  }
   door=slidingDoor(model,62/U,'z');
   shine(model,'eye',2.2);
   swivel=witness(model);
   shine(model,'inspection',2.45);
   reader=stripReader(model);
+  ratchet=escapement(model);
  });
  return {
-  root,state:'ready',ready,
+  // Brass reflection on the protected side. Cool work light on the patrol path.
+  deckLight:{
+   beyond:0x87ffde,
+   shade:0x454452,
+   pools:[[734,540,326,342,0x76451a],[816,695,237,184,0x9b6829],[234,426,248,382,0x375d62],[744,150,452,157,0x4d553d]],
+   beams:[[1178,347,860,691,195,3,0x8b7b55]],
+  },
+  root,state:'ready',ready,encounterProgress:true,
   light:{
    ambient:{sky:0xe9f3dc,ground:0x705343,intensity:.64},
    key:{color:0xffe6bf,intensity:1.62,from:[-11,14,-12]},
@@ -247,11 +284,12 @@ export const safetyInterlockStation:MapBuilder=plan=>{
    {x:524/U,y:1.61,z:573/U,color:0x80e8bf,power:2,distance:2.48},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {dt,exitOpen,snapExit}=frame;
+   ratchet?.(frame);
    const fed=reader?.update(frame)??false;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
    const eyeMoved=swivel?.(frame)??false;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved||eyeMoved||fed;
   },
   dispose(){

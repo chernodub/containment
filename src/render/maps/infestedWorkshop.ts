@@ -1,10 +1,9 @@
 import * as T from 'three';
-import {setStaticColliderParts} from '../StaticColliderParts';
 import type {MapBuilder} from './contract';
 import {litByMap} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
-import {loadMapModel} from './model';
+import {glazedDeck,loadMapModel} from './model';
 import {copyingMill} from './copyingMill';
 
 const U=32;
@@ -92,19 +91,10 @@ export const infestedWorkshop:MapBuilder=plan=>{
  let mill:ReturnType<typeof copyingMill>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
-  const floor=model.getObjectByName('stock'),guards=model.getObjectByName('guards');
-  if(floor instanceof T.Mesh&&guards instanceof T.Mesh){
+  const floor=model.getObjectByName('stock');
+  if(floor instanceof T.Mesh){
    floor.material=millFloor();
-   const glass=guards.material as T.MeshStandardMaterial;
-   glass.side=T.FrontSide;
-   glass.opacity=.175;
-   glass.roughness=.38;
-   // Transparent covers still support a body between the retainer bars.
-   guards.userData.ragdollCollision=false;
-   setStaticColliderParts(floor,[
-    {geometry:floor.geometry,matrix:new T.Matrix4(),name:floor.name},
-    {geometry:guards.geometry,matrix:floor.matrixWorld.clone().invert().multiply(guards.matrixWorld),name:guards.name},
-   ]);
+   glazedDeck(model,floor,.175,.38);
   }
   const tissue=model.getObjectByName('tissue');
   if(tissue instanceof T.Mesh){
@@ -148,6 +138,13 @@ export const infestedWorkshop:MapBuilder=plan=>{
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
+  // The copying bed and still-live bench lights fight the green vat glow.
+  deckLight:{
+   beyond:0xff9968,
+   shade:0x454256,
+   pools:[[608,338,326,277,0x855139],[983,427,302,255,0x256654],[493,699,296,267,0x6a293c],[1223,557,205,163,0x678550]],
+   beams:[[401,173,722,634,263,3,0x93a366]],
+  },
   root,state:'ready',ready,
   light:{
    ambient:{sky:0xd9e6f4,ground:0x947699,intensity:.70},
@@ -164,8 +161,8 @@ export const infestedWorkshop:MapBuilder=plan=>{
    {x:949/U,y:1.38,z:565/U,color:0xffbf67,power:18,distance:2.2},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
-   glow.update(time,dt,incoming,reducedMotion);
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
+   glow.update(frame);
    const moved=mill?.update(frame)??false;
    for(let i=0;i<sap.length;i++){
     const swell=reducedMotion ? .5 : .5+.5*Math.sin(time*2.7-i*1.41);

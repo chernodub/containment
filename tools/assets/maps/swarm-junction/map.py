@@ -46,4 +46,10 @@ FINISHES = {
     'sap': ('glow', 0xc9e467),
 }
 
-PARTS = ['deck', 'apron', 'track', 'car', 'tissue', 'anchors', 'drop', 'shielding', 'hull']
+PARTS = ['deck', 'apron', 'track', 'car', 'tissue', 'anchors', 'drop', 'shielding', 'hull', 'boarding']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (326, 375, 117, 17, 660, 0.76),  # Windows over the boarding edge
+    (1008, 476, 89, 13, 456, 0.71),  # Split in the service wall
+]

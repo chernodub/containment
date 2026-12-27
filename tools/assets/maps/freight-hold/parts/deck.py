@@ -10,10 +10,10 @@ RIM = [(32,364),(128,364),(128,160),(176,112),(176,40),(1152,40),(1296,184),
        (718,920),(344,920),(128,704),(128,588),(32,588)]
 FEEDS = [(156,236,90),(716,68,0),(1268,620,90),(496,892,0)]
 FEET = [(176,40,198,72),(816,536,256,212),(448,284,152,112),
-        (448,556,152,158),(894,214,220,82)]
+        (448,556,152,158),(804,240,220,82)]
 # The pairs along the open street are the empty parking shoes for another load.
-LASH = [(416,330,0),(416,678,0),(630,330,0),(630,678,0),(905,338,90),
-        (1101,338,90),(779,554,0),(779,727,0),(1110,554,0),(1110,727,0),
+LASH = [(416,330,0),(416,678,0),(630,330,0),(630,678,0),(815,364,90),
+        (1011,364,90),(779,554,0),(779,727,0),(1110,554,0),(1110,727,0),
         (817,859,90),(765,859,90),(221,149,90),(344,149,90),(207,299,90),
         (347,299,90),(207,648,90),(347,648,90),(498,97,90),(620,97,90),
         (457,784,90),(587,784,90),(950,156,90),(1090,156,90)]
@@ -54,6 +54,27 @@ def _grit(p):
     return np.clip(1-(d-9)/25,0,1)*surface.noise(p,2,18)
 
 
+def _tyres(deck):
+    # The unladen tug came round the end of the load and braked to hitch
+    # onto it. Only refine the two narrow bands which carry rubber.
+    x, y = 1060+.514*32, 281+120
+    gauge = .992*32
+    path = [((x+r*np.sin(a))/32, -(y-r*np.cos(a))/32, 0)
+            for r in (120-gauge, 120+gauge) for a in np.linspace(0, np.pi/2, 20)]
+    surface.subdivide(deck, .109, near=path, radius=.43, above=-.001)
+
+    def transfer(p):
+        u, v = p[:,0]*32-x, p[:,1]*32+y
+        r = np.hypot(u, v)
+        d = np.abs(np.abs(r-120)-gauge)
+        rubber = np.clip((7.1-d)/3.2, 0, 1)
+        bend = np.clip((v-4)/94, 0, 1) * np.clip((u+2)/12, 0, 1)
+        load = np.where(r < 120, .82, 1)
+        return rubber*bend*load*(.23+surface.noise(p, 3.2, 14))
+
+    surface.tint(deck, 0x120E17, transfer, .59)
+
+
 def _flat(k, mat, x, y, w, d, z=.012, bevel=0):
     return k.sweep(box_tube(d,.12+z,0),[(x-w/2,y,(z-.12)/2),(x+w/2,y,(z-.12)/2)],
                    chamfer=bevel,finish=mat)
@@ -92,6 +113,7 @@ def build(k):
     surface.tint(deck,0xA98C69,lambda p: surface.noise(p,.31,28)**2,.48)
     surface.tint(deck,0xF39436,_spill,.74)
     surface.tint(deck,0x443630,_grit,.93)
+    _tyres(deck)
     surface.tint(deck,0x192539,_edge,.71)
     surface.tint(deck,0x0C1726,_contact,.93)
     surface.tint(deck,0x172636,lambda p: -p[:,2]/.043,.88)
@@ -153,9 +175,9 @@ def _repairs(k):
             _flat(k,'steel',1.33,s*.9,1.47,.077,.021)
     # Bearing strips. Captive keys on the accessible sides of the lift.
     for x,y,a,w in [(944,765,0,7.66),(944,519,0,7.66),(799,642,90,5.21),
-                    (1089,642,90,5.21),(277,119,0,5.66),(1004,307,0,6.65)]:
+                    (1089,642,90,5.21),(277,119,0,5.66),(914,333,0,6.65)]:
         with k.placed(at=(x/32,-y/32,0),turn=a):
-            d = .66 if y in (119,307) else .91
+            d = .66 if y in (119,333) else .91
             bed(0,0,w,d,'mill')
             for s in (-1,1):
                 _flat(k,'iron',s*w*.235,0,w*.39,.091,.021)
@@ -216,7 +238,11 @@ def _rollers(k):
     for s in (-1,1):
         k.plate(rect(.095,8.49),.387,at=(s*.95,0,-.38),finish='iron')
         k.plate(rect(.154,8.39),.325,at=(s*.827,0,-.39),finish='slate')
-        k.plate(rect(1.864,.256,.04),.352,at=(0,s*4.113,-.37),finish='hull')
+        # Seat the rounded ends beneath the apron at both rail corners.
+        k.plate(rect(1.884,.30,.04),.352,at=(0,s*4.137,-.37),finish='hull')
+    # A recessed toe guard fills the gaps between roller crowns. The lips
+    # tuck under the two side rails and into both end stops.
+    k.plate(rect(1.59,8.05),.087,at=(0,0,-.135),finish='dark',edge=.008)
     for n in range(18):
         y = (n-8.5)*.443
         _drum(k,.162,1.63,n=12,turn=(0,90,0),at=(0,y,-.149),finish='steel' if n%4 else 'iron')

@@ -31,11 +31,13 @@ It is deterministic: use `kit.random(name)`, never the clock or global `random`.
 Every mesh is closed, faces outward, and is socketed at least 1 cm into what carries it.
 Two visible faces never share a plane: keep them 1 cm apart or more.
 
+[fittings.py](kit/fittings.py) provides a local frame for cover. Give `footprint` the same top-left corner, width and depth as the solid in the map plan, in game units. Model in metres about its centre. Pad heights measure from the bottom. Boss heights measure to the axle centre.
+
 ## Surface
 
 The model is plain glTF: a few standard materials and one color per corner (`COLOR_0`, linear).
-No textures and no custom attributes. The game loads it as it is and lights it like
-everything else.
+The meshes need no UVs or material textures. The builder also packs one small, greyscale
+occlusion image in the scene extras. It travels and loads with the model.
 
 | Material | Roughness | Metalness | For |
 |---|---|---|---|
@@ -78,6 +80,45 @@ patch from above that costs almost nothing and looks the same on Low. At most tw
 deck and models, not characters. Paint the top edges of cover lighter than the deck as well, so
 its outline survives without light.
 
+## Deck light
+
+[occlusion.py](kit/occlusion.py) samples the static triangles at four plan units per texel
+using a fixed hemisphere of 32 directions. The probe starts 48 mm above the deck. Near
+surfaces count more than distant ones and the ray ends at 2.4 m. Moving groups, glass
+and glow faces leave the field open. Keep doors and moving lifts in their pivot groups
+so the open position has no baked shadow from the closed one.
+
+For a fixed work light or a high window, the optional `AREA_LIGHTS` in
+`map.py` casts a soft shadow from the same geometry. For example, the
+morning lamp over the litter is `(1171, 256, 400, 35, 815, .77)`. The first
+two values are its position on the plan. Then come height above the deck,
+radius of the luminous face and horizontal reach, all in plan units. The last
+value is the fraction of light it supplies at its centre. Place the disc
+below its housing so it can see the floor. Each probe samples 32 points on
+the disc. The four probes in a square use different parts of a 128-point
+pattern. A filter blends their results into the same greyscale image as the
+contact shadows.
+
+In the scene's `deckLight`, set a base shade, then place the light pools and panes
+in **plan units**. Pool sizes are radii. Angles are in radians. A beam runs from the
+first point to the second. RGB values are linear gains with `0x707070` neutral.
+[deckLight.ts](../../../src/render/maps/deckLight.ts) folds the occlusion into that
+field before readiness. Only the upward surfaces near deck level receive it. The field
+belongs to the prepared room and remains the same on High and Low.
+
+The same texture keeps floor warnings off the outside of the hull and out
+of shafts. After drawing the light, the map sets alpha to half outside the
+boundary and inside every pit. Half alpha retains the colour of the light on
+overhanging metal. On deck the alpha stays at one. Only the ground warnings
+sample it. A projectile or raised link can cross the gap. This mask has no
+role in collision or damage.
+
+Set `deckLight.beyond` to the colour of the compartment on the other side of a
+sliding door. The light spreads onto the threshold as the leaves separate.
+Keep the `door-left` and `door-right` pivots symmetric about the opening, in
+room space. Their actual travel sets the opening, even when a crank controls
+the door. The objective coordinates can sit well inside the room.
+
 ## Checking the packed room
 
 Walk from the entrance to the far side of the landmark, turn and come back. A
@@ -99,6 +140,14 @@ single still can hide a hole in the hull, an unsupported load or a blocked shot.
   [Diagnostic gallery](../../../src/render/maps/diagnosticGallery.ts) the steel
   sill borrows the closed pane's geometry in sill coordinates. A body can hit
   the glass without an extra visible pane.
+- **Look between the bars.** A body can span several treads while its final
+  support ray passes between them. The [relay grates](relay-racks/parts/deck.py)
+  have clear inserts seated in the rails. Pack those inserts in a single
+  `guards` group, then call [`glazedDeck`](../../../src/render/maps/model.ts)
+  with the opaque deck mesh, opacity and roughness. The deck borrows the
+  actual inserts for collisions. Leave open wells clear. Where stone and
+  metal meet, check the packed joints too. Separate quantization can open
+  a hairline gap even when the Blender vertices coincide.
 - **Watch the exit through a clear and a revisit.** Intermission freezes the map
   clock. Pass `exitOpen` and `snapExit` to the [door](../../../src/render/maps/door.ts)
   so the leaves match the lamp even on a cached entry. Report moving shadow

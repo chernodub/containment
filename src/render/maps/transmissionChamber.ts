@@ -170,11 +170,24 @@ function trackingArray(model:T.Group,indicators:T.MeshBasicMaterial){
  const bowl={x:vertex.x,z:vertex.z,width:3.8,depth:3.6,soft:2.2,color:0x79cbff,strength:1};
  const outgoing=[consoleLight,bowl];
  const answer=REPLY.map(wash=>({...wash}));
+ // The matching unit on the keel carries a second copy of the dial.
+ // Its pointer sits beneath a fixed crystal and casts no additional shadow.
+ const needle=model.getObjectByName('bearing-needle');
+ if(needle)needle.userData.ragdollCollision=false;
+ function indicate(bearing:number){
+  if(!needle)return;
+  const angle=T.MathUtils.degToRad(64-4*bearing);
+  if(needle.rotation.y===angle)return;
+  needle.rotation.y=angle;
+  pose(needle);
+ }
  const smooth=T.MathUtils.smoothstep;
  let pitch=-1,handle=-1,ordinary:boolean|undefined;
  return ({campaign:scene,reducedMotion:reduced,time,snapExit,cleared}:MapFrame)=>{
   const changed=active(!!scene);
   if(!scene){
+   // Away from the story, scan below the green sector until the room clears.
+   indicate(cleared?DISH.bearing:12+(reduced?0:8*Math.sin(time*1.17)));
    if(changed||ordinary!==cleared||snapExit){
     setMapWashes(cleared?REPLY:LIGHT.washes);
     indicators.color.setScalar(cleared?4.7:.018);
@@ -185,7 +198,9 @@ function trackingArray(model:T.Group,indicators:T.MeshBasicMaterial){
   }
   const {beat,stage,seconds}=scene;
   const grip=beat==='uplink-aim'?0:beat==='uplink-wheel'&&!reduced?smooth(seconds,.43,.88):1;
-  const aligned=beat==='uplink-aim'||beat==='uplink-wheel'?0:beat==='uplink-track'?(scene.bearing??0)/DISH.bearing:1;
+  const bearing=beat==='uplink-aim'||beat==='uplink-wheel'?0:beat==='uplink-track'?(scene.bearing??0):DISH.bearing;
+  indicate(bearing);
+  const aligned=bearing/DISH.bearing;
   // Direct handwheel input remains visible with camera motion disabled.
   const tilt=T.MathUtils.degToRad(DISH.bearing)*(1-aligned);
   const moved=changed||tilt!==pitch||grip!==handle;
@@ -271,6 +286,13 @@ export const transmissionChamber:MapBuilder=plan=>{
  });
 
  return {
+  // The dish glazing projects across the receiver. The outer arms remain in eclipse.
+  deckLight:{
+   beyond:0xb7fff9,
+   shade:0x38455b,
+   pools:[[345,579,236,213,0x96532a],[926,573,258,277,0x376785],[978,222,179,234,0x55528b],[978,914,205,296,0x57417a]],
+   beams:[[510,299,771,937,424,3,0x69a1c9]],
+  },
   root,state:'ready',ready,light:LIGHT,
   lamps:[
    {x:294/U,y:2.29,z:604/U,color:0xffc477,power:39,distance:5.7},
@@ -278,11 +300,11 @@ export const transmissionChamber:MapBuilder=plan=>{
   ],
   sealedGates:{x:1141/U,z:564/U,yaw:Math.PI/2,halfWidth:55/U,depthScale:.46,timer:[1118/U,.027,500/U]},
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    const moved=tracking?.(frame)??false;
    const eyeMoved=swivel?.(reducedMotion?-.38:-.38+.27*Math.sin(time*.58),snapExit)??false;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved||eyeMoved||moved;
   },
   dispose(){

@@ -16,8 +16,12 @@ export const RELAY_RACKS=defineMap({
   [604,358,352,112],
   [758,730,104,148],
  ],
- solids:[[842,40,298,58]],
- spawn:{x:594,y:506},
+ solids:[
+  [842,40,298,58],
+  // The unreeled patch cable turns the end of the south rack into a hook.
+  [636,760,122,66],
+ ],
+ spawn:{x:588,y:550},
  exit:{x:375,y:66,side:'north'},
  arena:{x:528,y:620},
  hatches:[
@@ -30,6 +34,7 @@ export const RELAY_RACKS=defineMap({
   {name:'Open cable well',x:80,y:542,width:112,height:90},
   {name:'Navigation feed',x:1024,y:164,width:146,height:96},
  ],
+ surges:[['watch duct','return well',4],['feed plenum','cooling riser',4]],
  counterattacks:[
   {grammar:'swarm',label:'Sweep the aisles before the rush converges',packs:[
    [450,'watch duct',8],[2200,'return well',8],[4100,'feed plenum',8],

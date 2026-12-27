@@ -47,6 +47,8 @@ export const PASSENGER_VAULT=defineMap({
   [316,80,68,30],
   // Disconnected spare pod cradle on the south-east landing wall.
   [816,1264,128,56],
+  // The strip-out winch masks the south landing from the eastern nave.
+  [642,984,126,58],
  ],
  spawn:{x:560,y:1124},
  exit:{x:560,y:70,side:'north'},
@@ -64,6 +66,7 @@ export const PASSENGER_VAULT=defineMap({
   {name:'West nave',x:85,y:300,width:220,height:680},
   {name:'North crossing',x:170,y:85,width:780,height:140},
  ],
+ surges:[['stripped rack','suture cut',2],['return grille','west plenum',4]],
  counterattacks:[
   {grammar:'interception',label:'Cross a bridge before the Brute seals your lane',packs:[
    [450,'stripped rack',5,'brute'],[2350,'suture cut',6],[4450,'west plenum',6],[6650,'return grille',6]]},

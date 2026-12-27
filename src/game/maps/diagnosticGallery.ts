@@ -16,7 +16,11 @@ export const DIAGNOSTIC_GALLERY=defineMap({
   [396,674,166,80],
  ],
  // The scale model stands against a solid northern return.
- solids:[[160,326,254,88]],
+ solids:[
+  [160,326,254,88],
+  // A folded radiograph head breaks the northwest sightline through the cell.
+  [570,292,64,98],
+ ],
  spawn:{x:144,y:514},
  exit:{x:810,y:98,side:'north'},
  arena:{x:934,y:642},
@@ -30,6 +34,7 @@ export const DIAGNOSTIC_GALLERY=defineMap({
   {name:'Pump aisle',x:226,y:702,width:124,height:150},
   {name:'Far side of the cell',x:670,y:290,width:160,height:80},
  ],
+ surges:[['pump return','extraction port',2],['probe duct','intake well',4]],
  counterattacks:[
   {grammar:'interception',label:'Break the flank around the glass cell',packs:[
    [500,'extraction port',8,'stalker'],[2450,'probe duct',7],

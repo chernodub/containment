@@ -82,7 +82,7 @@ function water(plan:MapPlan){
  });
  const phase={value:0};
  const material=new T.MeshBasicMaterial();
- material.customProgramCacheKey=()=>'coolant-wake-collar';
+ material.customProgramCacheKey=()=>'coolant-wake-return';
  material.onBeforeCompile=shader=>{
   shader.uniforms.uWake=phase;
   shader.vertexShader='varying vec3 vWell;\n'+shader.vertexShader.replace(
@@ -128,6 +128,13 @@ function water(plan:MapPlan){
     tint+=vec3(.21,.56,.45)*pull*foam;
     tint+=vec3(.027,.092,.068)*pull*(.5+.5*eddy)*smoothstep(-.4,.7,wake);
    }else if(vWell.y < -2.){
+    // The weighted pickup pulls a narrow, broken wake back into the hose.
+    vec2 pickup=vWell.xz-vec2(357.7,552.8)/32.;
+    float radius=length(pickup);
+    float eddy=sin(21.*radius+uWake*2.7+.66*swell+.39*crosswake);
+    float ring=(1.-smoothstep(.2,1.08,radius))*smoothstep(.35,1.,eddy);
+    tint*=.55+.45*smoothstep(.15,.55,radius);
+    tint+=vec3(.21,.57,.45)*ring*smoothstep(-.65,.91,crest+.4*crosswake);
     float churn=1.-smoothstep(.1,1.46,length(vec2(abs(p.x)-1.56,p.y-.51)));
     tint+=vec3(.09,.29,.26)*churn*(.11+smoothstep(.47,1.48,crest+.31*swell));
    }
@@ -178,6 +185,13 @@ export const coolantPlant:MapBuilder=plan=>{
   }
  });
  return {
+  // Soft green return from flooded sumps with hard slats across the only dry crossing.
+  deckLight:{
+   beyond:0x84c6ff,
+   shade:0x354b53,
+   pools:[[424,615,329,353,0x20604b],[921,374,412,284,0x296961],[855,843,329,228,0x185745],[132,601,220,214,0x864723]],
+   beams:[[1133,407,620,767,240,4,0x8db073]],
+  },
   root,state:'ready',ready,
   light:{
    ambient:{sky:0xe5f4f3,ground:0x949eac,intensity:.8},
@@ -195,7 +209,7 @@ export const coolantPlant:MapBuilder=plan=>{
   ],
   sealedGates:{x:18/U,z:plan.exit.y/U,yaw:Math.PI/2,halfWidth:60/U,depthScale:.46,timer:[54/U,.017,525/U]},
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    const t=reducedMotion?0:time;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
    const bypassMoved=bypass?.update(frame)??false;
@@ -208,7 +222,7 @@ export const coolantPlant:MapBuilder=plan=>{
     coupling.updateMatrixWorld(true);
    }
    wake.phase.value=t;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved||eyeMoved||turning||bypassMoved;
   },
   dispose(){

@@ -9,6 +9,8 @@ const TURN = Math.PI * 2;
 export class DeckCurrent extends LiveBrush {
   private readonly threats: EnemySnapshot[] = [];
   private unit = 1;
+  /** Optional angular mask shared by the edge, charge and loose glints. */
+  support?: (angle: number) => number;
 
   avoidWindups(enemies: readonly EnemySnapshot[], unit: number) {
     this.threats.length = 0;
@@ -18,8 +20,9 @@ export class DeckCurrent extends LiveBrush {
     }
   }
 
-  private clearance(x: number, z: number) {
-    let light = 1;
+  private clearance(x: number, z: number, angle: number) {
+    let light = this.support?.(angle) ?? 1;
+    if (!light) return 0;
     for (const enemy of this.threats) {
       const gap = Math.hypot(x * this.unit - enemy.x, z * this.unit - enemy.y) - enemy.radius;
       light = Math.min(light, Math.max(0, gap / (.35 * this.unit)));
@@ -46,7 +49,7 @@ export class DeckCurrent extends LiveBrush {
       const px = x + u * r, pz = z + v * r;
       const body = mode === 'edge' ? .09 + 1.48 * grain * grain : .72 + .57 * grain;
       const glow = mode === 'edge' ? .1 + .9 * grain : .83 + .17 * grain;
-      this.knot(px, mode === 'edge' ? .038 : .053, pz, width * falloff * body, glow * this.clearance(px, pz));
+      this.knot(px, mode === 'edge' ? .038 : .053, pz, width * falloff * body, glow * this.clearance(px, pz, a));
     }
     this.paint(ink, alpha);
   }
@@ -63,7 +66,7 @@ export class DeckCurrent extends LiveBrush {
       const d = r - size * (.19 + t * (1.22 + 1.86 * hash1(i)));
       const u = Math.cos(b), v = Math.sin(b);
       const px = x + d * u, pz = z + d * v;
-      this.spark(ink, alpha * Math.sin(Math.PI * t) * this.clearance(px, pz), px, .068, pz,
+      this.spark(ink, alpha * Math.sin(Math.PI * t) * this.clearance(px, pz, b), px, .068, pz,
         size * (1.82 * v - .71 * u), 0, size * (-1.82 * u - .71 * v), size * .49);
     }
   }

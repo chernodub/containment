@@ -241,6 +241,13 @@ export const diagnosticGallery:MapBuilder=plan=>{
   projection=purgeProjection(model);
  });
  return {
+  // A blue cutaway reflection crosses the probe benches and dies on the test cell.
+  deckLight:{
+   beyond:0xffbf77,
+   shade:0x3e4955,
+   pools:[[340,399,313,232,0x427fa3],[530,748,242,188,0x874c22],[832,135,263,210,0x377580]],
+   beams:[[635,426,973,871,402,2,0x579194],[460,279,793,168,173,1,0x8f5429]],
+  },
   root,state:'ready',ready,
   light:{
    ambient:{sky:0xcedae2,ground:0x536069,intensity:.86},
@@ -259,11 +266,11 @@ export const diagnosticGallery:MapBuilder=plan=>{
    {x:1194/U,y:2.17,z:536/U,color:0x91f5de,power:47,distance:3.38},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    const moved=projection?.(frame)??false;
    const eyeMoved=swivel?.(reducedMotion?0:.14*Math.sin(time*.66),snapExit)??false;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved||eyeMoved||moved;
   },
   dispose(){

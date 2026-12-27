@@ -43,6 +43,13 @@ export const freightHold:MapBuilder=plan=>{
  // The gantry stops short of the west pressure lock.
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[4.06,2.84,36.57,27.18,4.13]]));
  return {
+  // The gantry splits the sodium light. The port chute stays cold.
+  deckLight:{
+   beyond:0x93c9ff,
+   shade:0x494555,
+   pools:[[830,657,345,306,0x854020],[260,466,234,300,0x275877],[981,244,374,171,0x57321c]],
+   beams:[[532,88,896,941,338,3,0xae6b2b],[322,193,501,645,156,2,0x804322]],
+  },
   root,state:'ready',ready,light:LIGHT,
   lamps:[
    {x:897/U,y:3.91,z:712/U,color:0xffb24f,power:104,distance:6.16},
@@ -51,14 +58,14 @@ export const freightHold:MapBuilder=plan=>{
    {x:916/U,y:1.46,z:303/U,color:0xffa43d,power:46,distance:2.32},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    cargo?.(frame);
    // The rack is at the western end of the hold. Sweep east from the
    // bearing aimed at the sorted load, towards the approaching marine.
    const pan=reducedMotion?0:.1*(1-Math.cos(time*.66));
    const eyeMoved=swivel?.(pan,snapExit)??false;
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved||eyeMoved;
   },
   dispose(){

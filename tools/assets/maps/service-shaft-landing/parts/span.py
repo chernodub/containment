@@ -104,13 +104,13 @@ def build(k):
                 for dx in (-.81,.81):
                     k.drum(.084,.049,at=(dx,side*.90,.018),n=6,finish='brass')
 
-    # Load-bearing caps run right up to the two galleries. The clamping
-    # fingers at the edge catch the cover so it cannot drop into the well.
+    # The caps sit between the relief strip and each return. Leave the
+    # outlet slots fully open and catch the north edge of the cover.
     for x in (560,646):
-        stock(k,'dark',x,43,33,45,-.08,.007)
+        stock(k,'dark',x,52.5,33,26,-.08,.006)
         for dx in (-8,8):
-            stock(k,'slate',x+dx,44,13,39,-.06,.018)
-            stock(k,'iron',x+dx,45,6,24,-.064,.029)
+            stock(k,'slate',x+dx,52.5,13,22,-.06,.013)
+            stock(k,'iron',x+dx,53,6,14,-.064,.021)
         stock(k,'iron',x,203,44,16,-.075,.012)
         for dx in (-15,15):
             stock(k,'dark',x+dx,207,9,15,-.037,.024)

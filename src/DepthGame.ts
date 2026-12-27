@@ -20,6 +20,7 @@ import {abilityStat} from './game/abilities/abilityStats';
 import {TRANSFORMATIVE_AUGMENT_PAIRS,TRANSFORMATIVE_AUGMENT_IDS,type AugmentId} from './game/abilities/augmentCatalog';
 import {EARLY_LOCKER} from './game/roguelike/economy';
 import {ROOM_TEMPLATES} from './game/roguelike/roomTemplates';
+import {mapPlan} from './game/maps';
 import {SHAFT_APPROACH,shaftGallery,shaftLunge} from './game/maps/serviceShaftLanding';
 import {stageCoverLesson,type CoverLesson} from './game/waves/CoverLesson';
 import {segmentIntersectsRect} from './game/input/aimAssist';
@@ -870,7 +871,19 @@ export class DepthGame {
  }
  private rememberExpedition(){try{this.storage?.setItem(CONTRACT_PROFILE_KEY,'1');}catch{}}
  private siegeBeat=-1;private siegeRemainingMs=SIEGE_DURATION_MS;private siegePoint={x:0,y:0};
- private prepareSiegePoint(){this.navigation.prepare(this.geometry.playerSpawn,1);const exit=this.geometry.exitPoint;for(let ring=0;ring<=320;ring+=16){for(let i=0;i<(ring?24:1);i++){const angle=i*Math.PI/12,p={x:exit.x+Math.cos(angle)*ring,y:exit.y+Math.sin(angle)*ring};if(canOccupyExpedition(this.geometry,p,this.player.radius)&&this.navigation.reachable(p)){this.siegePoint=p;return;}}}this.siegePoint={...this.geometry.playerSpawn};}
+ private prepareSiegePoint(){
+  this.navigation.prepare(this.geometry.playerSpawn,1);
+  const target=mapPlan(this.node.templateId)?.defend??this.geometry.exitPoint;
+  for(let ring=0;ring<=320;ring+=16){
+   for(let i=0;i<(ring?24:1);i++){
+    const angle=i*Math.PI/12,p={x:target.x+Math.cos(angle)*ring,y:target.y+Math.sin(angle)*ring};
+    if(canOccupyExpedition(this.geometry,p,this.player.radius)&&this.navigation.reachable(p)){
+     this.siegePoint=p;return;
+    }
+   }
+  }
+  this.siegePoint={...this.geometry.playerSpawn};
+ }
  private gateHold:{id:string;ms:number;x:number;y:number}|undefined;
  private gateGraceUntil=0;
  private holdTeachingUntil=0;

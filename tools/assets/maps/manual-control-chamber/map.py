@@ -35,6 +35,13 @@ FINISHES = {
     'white': ('glow', 0xF8F2FF),
     'indigo': ('paint', 0x2D2750, 0x695E95),
     'conductor': ('paint', 0xE4B773, 0xFFEBC3),
+    'heater': ('glow', 0xFF7836),
     'grip': ('paint', 0xDD5511, 0xF39638),
 }
-PARTS = ['interlock', 'chair', 'isolator', 'hull', 'locks', 'deck']
+PARTS = ['interlock', 'chair', 'isolator', 'hull', 'locks', 'deck', 'recorder']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (369, 397, 101, 12, 470, 0.8),  # Reading lamp over the desk
+    (729, 350, 104, 14, 398, 0.55),  # Instrument light behind the isolator
+]

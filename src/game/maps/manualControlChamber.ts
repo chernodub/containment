@@ -14,7 +14,10 @@ export const MANUAL_CONTROL_CHAMBER=defineMap({
   [328,380,26,30],  // chair tucked against the turned key, clear of the return
   [682,300,76,156], // service isolator
  ],
- solids:[],
+ solids:[
+  // A voice recorder on the console return screens the turned key from the entrance.
+  [266,380,62,90],
+ ],
  spawn:{x:128,y:376},
  exit:{x:532,y:104,side:'north'},
  arena:{x:555,y:211},
@@ -28,6 +31,7 @@ export const MANUAL_CONTROL_CHAMBER=defineMap({
   {name:'Behind the keys',x:310,y:212,width:140,height:80},
   {name:'Outboard of the isolator',x:779,y:360,width:100,height:120},
  ],
+ surges:[['isolator feed','starboard drain',3],['chair return','lock return',3]],
  counterattacks:[
   {grammar:'interception',label:'Cut off the rush at the console',packs:[
    [450,'starboard drain',9],[2350,'lock return',8,'stalker'],

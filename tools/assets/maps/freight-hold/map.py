@@ -40,4 +40,10 @@ FINISHES = {
     'ember': ('glow', 0x661A14),
     'signal': ('glow', 0xE13219),
 }
-PARTS = ['lift', 'containers', 'town', 'exit', 'deck', 'hull', 'bays']
+PARTS = ['lift', 'containers', 'town', 'exit', 'deck', 'hull', 'bays', 'tug']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (532, 88, 213, 22, 988, 0.82),  # Sodium rooflight over the crane street
+    (897, 712, 125, 16, 343, 0.61),  # Truck work light
+]

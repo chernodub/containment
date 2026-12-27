@@ -18,7 +18,11 @@ export const SERVICE_SHAFT_LANDING=defineMap({
   [[400,728],[972,728],[972,814],[924,862],[636,862],[592,818],[400,818]],
  ],
  cover:[[964,360,84,168],[184,394,104,144]],
- solids:[[832,382,132,146]],
+ solids:[
+  [832,382,132,146],
+  // A seized brake extends the blind side of the western counterweight.
+  [212,312,88,82],
+ ],
  spawn:{x:1144,y:448},
  exit:{x:898,y:576,side:'north'},
  arena:{x:234,y:700},
@@ -32,6 +36,9 @@ export const SERVICE_SHAFT_LANDING=defineMap({
   {name:'Over the well',x:500,y:544,width:202,height:160},
   {name:'Counterweight gallery',x:582,y:38,width:190,height:150},
  ],
+ // Runners use the galleries first. If the rail is blocked, alternate
+ // between the brake side, drive side and a diagonal across the well.
+ surges:[['brake duct','oil return',3],['cable transit','motor supply',5],['brake duct','cable transit',4]],
  counterattacks:[],
 });
 

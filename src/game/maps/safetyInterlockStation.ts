@@ -20,6 +20,8 @@ export const SAFETY_INTERLOCK_STATION=defineMap({
   [444,234,524,68],
   [902,302,66,268],
   [444,302,60,8],
+  // The west latch forces the outer approach around its exposed counterweights.
+  [372,234,72,68],
  ],
  spawn:{x:654,y:778},
  exit:{x:244,y:410,side:'west'},
@@ -34,5 +36,6 @@ export const SAFETY_INTERLOCK_STATION=defineMap({
   {name:'Inside the strongroom',x:568,y:342,width:180,height:152},
   {name:'Outside the stock lift',x:1000,y:268,width:196,height:178},
  ],
+ surges:[['purge sump','relay conduit',3],['die return','relay conduit',3]],
  counterattacks:[],
 });

@@ -59,14 +59,17 @@ function weaponPalette(id: WeaponId | undefined, look?: BuildLook): VfxPaletteId
   return 'ballistic';
 }
 
-const vertex = `uniform float style;attribute float effectFrame;varying float vFrame;attribute vec4 effectShape;varying vec4 vShape;attribute float effectAlpha;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;varying vec2 warningWorld;
-void main(){vShape=effectShape;vFrame=effectFrame;vUv=uv;vColor=instanceColor;vAlpha=effectAlpha;warningWorld=(modelMatrix*instanceMatrix*vec4(position,1.0)).xz;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}`;
+const vertex = `uniform float style;attribute float effectFrame;varying float vFrame;attribute vec4 effectShape;varying vec4 vShape;attribute float effectAlpha;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;varying vec3 warningAt;
+void main(){vShape=effectShape;vFrame=effectFrame;vUv=uv;vColor=instanceColor;vAlpha=effectAlpha;warningAt=(modelMatrix*instanceMatrix*vec4(position,1.0)).xyz;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}`;
 
 const fragment = `uniform float flashScale;varying float vFrame;uniform float style;varying vec4 vShape;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;
 ${ELITE_INK}
 uniform vec4 warningOrigin[${WARNING_LIMIT}];uniform vec4 warningSize[${WARNING_LIMIT}];uniform vec4 warningTime[${WARNING_LIMIT}];
-uniform int primaryWarning;uniform float warningFillScale;varying vec2 warningWorld;
+uniform int primaryWarning;uniform float warningFillScale;varying vec3 warningAt;
+uniform sampler2D warningDeck;
+uniform vec2 warningDeckScale;
 void main(){vec2 p=vUv*2.0-1.0;float d=length(p);float alpha=vAlpha;vec3 color=vColor;
+vec2 warningWorld=warningAt.xz;
 if(style>6.5){
  if(vFrame<-.5){
   if(d>1.0)discard;
@@ -341,6 +344,13 @@ else{
  color=mix(color,mix(vec3(1.,.19,.022),vec3(1.,.60,.075),leakFoam),ventInk);
  alpha=max(alpha,.96*ventInk);
 }
+// Keep the warning on the deck. Raised links and mouth cues can span a gap.
+// The projectile material and worlds without a map leave the scale at zero.
+if(warningDeckScale.x>0. && warningAt.y<.10){
+ vec2 uv=warningWorld*warningDeckScale;
+ if(any(greaterThan(abs(uv-.5),vec2(.5))))discard;
+ alpha*=smoothstep(.56,.94,texture2D(warningDeck,uv).a);
+}
 if(alpha<.003)discard;gl_FragColor=vec4(color,alpha);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -355,7 +365,10 @@ function createWarningPool(scene: T.Scene, geometry: T.BufferGeometry, count: nu
   const material = new T.ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: fragment,
-    uniforms: { style: { value: style }, flashScale: { value: 1 }, warningMotion: { value: 1 } },
+    uniforms: {
+      style: { value: style }, flashScale: { value: 1 }, warningMotion: { value: 1 },
+      warningDeck: { value: null }, warningDeckScale: { value: new T.Vector2() },
+    },
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
@@ -524,6 +537,13 @@ export class AttackEffects {
       primaryWarning: this.primaryWarning,
       warningFillScale: this.unionFillScale,
     });
+  }
+
+  /** Borrow the room light field. Only its alpha describes deck coverage. */
+  setWarningDeck(texture: T.Texture | undefined, width: number, depth: number): void {
+    const u = (this.hostileWarningMesh.material as T.ShaderMaterial).uniforms;
+    u.warningDeck.value = texture ?? null;
+    u.warningDeckScale.value.set(texture ? 1 / width : 0, texture ? 1 / depth : 0);
   }
 
   setWarningFrustum(frustum: T.Frustum): void { this.warningFrustum = frustum; }

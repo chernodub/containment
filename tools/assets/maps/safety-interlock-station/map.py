@@ -1,5 +1,6 @@
 """Interlocks. Oiled green enamel against a worn brown magnesium deck."""
 FINISHES = {
+    'sightglass': ('glass', 0xC2D3BF),
     'cord': ('soft', 0x746A54, 0xB49D72),
     'file': ('paint', 0x3B655C, 0x9EAE88),
     'kraft': ('soft', 0xAE8755, 0xD5B57F),
@@ -33,4 +34,10 @@ FINISHES = {
     'sodium': ('glow', 0xFFAB3B),
     'sleeper': ('glow', 0x50CAD1),
 }
-PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments', 'bolts', 'archive', 'accumulator', 'repairs']
+PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments', 'bolts', 'archive', 'accumulator', 'repairs', 'escapement']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (803, 636, 96, 16, 425, 0.78),  # Lamp over the record
+    (196, 401, 111, 12, 538, 0.74),  # Side light over the latch
+]

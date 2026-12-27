@@ -33,7 +33,7 @@ export const FODDER_GROUP_MULTIPLIER=Object.freeze([3,4,4.5,5] as const);
 export const FODDER_SURGE=Object.freeze([8,10,14,16] as const);
 /** Arrival spacing for fodder inside a beat (ms between bodies). */
 export const FODDER_SPACING_MS=130;
-/** Surge bodies alternate across this many breaches. */
+/** Fallback split on a detour or when a named reinforcement front is sealed. */
 export const FODDER_SURGE_BREACHES=2;
 /** Pause before the first surge body enters a beat (ms). */
 export const FODDER_SURGE_DELAY_MS=1800;

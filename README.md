@@ -155,6 +155,7 @@ npm run dev
 
 - [DepthGame](src/DepthGame.ts) runs the seeded simulation. [Three.js rendering](src/render/DepthRenderer.ts), the [UI](src/ui/gameAdapter.ts) and [Web Audio](src/game/audio/) consume snapshots and events. A hit is already decided before you see a spark.
 - [The Cache dealer](src/game/roguelike/cacheDraft.ts) decides which cards you see. [The Infinite director](src/game/infinite/director.ts) decides what comes through the door.
+- [Fighting through the ship](docs/nextgen/05-SWARM-MAPS.md) shows the cover, entrances and landmarks in all 20 story rooms.
 - [The Blender workshop](tools/assets/) holds the art generators. The [cover notes](public/assets/ui/u10/README.md) show how the marine and the creature got stuck in that doorway.
 
 After building, install Playwright Chromium for the desktop tools.

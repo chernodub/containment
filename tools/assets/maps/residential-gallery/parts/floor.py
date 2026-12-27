@@ -765,6 +765,11 @@ def build(kit):
     ])
     assert abs(signed_area(floor_loop)) > abs(signed_area(BOUNDARY)), "floor boundary must expand outward"
 
+    # The subfloor spans joints in the separately packed stone, thresholds,
+    # carpet and planks. Recess its edge from the visible skirting.
+    kit.plate(shapes.outline(offset(BOUNDARY, -.06), 0), .14,
+              at=(0, 0, -.19), edge=0, finish='hull')
+
     # 2. Build constrained Delaunay net.
     net = Net()
     net.line(

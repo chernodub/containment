@@ -1,3 +1,4 @@
+import {deckLightFor} from './deckLight';
 import * as T from 'three';
 import {optimizeLocalLights} from '../lighting/LocalLightShading';
 import type {MapLight,MapWash} from './contract';
@@ -51,6 +52,36 @@ if(surfacePaint.x>0.5){
 `;
 const MAP_FRESNEL=`#include <lights_fragment_end>
  vec3 washAt=transpose(mat3(viewMatrix))*geometryPosition+cameraPosition;
+ // Project the skylight only onto the top of the deck. Lamps, glass
+ // covers and surfaces above the kerbs retain their own response.
+ float floorWeight=(1.-smoothstep(.055,.34,abs(washAt.y)))*smoothstep(.34,.8,dot(viewMatrix[1].xyz,geometryNormal));
+ if(floorWeight>0.&&deckLightScale.x>0.){
+  vec3 bounce=texture2D(deckIrradiance,washAt.xz*deckLightScale).rgb*(255./112.);
+  vec3 gain=mix(vec3(1.),bounce,floorWeight);
+  reflectedLight.directDiffuse*=gain;
+  reflectedLight.indirectDiffuse*=gain;
+  reflectedLight.directSpecular*=mix(vec3(1.),gain,.56);
+  reflectedLight.indirectSpecular*=mix(vec3(1.),gain,.34);
+ }
+ // The room behind the threshold lights the landing through the actual
+ // aperture. The two penumbras meet at zero travel without a bright pop.
+ if(doorSpill.w>0.){
+  vec2 rel=washAt.xz-doorSill.xy;
+  vec2 into=doorSill.zw;
+  float run=dot(rel,into);
+  float across=rel.x*into.y-rel.y*into.x;
+  float away=max(0.,run);
+  float aperture=doorSpill.w*(1.+.105*away);
+  float soft=.064+.132*away;
+  float side=smoothstep(-soft,soft,across+aperture)-smoothstep(-soft,soft,across-aperture);
+  float reach=smoothstep(-3.,-.24,run)*(1.-smoothstep(.1,7.8,away));
+  float facing=max(0.,dot(mat3(viewMatrix)*vec3(-into.x,.86,-into.y),geometryNormal));
+  float sill=1.-smoothstep(1.35,2.65,abs(washAt.y));
+  vec3 through=doorSpill.rgb*(side*reach*sill);
+  reflectedLight.indirectDiffuse+=diffuseColor.rgb*through*(.18+.82*facing);
+  // A low grazing reflection reveals the treads behind the weather seal.
+  reflectedLight.indirectSpecular+=through*(.057*floorWeight*(1.-smoothstep(-.3,.28,run)));
+ }
  float washUp=.3+.7*max(0.,dot(viewMatrix[1].xyz,geometryNormal));
  ${washes.map((_,i)=>`reflectedLight.indirectDiffuse+=diffuseColor.rgb*mapWashLight${i}.rgb*(washUp*(1.-smoothstep(0.,mapWashLight${i}.w,length(max(abs(washAt.xz-mapWash${i}.xy)-mapWash${i}.zw,0.)))));`).join('\n ')}
  if(surfacePaint.x>0.5){
@@ -60,6 +91,14 @@ const MAP_FRESNEL=`#include <lights_fragment_end>
   vec3 mapEnvLuma=reflectedLight.indirectDiffuse+reflectedLight.directDiffuse;
   reflectedLight.indirectSpecular+=(vec3(0.032,0.044,0.056)+mapEnvLuma*0.09)*mapFresnel*smoothstep(-0.2,0.85,dot(viewMatrix[1].xyz,geometryNormal));
  }
+ // Sky and distant keys lose sight of the lower workings. Leave baked
+ // emission, status lamps and warning light untouched down the shaft.
+ float drop=max(0.,-washAt.y-.26);
+ vec3 shaft=mix(vec3(1.),vec3(.18,.26,.35),1.-1./(1.+drop*.52));
+ reflectedLight.indirectDiffuse*=shaft;
+ reflectedLight.indirectSpecular*=shaft;
+ reflectedLight.directDiffuse*=mix(vec3(1.),shaft,.52);
+ reflectedLight.directSpecular*=mix(vec3(1.),shaft,.38);
 `;
 
 /** Let the map's own lamps, lights and washes decide how bright a surface is, with no hidden fill. */
@@ -71,12 +110,18 @@ export function litByMap<M extends T.MeshStandardMaterial>(material:M){
  material.onBeforeCompile=(shader,renderer)=>{
   shader.fragmentShader='#define MAP_OWN_LIGHT\n'+shader.fragmentShader;
   compile.call(material,shader,renderer);
+  const field=deckLightFor(material);
+  shader.uniforms.deckIrradiance=field?.map??{value:null};
+  shader.uniforms.deckLightScale=field?.scale??{value:new T.Vector2()};
+  shader.uniforms.doorSill=field?.sill??{value:new T.Vector4(0,0,0,0)};
+  shader.uniforms.doorSpill=field?.spill??{value:new T.Vector4(0,0,0,0)};
+  shader.fragmentShader='uniform vec4 doorSill,doorSpill;uniform sampler2D deckIrradiance;uniform vec2 deckLightScale;\n'+shader.fragmentShader;
   washes.forEach(({place,light},i)=>{shader.uniforms['mapWash'+i]=place;shader.uniforms['mapWashLight'+i]=light;});
   shader.fragmentShader=washes.map((_,i)=>`uniform vec4 mapWash${i};uniform vec4 mapWashLight${i};\n`).join('')
    +(sheen?shader.fragmentShader.replace('#include <lights_physical_fragment>',SHEEN):shader.fragmentShader)
     .replace('#include <lights_fragment_end>',MAP_FRESNEL);
  };
- material.customProgramCacheKey=()=>key+(sheen?':map-wash-v4:sheen-aces':':map-wash-v4');
+ material.customProgramCacheKey=()=>key+(sheen?':map-wash-v6:sheen-aces':':map-wash-v6');
  return material;
 }
 

@@ -159,6 +159,12 @@ export const containmentAnnulus:MapBuilder=plan=>{
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
+  // The shield reflects across the inside lane. The berth repeater stands in a cooler pool.
+  deckLight:{
+   beyond:0xffcf9f,
+   shade:0x444662,
+   pools:[[572,451,403,402,0x7546a9],[228,319,197,222,0x377781],[955,439,155,201,0x967050],[586,245,325,158,0x5683a6]],
+  },
   root,state:'ready',ready,
   light:{
    ambient:{sky:0xe9efff,ground:0x9588a6,intensity:.83},
@@ -176,9 +182,9 @@ export const containmentAnnulus:MapBuilder=plan=>{
   ],
   sealedGates:{x:1041/U,z:Z,yaw:Math.PI/2,halfWidth:56/U,depthScale:.25,timer:[996/U,.047,361/U]},
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    monitor?.update(frame);
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    for(let i=0;i<flux.length;i++){
     const wave=reducedMotion?0:Math.sin(time*1.05-i*1.38);
     if(i===1)pulse.value=1+.39*wave;

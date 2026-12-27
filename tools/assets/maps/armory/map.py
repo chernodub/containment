@@ -33,4 +33,10 @@ FINISHES = {
     "shoe": ("paint", 0xF19429, 0xFFD784),
 }
 
-PARTS = ["indexer", "lock", "bench", "exit", "deck", "hull"]
+PARTS = ["indexer", "lock", "bench", "exit", "deck", "hull", "linker"]
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (145, 432, 123, 24, 601, 0.7),  # Open vault
+    (898, 381, 69, 11, 316, 0.7),  # Work light at the ammunition feed
+]

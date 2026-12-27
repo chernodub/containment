@@ -24,8 +24,11 @@ export const CONTAINMENT_ANNULUS=defineMap({
   [201,276,64,106], // freestanding berth repeater
   [679,389,42,86],  // shield shoe, flush against the chord
  ],
- solids:[],
- spawn:{x:430,y:544},
+ solids:[
+  // The induction shoe shields the outer runner from fire across the well.
+  [534,254,84,76],
+ ],
+ spawn:{x:367,y:498},
  exit:{x:976,y:432,side:'east'},
  arena:{x:876,y:432},
  hatches:[
@@ -38,6 +41,7 @@ export const CONTAINMENT_ANNULUS=defineMap({
   {name:'Passenger repeater',x:158,y:386,width:150,height:104},
   {name:'Far rim',x:626,y:282,width:120,height:80},
  ],
+ surges:[['starboard supply','port supply',3],['port return','starboard return',4]],
  counterattacks:[
   {grammar:'pincer',label:'Break the rush circling the ring',packs:[
    [450,'port supply',8,'brute'],[2100,'starboard supply',9],

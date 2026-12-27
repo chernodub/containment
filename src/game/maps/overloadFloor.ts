@@ -27,8 +27,11 @@ export const OVERLOAD_FLOOR=defineMap({
   [390,576,85,78],   // west carriage, backed onto the open bore
   [1036,586,180,108], // east receiver turns the exposed run across the two mouths
  ],
- solids:[],
- spawn:{x:472,y:727},
+ solids:[
+  // The exposed feed arm shelters the turn beside the northern drive.
+  [716,236,108,76],
+ ],
+ spawn:{x:501,y:813},
  // The last objective is a working relay in the deck, never an escape door.
  exit:{x:1040,y:360,side:'north'},
  arena:{x:994,y:220},
@@ -42,5 +45,6 @@ export const OVERLOAD_FLOOR=defineMap({
   {name:'Near bank',x:914,y:592,width:100,height:100},
   {name:'Far bank',x:310,y:128,width:100,height:100},
  ],
+ surges:[['outer return','feed trunk',3],['lower sleeve','tongue drain',4]],
  counterattacks:[],
 });

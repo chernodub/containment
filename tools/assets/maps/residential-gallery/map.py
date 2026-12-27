@@ -39,4 +39,11 @@ FINISHES = {
     "glass": ("glass", 0xB8D0DC, 0xB8D0DC),       # thick recessed boarding vision slits on the arrival gate
 }
 
-PARTS = ["floor", "walls", "landmark", "cabins", "street_and_door"]
+PARTS = ["floor", "walls", "landmark", "cabins", "street_and_door", "porter_lift"]
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (397, 669, 147, 19, 615, 0.77),  # Low lamp over the closed suite
+    (1011, 166, 141, 16, 413, 0.69),  # Open vestibule
+    (1382, 538, 141, 22, 436, 0.65),  # Cabin at the bend
+]

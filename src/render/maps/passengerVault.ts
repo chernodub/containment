@@ -140,6 +140,13 @@ export const passengerVault:MapBuilder=plan=>{
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,CEILING_OPENINGS));
 
  return {
+  // Light escapes sideways from both tiers. The dark gap marks the stripped rack.
+  deckLight:{
+   beyond:0xffc380,
+   shade:0x39495d,
+   pools:[[355,468,242,418,0x174e76],[800,430,185,304,0x505042],[550,895,429,240,0x306771],[546,134,224,222,0x925429]],
+   beams:[[344,870,144,1310,164,3,0x52859a],[752,848,922,1220,165,3,0x427192]],
+  },
   root,
   state:'ready',
   ready,
@@ -155,11 +162,11 @@ export const passengerVault:MapBuilder=plan=>{
    {x:2.86,y:3.58,z:20.48,color:0x8beaff,power:215,distance:5.8},
   ],
   update(frame){
-   const {time,dt,exitOpen,snapExit,reducedMotion,incoming}=frame;
+   const {time,dt,exitOpen,snapExit,reducedMotion}=frame;
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    cooling?.update(frame);
    if(!reducedMotion)vapour.update(time);
-   hatches.update(time,dt,incoming,reducedMotion);
+   hatches.update(frame);
    return doorMoved;
   },
   dispose(){

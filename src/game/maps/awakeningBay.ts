@@ -36,6 +36,8 @@ export const AWAKENING_BAY=defineMap({
   [1215,890,65,190],
   // Bench under the morning lamp.
   [1160,40,74,17],
+  // An empty gas litter divides the last run to the recovery door.
+  [1004,238,68,154],
  ],
  spawn:{x:530,y:582},
  exit:{x:1020,y:62,side:'north'},

@@ -9,7 +9,7 @@ Two seamlessly socketed, watertight layers (0 non-manifold edges, 0 inverted fac
      with mitered concentric grooves, staggered radial ashlar joints, graded per-slab
      tonal variation, and gentle radial promenade foot-polish wear.
    - Warm `travertine` bevelled `0.26 m` canal kerb collars (`+4 mm` proud bevelled crown)
-     framing all 4 curved `PITS`, seamlessly meeting 4 warm `travertine` radial spoke
+     framing all 4 curved `PITS`, seamlessly meeting 4 blue-grey `travertine` radial spoke
      bridge thresholds (`R = 6.20..9.30 m` along N, E, S, W) fitted with recessed slotted
      `steel` abutment expansion drains (`-0.022 m` dark slots).
    - Two flush architectural `brass` inlay rings (`0.11 m` wide, `+3.5 mm` proud bevel):
@@ -96,6 +96,7 @@ TERRAZZO, TRAVERTINE, BRASS, STEEL = 0, 1, 2, 3
 TERRAZZO_WORN = linear(0x889397)
 TRAVERTINE_BASE = linear(0x9C9484)
 TRAVERTINE_CREST = linear(0xC6BEA9)
+BRIDGE_STONE = linear(0x476F78)
 TRAVERTINE_WARM = linear(0xAB9F8B)
 BRASS_BASE = linear(0xBF9752)
 BRASS_BRIGHT = linear(0xEDD08D)
@@ -504,7 +505,7 @@ def _lay_pit_kerbs(net, pits_ccw):
 
 
 def _lay_spoke_bridges(net, bridges):
-    """Lay warm travertine radial spoke bridge thresholds + 8 recessed slotted steel drains."""
+    """Lay blue-grey travertine radial spoke bridge thresholds + 8 recessed slotted steel drains."""
     bridge_polys = []
     drain_polys = []
     for _, (x0, x1, y0, y1), drains, horiz in bridges:
@@ -551,7 +552,7 @@ def _lay_spoke_bridges(net, bridges):
                         sy = sy0 + seg_l * (0.30 + 0.40 * k)
                         net.drain_slot(xc, sy, turn=False, long=0.18, wide=0.079, depth=0.022)
 
-        # Warm travertine ashlar masonry slabs across the bridge span (inset 2.5 cm from border grooves)
+        # Blue-grey travertine ashlar masonry slabs across the bridge span (inset 2.5 cm from border grooves)
         if horiz:
             ya = y0 + DRAIN_W
             yb = y1 - DRAIN_W
@@ -732,7 +733,7 @@ def _terrazzo_color(p, mid, wear, damp):
 
 
 def _travertine_color(p, mid, wear, damp):
-    """Warm limestone canal kerbs (+4 mm proud bevel crest) and radial spoke bridge ashlar."""
+    """Warm limestone canal kerbs and cooler slabs spanning the water."""
     cell_x = np.floor(mid[:, 0] / 1.35)
     cell_y = np.floor(mid[:, 1] / 1.35)
     block_hash = (np.sin(cell_x * 29.13 + cell_y * 67.41 + 1.7) * 31947.21) % 1.0
@@ -744,6 +745,12 @@ def _travertine_color(p, mid, wear, damp):
     crest_lift = np.clip(p[:, 2] / KERB_H, 0.0, 1.0)
     col = col + (TRAVERTINE_CREST - col) * (0.44 * crest_lift + 0.14 * wear)[:, None]
     col = col * (1.0 - 0.36 * np.clip(damp, 0.0, 1.0))[:, None]
+    # Keep the gold kerb against the water. A blue-grey cut of the same stone
+    # separates the marine and orange windups from the sunset on each crossing.
+    offset = np.abs(mid[:, :2] - (CX, CY))
+    run = offset.max(axis=1)
+    span = (run >= BRIDGE_R0) & (run <= BRIDGE_R1) & (offset.min(axis=1) <= SPOKE_HALF)
+    col[span] *= BRIDGE_STONE / TRAVERTINE_BASE
     return col
 
 
@@ -810,6 +817,13 @@ def _build_rotunda_deck(kit, pits_ccw):
         floor_loop[k + 1:],
     ])
     assert abs(signed_area(floor_loop)) > abs(signed_area(BOUNDARY)), "floor boundary must expand outward"
+
+    # Brass and stone use separately quantized meshes. A continuous mortar
+    # bed inside the paving carries point contacts at their hairline joints.
+    # Recess it from all four canal walls and the outer edge of the deck.
+    kit.plate(outline(offset(BOUNDARY, -.06), 0), .024,
+              holes=[outline(offset(pit, .06), 0) for pit in pits_ccw],
+              at=(0, 0, -.064), edge=0, finish='curb')
 
     net = Net()
     net.poly(floor_loop, step=1.25, keep=True)

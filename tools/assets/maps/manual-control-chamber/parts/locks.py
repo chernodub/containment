@@ -34,6 +34,22 @@ def build(kit):
                     part(run, u, 11, 1.6, -.02, .020, 'steel')
             part(5, 0, 10, 114, -.23, .008, 'iron')
             part(1.95, 0, 3.9, 113, -.05, .022, 'steel')
+        else:
+            # Beyond the last lock, paired drive conductors disappear under
+            # three inspection covers. The sides glow between the ceramic
+            # supports. Keep the centre clear and the first pair behind the
+            # full sweep of the locking dogs.
+            for side in (-1, 1):
+                part(99, 37*side, 165, 14, -.09, .010, 'pad', 1)
+                part(99, 37*side, 165, 8, -.04, .019, 'copper')
+            for run in (44, 99, 154):
+                part(run, 0, 53, 94, -.14, .001, 'dark', 2)
+                part(run, 0, 51, 56, -.09, .021, 'apron', 3)
+                for side in (-1, 1):
+                    part(run, 37*side, 50, 3.8, -.02, .030, 'heater', 1)
+                    for step in (-19, 0, 19):
+                        part(run+step, 37*side, 4, 17, -.038, .064, 'mica', 1)
+                        part(run+step, 37*side, 2, 14, .025, .078, 'iron')
         part(length - 7, 0, 14, 162, -.41, 2.12, 'hull')
         part(length - 14, 0, 5, 115, -.12, 1.99, 'pad', 1)
         for sign in (-1, 1):

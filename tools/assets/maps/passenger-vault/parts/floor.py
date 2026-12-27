@@ -719,6 +719,12 @@ def build(kit):
     # Cut the trays directly into the continuous skin. Split at both lips
     # so the crossing remains solid beneath the moving gear and the grates.
     trays = list(rebates())
+    # A continuous web backs the joints between the three floor materials.
+    # Cut out both shafts and every inspection tray so their depths survive.
+    holes = [shapes.outline(offset(pit, .04), 0) for pit in (NORTH_PIT, SOUTH_PIT)]
+    holes.extend(shapes.outline(tray, 0) for tray in trays)
+    kit.plate(shapes.outline(offset(BOUNDARY, -.06), 0), .14, holes=holes,
+              at=(0, 0, -.204), edge=0, finish='hull')
     for tray in trays:
         net.line(tray, closed=True)
         net.line(offset(tray, -.045), closed=True)

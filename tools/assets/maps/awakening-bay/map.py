@@ -8,6 +8,7 @@ FINISHES = {
     "primer": ("paint", 0x59646A, 0x98A2A8),    # plain structure nobody polishes
     "steel": ("metal", 0x8B9298, 0xBFC6CA),
     "dark": ("metal", 0x3A4146, 0x7F888D),
+    "silicone": ("soft", 0x36848B, 0x6CB2B1),   # oxygen mask
     "rubber": ("soft", 0x181B1E, 0x2C3135),
     "hose": ("soft", 0x262C31, 0x3B4349),
     "pad": ("soft", 0x857D72, 0x9A9286),        # upholstery
@@ -32,4 +33,11 @@ FINISHES = {
     "ice": ("glass", 0xBFE2F0, 0xBFE2F0),
 }
 
-PARTS = ["floor", "pod", "gantry", "well", "hall", "medical", "walls", "hatches", "cradles", "west", "door"]
+PARTS = ["floor", "pod", "gantry", "well", "hall", "medical", "walls", "hatches", "cradles", "west", "door", "litter"]
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (1171, 256, 400, 35, 815, 0.77),  # Morning lamp over the litter
+    (531, 531, 134, 30, 287, 0.57),  # Open pod
+    (1136, 944, 288, 36, 448, 0.58),  # Walking rails
+]

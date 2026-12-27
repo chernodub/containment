@@ -43,6 +43,13 @@ export const armory:MapBuilder=plan=>{
  root.add(leak.mesh,glow.mesh);
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[1.91,1.81,37.68,22.17,5.2]]));
  return {
+  // Light leaks between the teeth of the vault and catches the press shavings.
+  deckLight:{
+   beyond:0xff9c4a,
+   shade:0x38485b,
+   pools:[[435,409,277,224,0x85542b],[914,350,240,301,0x794b20],[774,134,184,158,0x674634]],
+   beams:[[145,432,661,615,243,3,0x719cb8],[938,439,700,721,173,2,0x865933]],
+  },
   root,state:'ready',ready,light:LIGHT,
   lamps:[
    // Low keeps the release and the press. The carousel and gate have washes.
@@ -52,11 +59,11 @@ export const armory:MapBuilder=plan=>{
    {x:445/U,y:2.27,z:439/U,color:0xffae5d,power:83,distance:3.58},
   ],
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const {time,dt,reducedMotion,exitOpen,snapExit}=frame;
    lock?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    leak.update(reducedMotion?0:time);
-   glow.update(time,dt,incoming,reducedMotion);
+   glow.update(frame);
    return doorMoved;
   },
   dispose(){

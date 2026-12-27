@@ -232,6 +232,26 @@ def build(k):
         for v in (-2.77,-.32,2.73):
             bar(k,'ash',.57,v,-.57,3.35,.61,1.04,.12,'lining')
             bar(k,'slate',.57,v,.398,3.18,.35,.146,.11,'lining')
+    # The circuit on the clean side returns through a toroidal isolator
+    # beside the stepped bearing. The paired feeds dive under the flank.
+    with k.placed(at=(962/32,-526/32,0)):
+        bar(k,'ash',0,0,-3.067,4.75,4.41,1.31,group='lining')
+        bar(k,'hull',0,0,-1.882,3.682,3.426,.512,group='lining')
+        k.drum(1.553,.684,n=24,at=(0,0,-1.302),finish='ash',
+               group='lining')
+        for s in (-1,1):
+            k.sweep(round_bar(.146,n=8),[(.714,s*.692,-.931),(2.642,s*.692,-.931),
+                    (3.219,s*.418,-1.19)],bend=.259,finish='iron',group='lining')
+        for radius,wall,z,finish in ((1.447,.323,-1.131,'violet'),
+                                     (1.273,.193,-.866,'iron'),(.812,.201,-.905,'shell')):
+            k.lathe([(radius-wall,z),(radius,z),(radius,z+.287),(radius-wall,z+.287)],
+                    28,finish=finish,group='lining')
+        for a in range(0,360,45):
+            with k.placed(turn=a):
+                bar(k,'shell',1.117,0,-.999,.898,.353,.437,group='lining')
+                bar(k,'edge',1.123,0,-.635,.516,.193,.111,group='lining')
+        k.drum(.442,.678,n=12,at=(0,0,-.86),finish='slate',group='lining')
+        k.drum(.327,.167,n=12,at=(0,0,-.493),finish='brass',group='lining')
     freight(k)
     arrival(k)
     purge(k)

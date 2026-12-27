@@ -62,6 +62,8 @@ export const RESIDENTIAL_GALLERY=defineMap({
   [188,616,104,48],
   // Proud pressure-portal pier shoes and dogging-wheel threshold curb of the sealed arrival gate.
   [292,616,212,18],
+  // The porter stopped the baggage lift halfway into the arrivals concourse.
+  [604,884,72,156],
  ],
  spawn:{x:420,y:860},
  exit:{x:1404,y:550,side:'east'},
@@ -79,6 +81,7 @@ export const RESIDENTIAL_GALLERY=defineMap({
   {name:'Crooked street',x:780,y:420,width:460,height:340},
   {name:'Steward cabin',x:1188,y:120,width:220,height:204},
  ],
+ surges:[['cabin 3 suture','steward duct',3],['cabin 1 breach','cabin 3 suture',2]],
  counterattacks:[
   {grammar:'interception',label:'Slip through the breached cabin walls to turn the flank',packs:[
    [450,'cabin 3 suture',5],[2550,'steward duct',4,'stalker'],[4650,'cabin 1 breach',6],[7000,'baggage hoist',5]]},

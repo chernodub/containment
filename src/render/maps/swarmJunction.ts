@@ -144,6 +144,13 @@ export const swarmJunction:MapBuilder=plan=>{
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
+  // Warm tram windows rake the boarding edge. Cold light returns from the split tendon.
+  deckLight:{
+   beyond:0xbb9bff,
+   shade:0x514054,
+   pools:[[385,440,378,248,0x9a3e22,-.33],[1008,476,278,314,0x236954],[877,131,231,236,0x6b5488],[377,752,284,197,0x612439]],
+   beams:[[326,375,534,793,269,4,0xc7662c]],
+  },
   root,state:'ready',ready,
   light:{
    ambient:{sky:0xd3e6ee,ground:0x876482,intensity:.74},
@@ -161,8 +168,8 @@ export const swarmJunction:MapBuilder=plan=>{
   ],
   sealedGates:{x:900/U,z:40/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[972/U,.017,75/U]},
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
-   glow.update(time,dt,incoming,reducedMotion);
+   const {dt,exitOpen,snapExit}=frame;
+   glow.update(frame);
    const moved=pressure?.update(frame)??false;
    return (door?.update(dt,exitOpen,snapExit)??false)||moved;
   },

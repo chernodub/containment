@@ -18,9 +18,14 @@ export const SWARM_JUNCTION=defineMap({
   [942,542],[886,510],[886,456],[964,456],
  ]],
  cover:[[332,656,156,76],[852,344,112,112]],
- solids:[],
+ solids:[
+  // Packed tram doors and a tendon brace turn both flanks of the boarding ramp.
+  [778,344,74,46],[332,590,86,66],
+ ],
  spawn:{x:126,y:447},
  exit:{x:900,y:102,side:'north'},
+ // Halfway between the shutter and the torn rib, on the same approach.
+ defend:{x:900,y:193},
  arena:{x:690,y:526},
  hatches:[
   {name:'upper tendon',x:568,y:337,faces:'south'},
@@ -32,5 +37,6 @@ export const SWARM_JUNCTION=defineMap({
   {name:'Below the tram',x:320,y:478,width:148,height:92},
   {name:'Across the torn root',x:1086,y:396,width:142,height:152},
  ],
+ surges:[['split root','shield intake',5],['bogie return','split root',3]],
  counterattacks:[],
 });

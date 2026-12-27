@@ -240,12 +240,37 @@ function secondLock(model:T.Group,ports:T.MeshBasicMaterial[],voltage:T.IUniform
  };
 }
 
+/** The interlock logs the approach to the keys. Contact cuts the motor
+ * and the reels coast to a stop. The full spool turns more slowly to pass
+ * the same length of tape over the recording head as the empty one. */
+function recorder(model:T.Group){
+ const supply=model.getObjectByName('supply-reel');
+ const takeup=model.getObjectByName('takeup-reel');
+ if(!supply||!takeup)return;
+ for(const reel of [supply,takeup]){
+  // The stationary backing disc already casts the shadow of each reel.
+  reel.traverse(o=>{o.castShadow=false;o.userData.ragdollCollision=false;});
+ }
+ let travel=0,speed=0;
+ return ({dt,snapExit,campaign,cleared,reducedMotion}:MapFrame)=>{
+  const stopped=campaign?campaign.beat==='key-commit'||campaign.beat==='key-live':cleared;
+  const target=stopped?0:.41;
+  speed=snapExit?target:T.MathUtils.damp(speed,target,4.6,dt);
+  if(reducedMotion||dt<=0||speed<.001)return;
+  travel+=speed*dt;
+  supply.rotation.y=-travel/.38;
+  takeup.rotation.y=-travel/.234;
+  pose(supply);pose(takeup);
+ };
+}
+
 /** The live feed reaches the lock. Neither cylinder moves on clear. */
 export const manualControlChamber:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  const ports:T.MeshBasicMaterial[]=[];
  const voltage=new T.Uniform(-1);
+ let tape:ReturnType<typeof recorder>;
  let lock:ReturnType<typeof secondLock>|undefined;
  let door:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
@@ -287,12 +312,20 @@ export const manualControlChamber:MapBuilder=plan=>{
     o.material=material;
    }
   });
+  tape=recorder(model);
   lock=secondLock(model,ports,voltage);
  });
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
+  // A single reading lamp catches the empty chair. A thin blue return outlines the isolator.
+  deckLight:{
+   beyond:0xff884b,
+   shade:0x3d4159,
+   pools:[[369,397,236,224,0xa7602c],[729,350,184,248,0x33628c],[542,133,230,182,0x504869]],
+   beams:[[178,343,424,598,126,1,0x865032]],
+  },
   root,state:'ready',ready,lowRecoveryGuard:true,
   light:{
    ambient:{sky:0xe9efff,ground:0x9389a5,intensity:.79},
@@ -310,8 +343,9 @@ export const manualControlChamber:MapBuilder=plan=>{
   ],
   sealedGates:{x:532/U,z:41/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[606/U,.047,84/U]},
   update(frame){
-   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
-   glow.update(time,dt,incoming,reducedMotion);
+   const {dt,exitOpen,snapExit}=frame;
+   glow.update(frame);
+   tape?.(frame);
    const moved=lock?.(frame)??false;
    return (door?.update(dt,exitOpen,snapExit)??false)||moved;
   },

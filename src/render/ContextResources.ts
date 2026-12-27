@@ -34,7 +34,7 @@ export class ContextResources {
         object.onAfterRender=(renderer,scene,camera,geometry,material,group)=>{
           previous.call(object,renderer,scene,camera,geometry,material,group);
           // Three creates this texture at the first actual skinned draw.
-          if(object.skeleton.boneTexture)this.texture(object.skeleton.boneTexture);
+          if(object.skeleton.boneTexture)this.trackTexture(object.skeleton.boneTexture);
         };
       }
     });
@@ -70,11 +70,12 @@ export class ContextResources {
     for(const value of Object.values(resource))if(value instanceof T.Texture){
       // Original kit finishes borrow their maps from the shared model cache.
       if(room&&!resource.userData.originalShipKitFinish)this.roomFinishes.add(resource);
-      this.texture(value);
+      this.trackTexture(value);
     }
-    if(resource instanceof T.ShaderMaterial)for(const uniform of Object.values(resource.uniforms))if(uniform.value instanceof T.Texture)this.texture(uniform.value);
+    if(resource instanceof T.ShaderMaterial)for(const uniform of Object.values(resource.uniforms))if(uniform.value instanceof T.Texture)this.trackTexture(uniform.value);
   }
-  private texture(resource:T.Texture){
+  /** Includes custom shader samplers outside Three’s material slots. */
+  trackTexture(resource:T.Texture){
     this.textures.add(resource);
     if(this.observed.has(resource))return;
     this.observed.add(resource);resource.addEventListener('dispose',()=>this.textures.delete(resource));

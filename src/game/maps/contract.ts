@@ -11,6 +11,8 @@ export type MapPlace=Readonly<Rect&{name:string}>;
 /** Counterattack waves name the hatch they use, so hatches can move or change number. */
 type NamedPack=readonly [atMs:number,hatch:string,crawlers:number,lead?:BreachPack['lead']];
 type NamedAttack=Readonly<{grammar:AuthoredBeat['grammar'];label:string;packs:readonly NamedPack[]}>;
+/** How many runners use one entrance before the next group turns the flank. */
+type Surge<T>=readonly [lead:T,flank:T,groupSize:1|2|3|4|5];
 
 /**
  * The single source of truth for one map's layout, in game units (32 to a metre).
@@ -31,18 +33,23 @@ export type MapPlan=Readonly<{
  solids:readonly Rect[];
  spawn:Point;
  exit:Point&Readonly<{side:Side}>;
+ /** Centre of the hold when the exit itself leaves too little room to fight. */
+ defend?:Point;
  /** Middle of the main fight, clear of collision for 144 units around. */
  arena:Point;
  hatches:readonly MapHatch[];
  /** Named areas, for review cameras and route checks. */
  places:readonly MapPlace[];
+ /** Reinforcement fronts in fight order. Counterattacks have independent entrances. */
+ surges:readonly Surge<number>[];
  counterattacks:readonly AuthoredBeat[];
 }>;
 
 type Pairs=readonly (readonly [number,number])[];
 type Rects=readonly (readonly [number,number,number,number])[];
-export type MapDraft=Omit<MapPlan,'boundary'|'pits'|'cover'|'solids'|'counterattacks'>&Readonly<{
+export type MapDraft=Omit<MapPlan,'boundary'|'pits'|'cover'|'solids'|'surges'|'counterattacks'>&Readonly<{
  boundary:Pairs;pits?:readonly Pairs[];cover:Rects;solids:Rects;counterattacks:readonly NamedAttack[];
+ surges?:readonly Surge<string>[];
 }>;
 
 const polygon=(pairs:Pairs):readonly Point[]=>pairs.map(([x,y])=>({x,y}));
@@ -69,6 +76,7 @@ export function defineMap(draft:MapDraft):MapPlan{
   pits:(draft.pits??[]).map(polygon),
   cover:rects(draft.cover),
   solids:rects(draft.solids),
+  surges:(draft.surges??[]).map(([a,b,size])=>[hatchIndex(a),hatchIndex(b),size] as const),
   counterattacks:draft.counterattacks.map(({grammar,label,packs})=>({
    grammar,label,cleanup:'rush' as const,lullMs:2000,groups:[],
    packs:packs.map(([atMs,hatch,crawlers,lead])=>({atMs,hatch:hatchIndex(hatch),crawlers,lead})),

@@ -18,7 +18,10 @@ export const INFESTED_WORKSHOP=defineMap({
   [404,586,266,82], // stock table
   [912,346,186,86],[912,432,86,120], // sorting bench and its return
  ],
- solids:[],
+ solids:[
+  // A nest of cooling castings hides the near lip of the swarf chute.
+  [494,668,90,78],
+ ],
  spawn:{x:420,y:224},
  exit:{x:1228,y:572,side:'east'},
  arena:{x:830,y:708},
@@ -32,6 +35,7 @@ export const INFESTED_WORKSHOP=defineMap({
   {name:'Under the follower',x:478,y:408,width:216,height:104},
   {name:'Across the chute',x:140,y:690,width:192,height:148},
  ],
+ surges:[['swarf return','extractor',3],['tram intake','tool chute',3]],
  counterattacks:[
   {grammar:'swarm',label:'Sweep the workshop perimeter',packs:[
    [450,'swarf return',9],[2300,'extractor',9],[4200,'tool chute',8],

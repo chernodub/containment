@@ -33,4 +33,10 @@ FINISHES = {
     "glass": ("glass", 0xC8DCE2, 0xE6F4F8),        # coupe glasses, half-poured carafe & solar diffuser shields
 }
 
-PARTS = ["floor_and_canals", "walls_and_doors", "landmark", "reception_props"]
+PARTS = ["floor_and_canals", "walls_and_doors", "landmark", "reception_props", "filter"]
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (1129, 266, 233, 24, 1108, 0.89),  # Last sun through the high garden panes
+    (371, 659, 147, 24, 286, 0.42),  # Reading lamp by the west canal
+]

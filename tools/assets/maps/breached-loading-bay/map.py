@@ -41,4 +41,11 @@ FINISHES = {
     'wet': ('metal', 0xBF97BF, 0xEEDBE8),
     'pulse': ('glow', 0xBB6FB6),
 }
-PARTS = ['visitor', 'throat', 'ports', 'sutures', 'deck', 'quay', 'machines', 'locks', 'hatches', 'watch']
+PARTS = ['visitor', 'throat', 'ports', 'sutures', 'deck', 'quay', 'machines', 'locks', 'hatches', 'watch', 'mooring']
+
+# Static deck shadows (plan x, y, height, source radius, reach, strength).
+AREA_LIGHTS = [
+    (989, 305, 196, 27, 742, 0.82),  # Daylight above the graft
+    (323, 393, 105, 19, 382, 0.67),  # Port docking lamp
+    (1320, 312, 117, 15, 445, 0.69),  # Starboard landing light
+]
