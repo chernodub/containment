@@ -50,8 +50,8 @@ function featured(a: EncounterSpawn) {
 }
 
 /** Compose bodies only after the director has placed its lessons, reserves,
- * hatches, paired firing lanes and priority targets. Never move a request or
- * spend another slot, draw from the elite RNG or replace a brood parent. */
+ * hatches, paired firing lanes and priority targets. Keep the arrival clocks,
+ * headcount, elite RNG and brood parents intact. */
 export function roomRoster(templateId: string, seed: number, position: number) {
   const roster: Roster | undefined = rooms[templateId as StoryTemplateId];
   let flank = 0, front = 0, lunges = 0, duelists = 0, leaders = 0;
@@ -100,6 +100,17 @@ export function roomRoster(templateId: string, seed: number, position: number) {
         if (templateId==='diagnostic-gallery' && beat===0 && anchors===0) { anchors++; continue; }
         if (anchors++%3===0 && anchorCount>1 || pack && position<7) continue;
         id = roster.front[front++%roster.front.length];
+        // The marked Carrier cannot be shielded. Keep its only Brute and
+        // let the first unassigned body of the screen follow that Brute
+        // through its hatch as a Weaver. Veteran already has two anchors.
+        if (templateId==='freight-hold' && id==='weaver' && anchorCount===1) {
+          const slot = arrivals.findIndex((o,j)=>j>i && o.enemyId==='crawler' && o.fodder && !featured(o));
+          if (slot>=0) {
+            arrivals[slot] = Object.freeze({...arrivals[slot],enemyId:id,role:'brood',
+              fodder:undefined,breachId:a.breachId});
+            continue;
+          }
+        }
       }
       if (!id) continue;
       const role = id==='weaver'||id==='choir'||id==='bell' ? 'brood' : a.role;
