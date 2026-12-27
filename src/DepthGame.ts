@@ -1778,6 +1778,7 @@ export class DepthGame {
    const plate=this.node.templateId==='residential-gallery'&&this.platedLessonTarget!==undefined?this.enemies.getSnapshot(this.platedLessonTarget):undefined;
    return plate?.armor?{target:plate,text:'4 · Plasma breaks armour'}:undefined;
   }
+  if(lesson.weapon==='rocket'&&!this.rocketLessonLead(lesson.target))return undefined;
   const target=this.enemies.getSnapshot(lesson.target);
   if(!target||lesson.weapon==='plasma'&&!target.armor)return undefined;
   return {target,text:lesson.weapon==='plasma'?'4 · Plasma breaks armour':'5 · Rocket the incoming pair from range'};
@@ -1794,15 +1795,26 @@ export class DepthGame {
    if(plate){this.startWeaponLesson('plasma',plate.id);return;}
   }
   if(this.node.depth<2||!(remaining&2))return;
+  const lead=this.rocketLessonLead();
+  if(lead)this.startWeaponLesson('rocket',lead.id);
+ }
+ private rocketLessonLead(requiredId?:number){
+  const enemies=this.enemies.snapshot.enemies;
+  const rocket=WEAPONS.rocket;
+  // Project the draw and one simulation step, then solve relative motion in flight.
+  const draw=.2;
   const incoming=enemies.filter(enemy=>{
    if(!lightHunter(enemy.type))return false;
    const x=this.player.x-enemy.x,y=this.player.y-enemy.y,distance=Math.hypot(x,y);
-   return distance>=ROCKET_ARM_DISTANCE+enemy.radius+45&&distance<=400
+   const closing=(x*enemy.velocityX+y*enemy.velocityY)/distance;
+   const radius=enemyShotRadius(enemy.type,enemy.elite,enemy.radius,enemy.champion,{pod:enemy.pod,fodder:enemy.fodder});
+   const gap=distance-radius-rocket.projectileRadius-closing*draw;
+   const contact=gap*rocket.projectileSpeed/(rocket.projectileSpeed+closing);
+   return contact>=Math.max(ROCKET_ARM_DISTANCE,rocket.splashRadius)&&distance<=400
     &&x*enemy.velocityX+y*enemy.velocityY>distance*35&&hasClearExpeditionShot(this.geometry,this.player,enemy);
   });
-  const lead=incoming.find(enemy=>incoming.some(other=>other!==enemy&&Math.hypot(enemy.x-other.x,enemy.y-other.y)<=88
+  return incoming.find(enemy=>(requiredId===undefined||enemy.id===requiredId)&&incoming.some(other=>other!==enemy&&Math.hypot(enemy.x-other.x,enemy.y-other.y)<=88
    &&hasClearExpeditionShot(this.geometry,enemy,other)));
-  if(lead)this.startWeaponLesson('rocket',lead.id);
  }
 
  get coverLessonActive(){
