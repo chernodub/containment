@@ -676,6 +676,10 @@ on Veteran. Story difficulty and Infinite keep full stacking and charge.
    its own cards in one Cache (`signalMinCards`), unless fewer than two sources can. A card topped
    up from another source is labelled "Also on offer", and a Cache with fewer than two own cards is
    headed "Shared Cache".
+   From dealer edition 19 the seed rotates the positions of three-card ordinary Caches.
+   The roll is stable across Continue. A spare choice can offer a missing action in sector 9
+   or a Module for an equipped ability in sector 10. This leaves the featured choice, held
+   recipes, special rewards and the two station cards in place.
 3. **One pick per reward** (owner decision, 2026-12-12). A Core that fills an empty slot, upgrades the neutral
    dash or swaps an ability no longer opens a second Cache. The kit fills over the first Caches instead: each one
    still reserves a card for an empty slot of its Division. A run holds about 14 cards. The rarity rules above
@@ -733,7 +737,10 @@ on Veteran. Story difficulty and Infinite keep full stacking and charge.
    least one Prototype or better. It shows a capstone when that Division has one eligible. Whenever
    any Division has an eligible capstone, the Guardian's Cache is for a Division
    that has one.
-8. The last supply stop (sector 19, the room before the finale) sells one **final fitting** beside
+8. Supply quotes show the incremental benefit of each purchase after the included recovery.
+   The last supply stop drops the reroll purchase because no later Cache can use a token.
+   A successful Field discipline contract there pays the token price in credits (180 CR).
+   The last supply stop (sector 19, the room before the finale) sells one **final fitting** beside
    its usual stock: one named change to an ability, for the price of an augment upgrade there
    (280 CR), at most once. It is a transformative augment for an equipped ability when one is
    legal. A build that has none left is offered what a late Cache would hold for it: an augment
