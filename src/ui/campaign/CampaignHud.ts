@@ -3,7 +3,11 @@ import type { DepthRenderer } from '../../render/DepthRenderer';
 import { AI, DISH, PILOT } from '../../game/campaign/screenplay';
 import { getCampaign, projectWorld } from '../gameAdapter';
 import { CryoCanopy } from './CryoCanopy';
+import { tapes } from '../../game/campaign/recordings';
 import './campaign.css';
+
+const passengers = [tapes[1], tapes[2], tapes[4]];
+const attachmentKey = 'meridian.attachment';
 
 const markup = `
   <div class="scene-vignette"></div>
@@ -79,6 +83,7 @@ export class CampaignHud {
   private head = {x: 0, y: 0, visible: false};
   private next: HTMLElement;
   private skip: HTMLElement;
+  private attachment = -1;
   private lastBeat = '';
 
   constructor(private game: DepthGame, private renderer: DepthRenderer, parent: HTMLElement, review: () => void,
@@ -204,7 +209,33 @@ export class CampaignHud {
       set(this.warning, action?.turnKey ? this.consent : '');
       if (!action?.aimDish && document.activeElement === this.dial) this.renderer.canvas.focus({preventScroll: true});
       this.tuner.hidden = !action?.aimDish;
+      const seed = game.expedition.run.seed;
+      if (frame.opening || beat === 'uplink-send') {
+        this.attachment = -1;
+        try { sessionStorage.removeItem(attachmentKey); } catch { /* memory only */ }
+      }
       this.instrument.innerHTML = instrumentFor(beat);
+      if (beat === 'uplink-send') {
+        this.instrument.innerHTML = '<label>Attach a message <select><option>None</option>' +
+          passengers.map(([,name]) => `<option>${name}</option>`).join('') + '</select></label><span></span>';
+        const menu = this.instrument.querySelector('select')!;
+        menu.onchange = () => {
+          this.attachment = menu.selectedIndex - 1;
+          set(this.instrument.querySelector('span')!, passengers[this.attachment]?.[3] ?? '');
+          try { sessionStorage.setItem(attachmentKey, seed + '/' + this.attachment); } catch { /* memory only */ }
+        };
+      } else if (['uplink-ack','brake-cold','names'].includes(beat)) {
+        try {
+          const saved = sessionStorage.getItem(attachmentKey);
+          if (saved) this.attachment = passengers.findIndex((_, i) => saved === seed + '/' + i);
+        } catch { /* memory only */ }
+        const passenger = passengers[this.attachment];
+        if (passenger) {
+          const [,name, pod] = passenger;
+          if (beat === 'brake-cold') this.instrument.innerHTML = `<b>${name}</b><span>${pod} · Asleep</span><span>Consent to purge · Never asked</span>`;
+          else this.instrument.innerHTML += `<span>${beat === 'names' ? 'In memory of' : 'Message received from'} ${name}</span>`;
+        }
+      }
       this.instrument.hidden = !this.instrument.firstElementChild;
       host.toggleAttribute('data-pod', !!pod);
       host.toggleAttribute('data-shot', !!frame.current?.shot);
