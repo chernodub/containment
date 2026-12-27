@@ -166,7 +166,7 @@
   background: radial-gradient(ellipse 180px 120px at 8% 65%, color-mix(in srgb,var(--element) 15%,transparent),transparent);
 }
 .infinite-recap > div > b { display: block; margin-block: 4px; font: 600 54px/1 var(--font-display); }
-.infinite-recap > div > span:last-child { color: var(--muted); font-size: var(--text-xs); }
+.infinite-recap > div > span:not(.eyebrow) { display: block; color: var(--muted); font-size: var(--text-xs); }
 .infinite-recap > div > span strong { color: var(--text); user-select: text; font-family: var(--font-mono); }
 .infinite-recap dl { display: grid; grid-template-columns: repeat(4,minmax(55px,1fr)); gap: 10px; margin: 0 0 0 auto; text-align: center; }
 .infinite-recap dd { margin: 3px 0 0; font: 600 32px/1.2 var(--font-display); }

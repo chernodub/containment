@@ -4,7 +4,7 @@ import type {UiCue} from '../../game/audio/contract';
 import {MANUAL_CONTROLS, type InfiniteAssists, type InfiniteSnapshot} from '../../game/infinite/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
 import type {RunStatsSnapshot} from '../../game/abilities/RunStats';
-import {previewInfiniteArena} from '../gameAdapter';
+import {previewInfiniteArena, survivalTime} from '../gameAdapter';
 import {icon} from '../icons';
 import {incomingDamageLabel} from './incomingDamageLabel';
 import {escapeHtml, infiniteMark} from './initialTemplates';
@@ -85,7 +85,7 @@ export class InfiniteSetup {
         <div><h2 id="infinite-title">${infiniteMark} Infinite</h2>
           <p>Choose a liaison to find more of that Division’s Caches until Resonance. Your three starting perks are random.</p>
         </div>
-        <div class="infinite-record"><small>Best time</small><b>${best}</b></div>
+        <div class="infinite-record"><small>Overall best</small><b>${best}</b></div>
       </header>
       <div class="infinite-rigs" role="group" aria-label="Choose a Division liaison">${RIG_IDS.map((id,i)=>rigCard(id,i,this.rig)).join('')}</div>
       ${controls(this.assists)}
@@ -149,9 +149,12 @@ export class InfiniteSetup {
 }
 
 function infiniteRecap(run: InfiniteSnapshot, time: string, kills: number): string {
+  const {autoFire, autoCast} = run.usedAssists;
+  const assists = [autoFire && 'Auto-fire', autoCast && 'Auto-cast'].filter(Boolean).join(' + ') || 'Manual';
   return `<div class="infinite-recap" data-element="${RIG_CATALOG[run.rig].element}">
     ${marinePortrait(run.rig)}
-    <div><span class="eyebrow">${DIVISIONS[run.rig].short} · ${escapeHtml(run.arena)}</span><b>${time}</b><span>Seed <strong>${run.seed}</strong> · ${run.sectors} ${run.sectors===1?'area':'areas'} entered</span></div>
+    <div><span class="eyebrow">${DIVISIONS[run.rig].short} · ${escapeHtml(run.arena)}</span><b>${time}</b><span>Seed <strong>${run.seed}</strong> · ${run.sectors} ${run.sectors===1?'area':'areas'} entered</span>
+      <span>${assists} · Seed best <strong>${survivalTime(run.seedBest)}</strong></span></div>
     <dl>${[['Wave', run.wave], ['Level', run.level], ['Kills', kills], ['Elites', run.elites]].map(([label, count]) => `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
   </div>`;
 }
@@ -166,11 +169,11 @@ export function infiniteResults(run: InfiniteSnapshot, time: string, best: strin
     <header class="infinite-header">
       <div><span class="eyebrow">${infiniteMark} Infinite</span>
       <h2 id="infinite-title">${run.newBest ? 'New best time' : 'Marine down'}</h2></div>
-      <div class="infinite-record"><small>Best time</small><b>${best}</b></div>
+      <div class="infinite-record"><small>Overall best</small><b>${best}</b></div>
     </header>
     ${infiniteRecap(run,time,stats.kills.total)}
     ${fatal ? `<p class="infinite-fatal">Fatal hit · <strong>${escapeHtml(incomingDamageLabel(fatal))}</strong>${advice ? ' · ' + advice : ''}</p>` : ''}
-    ${run.newBest && !run.bestSaved ? '<p class="save-note" role="status">Could not save your best time on this device.</p>' : ''}
+    ${!run.bestSaved ? '<p class="save-note" role="status">Could not save all records on this device.</p>' : ''}
     ${headquarters}
     <details class="result-details"><summary>View build <kbd>I</kbd></summary><div class="build-recap">${build}</div></details>
     <footer class="infinite-actions">

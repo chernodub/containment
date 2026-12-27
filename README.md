@@ -111,7 +111,7 @@ In **Headquarters → Service bays → Specimens**, choose **Inspect in 3D** to 
 - Every five small swarm kills restore armor. The smaller Crawlers, Skates, Needles, Leeches and Blisters all count. Relaxed restores 3 armor per five. Standard and Veteran start at 3 per five, with a 6-armor room limit for issued suits. From room 5 the rate is 1 per five, up to 12 armor per room. On Veteran the limit drops to 8 from room 11.
 - Infinite changes attack patterns every 45 seconds. The first 16 elite hunts feature 16 different families. Follow the gold arrow to a timed supply drop for a grenade and a shard sweep. Reserves are unlimited. You still have to reload.
 - Each Infinite level earns a draft or service stop. Extra XP carries over. After the last stop, the late rewards repeat and you keep your build.
-- Expedition checkpoints include pending rewards when browser storage is available. **Continue** restores the last checkpoint. Death clears it. Leaving Infinite ends that run and keeps your Expedition checkpoint safe. Your best survival time is stored on this device.
+- Expedition checkpoints include pending rewards when browser storage is available. **Continue** restores the last checkpoint. Death clears it. Leaving Infinite ends that run and keeps your Expedition checkpoint safe. This device keeps your overall best and the best time for each of the last 64 seed and assist combinations. Any assist enabled during a run counts, even if you switch it off. Older times count only toward the overall best.
 
 </details>
 

@@ -24,6 +24,20 @@ export function readInfiniteBest(storage: StorageLike | null) {
   return 0;
 }
 
+const HISTORY_KEY = 'containment.infinite.history.v1';
+type RecordEntry = { seed: number; mask: number; ms: number };
+
+function readHistory(storage: StorageLike | null): RecordEntry[] {
+  const raw = storage?.getItem(HISTORY_KEY);
+  if (!raw || raw.length > 8192) return [];
+  let data: unknown;
+  try { data = JSON.parse(raw); } catch { return []; }
+  if (!Array.isArray(data)) return [];
+  return data.slice(0, 64).filter(entry => entry && Number.isInteger(entry.seed)
+    && entry.seed > 0 && entry.seed <= 0x7fffffff && Number.isInteger(entry.mask)
+    && entry.mask >= 0 && entry.mask <= 3 && Number.isSafeInteger(entry.ms) && entry.ms > 0);
+}
+
 /** All clocks below advance only while playing. The deck, threats and drafts use independent rolls. */
 export class InfiniteRun {
   readonly world: InfiniteWorld;
@@ -42,9 +56,15 @@ export class InfiniteRun {
   private cache?: {id:number; x:number; y:number; remainingMs:number};
   private receipt?: {xp:number; remainingMs:number};
 
+  private seedBest = 0;
+  private usedAssists = MANUAL_CONTROLS;
   private controls = MANUAL_CONTROLS;
   get assists() { return this.controls; }
   setAssists(options: InfiniteAssists) {
+    this.usedAssists = Object.freeze({
+      autoFire: this.usedAssists.autoFire || options.autoFire === true,
+      autoCast: this.usedAssists.autoCast || options.autoCast === true,
+    });
     this.controls = Object.freeze({autoFire:options.autoFire === true, autoCast:options.autoCast === true});
   }
 
@@ -63,11 +83,24 @@ export class InfiniteRun {
 
   finish(seconds: number, best: number, storage: StorageLike | null) {
     const ms = Math.round(seconds * 1000);
-    if (ms <= best * 1000) return best;
+    // The legacy overall time has no provenance. Only classify completed runs.
+    const mask = Number(this.usedAssists.autoFire) + 2 * Number(this.usedAssists.autoCast);
+    const matches = (entry: RecordEntry) => entry.seed === this.seed && entry.mask === mask;
+    this.seedBest = seconds;
+    try {
+      const history = readHistory(storage);
+      const previous = history.find(matches)?.ms ?? 0;
+      const record = { seed: this.seed, mask, ms: Math.max(previous, ms) };
+      this.seedBest = record.ms / 1000;
+      const recent = [record, ...history.filter(entry => !matches(entry))].slice(0, 64);
+      storage?.setItem(HISTORY_KEY, JSON.stringify(recent));
+      this.bestSaved = readHistory(storage).find(matches)?.ms === record.ms;
+    } catch { this.bestSaved = false; }
+    if (ms <= Math.round(best * 1000)) return best;
     this.newBest = true;
     try {
       storage?.setItem(BEST_KEY, String(ms));
-      this.bestSaved = readInfiniteBest(storage) === ms / 1000;
+      this.bestSaved = readInfiniteBest(storage) === ms / 1000 && this.bestSaved;
     } catch { this.bestSaved = false; }
     return ms / 1000;
   }
@@ -88,6 +121,7 @@ export class InfiniteRun {
       eliteAlive: !!elite, eliteType: elite?.type ?? director.eliteType,
       eliteHealth: elite ? (elite.health + elite.armor) / (elite.maxHealth + elite.maxArmor) : 0,
       cache: this.cache && {...this.cache}, sweptXp: this.receipt?.xp,
+      usedAssists: this.usedAssists, seedBest: this.seedBest,
       newBest: this.newBest, bestSaved: this.bestSaved,
     };
   }
