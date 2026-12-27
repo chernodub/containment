@@ -1355,7 +1355,14 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const closingLine=closingLessons.length?`<div class="record-first-payment" role="status">${lessonChips(closingLessons)}</div>`:'';
   const unread=unreadCards(game).filter(name=>!closingLessons.some(lesson=>lesson.cardName===name)), unreadLine=unread.length?`<p class="damage-credit-suit damage-credit-unread">First worked as the run ended: ${unread.map(name=>escapeHtml(name)).join(' · ')}</p>`:'';
   const suitLine=suit.length?`<p class="damage-credit-suit">Restored by your cards: ${suit.map(row=>`${escapeHtml(row.name)} ${format(row.amount)} ${row.kind}`).join(' · ')}</p>`:'';
-  const creditList=leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${suitLine}${unreadLine}</section>`:'';
+  const outfit=game.expedition.run.outfit;
+  const receipts=[
+    stats.weldArmor!==undefined?`Field weld · ${format(stats.weldArmor)} armor restored`:'',
+    stats.grenadesPressed!==undefined||stats.grenadesCapped!==undefined?`Grenade press · ${stats.grenadesPressed??0} delivered, ${stats.grenadesCapped??0} capped`:'',
+    outfit?.ranks.pulse?`Second pulse · ${stats.rescueSector?'used in S'+stats.rescueSector:outfit.pulseSpent?'used':'unused'}`:'',
+  ].filter(Boolean);
+  const outfitLine=receipts.length?`<p class="damage-credit-suit">${receipts.join(' · ')}</p>`:'';
+  const creditList=outfitLine||leader||suit.length||unread.length?`<section class="damage-credit"><h3>What did the work</h3>${leader?`<ol>${credit.map(row=>`<li><span>${escapeHtml(row.name)}</span><span class="damage-credit-track" aria-hidden="true"><i style="width:${100*row.amount/leader.amount}%;background:${row.tint??(row.division?DIVISIONS[row.division].color:'var(--muted)')}"></i></span><span>${format(row.amount)} · ${Math.round(row.share*100)}%</span></li>`).join('')}</ol>`:''}${suitLine}${outfitLine}${unreadLine}</section>`:'';
 
   const cell=(id:string,value:string,label:string,detail='')=>`<div data-stat="${id}"><b>${value}</b><span>${label}</span>${detail?`<small class="stat-detail">${detail}</small>`:''}</div>`;
   // Mission Profile is the default next step. A quick start redrafts the kit unless the run used a preset.

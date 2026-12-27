@@ -2456,8 +2456,8 @@ export class DepthGame {
   const {outfit,completedNodeIds}=this.expedition.run;
   if(!outfit)return;
   const {weld,press}=outfit.ranks;
-  if(weld)this.combat.restoreArmor(PERKS.weld.values[weld]);
-  if(press&&(completedNodeIds.length+1)%PERKS.press.values[press]===0)this.combat.addGrenades(1);
+  if(weld)this.runStats.recordWeld(this.combat.restoreArmor(PERKS.weld.values[weld]));
+  if(press&&(completedNodeIds.length+1)%PERKS.press.values[press]===0)this.runStats.recordPress(this.combat.addGrenades(1));
  }
  private clearRoom(){
   if(this.inScene||this.combat.snapshot.dead||this.expedition.run.phase!=='combat')return;
@@ -3041,6 +3041,7 @@ export class DepthGame {
  if(outfit&&!outfit.pulseSpent&&outfit.ranks.pulse){
   const health=PERKS.pulse.values[outfit.ranks.pulse];
   if(this.combat.revive(health)){
+   this.runStats.recordRescue(this.node.depth+1);
    this.expedition=Object.freeze({...this.expedition,run:Object.freeze({
     ...run,outfit:Object.freeze({...outfit,pulseSpent:true as const}),
    })});

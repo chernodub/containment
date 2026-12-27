@@ -64,6 +64,10 @@ export type RunStatsSnapshot = Readonly<{
   roomDamageByCard?: DamageByCard;
   suitByCard?: SuitByCard;
   roomSuitByCard?: SuitByCard;
+  weldArmor?: number;
+  grenadesPressed?: number;
+  grenadesCapped?: number;
+  rescueSector?: number;
   damageTaken: number;
   shotsFired: number;
   shotsHit: number;
@@ -134,7 +138,11 @@ function validIncoming(value: unknown, families: Readonly<Record<string, number>
 export function isValidRunStatsSnapshot(value: unknown, run?: RunState): value is RunStatsSnapshot {
   try {
     if(!plain(value))return false;
-    const keys=[...KEYS,...['guardians','selfBlastDamage','costliestRoom','damageByCard','roomDamageByCard','suitByCard','roomSuitByCard'].filter(key=>Object.hasOwn(value,key))];
+    if (Object.hasOwn(value,'weldArmor')&&!bounded(value.weldArmor,360)) return false;
+    for (const key of ['grenadesPressed','grenadesCapped','rescueSector'])
+      if (Object.hasOwn(value,key)&&!bounded(value[key],20,true)) return false;
+    if (value.rescueSector===0 || Number(value.grenadesPressed??0)+Number(value.grenadesCapped??0)>20) return false;
+    const keys=[...KEYS,...['guardians','weldArmor','grenadesPressed','grenadesCapped','rescueSector','selfBlastDamage','costliestRoom','damageByCard','roomDamageByCard','suitByCard','roomSuitByCard'].filter(key=>Object.hasOwn(value,key))];
     if (!(exact(value, keys) || exact(value, [...keys, 'lastDamage', 'recentDamage'])) ||
         !exact(value.kills, ['total', 'byFamily']) || !bounded(value.kills.total, RUN_STATS_LIMITS.counter, true) ||
         !counts(value.damageDealt, SOURCES, false) || !counts(value.abilityUses, SLOTS, true)) return false;
@@ -223,6 +231,10 @@ type MutableStats = {
   roomDamageByCard: Partial<Record<DamageCardKey, number>>;
   suitByCard: Partial<Record<SuitCardKey, number>>;
   roomSuitByCard: Partial<Record<SuitCardKey, number>>;
+  weldArmor?: number;
+  grenadesPressed?: number;
+  grenadesCapped?: number;
+  rescueSector?: number;
   damageTaken: number;
   shotsFired: number;
   shotsHit: number;
@@ -343,6 +355,20 @@ export class RunStats {
     }
     this.cached = null;
     return this.value.roomSuitByCard[key]! > 0 ? (opened ? 'first' : 'again') : false;
+  }
+
+  recordWeld(amount:number) {
+    this.value.weldArmor=(this.value.weldArmor??0)+amount;
+    this.cached=null;
+  }
+  recordPress(delivered:number) {
+    const field=delivered?'grenadesPressed':'grenadesCapped';
+    this.value[field]=(this.value[field]??0)+1;
+    this.cached=null;
+  }
+  recordRescue(sector:number) {
+    this.value.rescueSector=sector;
+    this.cached=null;
   }
 
   /**
