@@ -284,11 +284,14 @@ export const WEAPON_BODY_CUES = {
     id: 'weapon:body:rifle', family: 'weapon', bus: 'weapons', duration: .056, priority: 64, interval: .040,
     rms: .155, peak: .70, ...crisp,
     layers: [
-      // Chesty 135->58 Hz kick (48 ms) + dry metal bolt carrier click (+16 ms).
+      // The moving bolt in the recordings hits at different times. A small,
+      // fixed striker transient puts the front of every round on the trigger.
+      noise(.53, 2750, .009, { attack: .0002, decay: 6.1, bandpassQ: 1.4 }),
+      tone(.39, 610, 190, .014, { attack: .0002, decay: 5.2, drive: 1.6 }),
       tone(.96, 135, 58, .048, { attack: .0003, decay: 5.0 }),
       tone(.52, 270, 116, .034, { attack: .0003, decay: 6.2, drive: 1.8 }),
-      metal(.54, 2120, .016, { endFrequency: 1560, delay: .016, attack: .0002, decay: 8.0 }),
-      noise(.56, 3600, .012, { delay: .016, attack: .0002, decay: 9.0, bandpassQ: 2.8 }),
+      metal(.35, 2120, .016, { endFrequency: 1560, delay: .016, attack: .0002, decay: 8.0 }),
+      noise(.34, 3600, .012, { delay: .016, attack: .0002, decay: 9.0, bandpassQ: 2.8 }),
     ],
   },
   shotgun: {

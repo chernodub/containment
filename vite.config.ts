@@ -13,7 +13,12 @@ const uiArt = ['studio','berth13','u10','flight-deck'].flatMap(folder =>
 export default defineConfig({
  plugins: [assetCachePlugin()],
  define: {__UI_ART__: JSON.stringify(uiArt)},
- base:'./',server:{host:'0.0.0.0',allowedHosts:['terminal.local']},
+ base:'./',server:{
+  host:'0.0.0.0',allowedHosts:['terminal.local'],
+  // Keep Vite's default exclusions as well as private recording sessions
+  // and receipts off the LAN development server.
+  fs:{deny:['.env','.env.*','*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc','.yarnrc.yml','**/.git/**','**/artifacts/sound/**']},
+ },
  build:{target:'es2022',rolldownOptions:{output:{codeSplitting:{groups:[
   {
    name:'vendor-rapier-simd',

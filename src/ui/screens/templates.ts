@@ -1296,7 +1296,7 @@ function defeatLoadout(game: DepthGame, credit: ReturnType<typeof getDamageCredi
   </section>`;
 }
 
-export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldChange?:ReturnType<typeof recordRunEnd>, stationOfferState:'unknown'|'unseen'|'shown'='unknown', shownStationLinks:ReadonlySet<StationLinkId>=new Set(), headquarters=''): string {
+export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldChange?:ReturnType<typeof recordRunEnd>, stationOfferState:'unknown'|'unseen'|'shown'='unknown', shownStationLinks:ReadonlySet<StationLinkId>=new Set(), headquarters='', playback=''): string {
   const stationCards=game.expedition.build.stationCards??[];
   const stationLines=runLinks(game).map(link=>{
     const missing=stationLinkChecklist(link.id,game.expedition.build,game.node.depth,game.expedition.build.stationCards??[],expeditionDealerEdition(game.expedition)).filter(row=>!row.met);
@@ -1339,7 +1339,7 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
   const report = complete ? undefined : incomingDamageReport(game, stats);
-  const dialogue=game.campaign?pauseRoomRecords(game):'';
+  const dialogue=game.campaign?pauseRoomRecords(game, playback):'';
   const folded=`${report?.details??''}${dialogue}${aside?.fold??''}${goalFirst}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
   const heading = report ? `<div class="defeat-summary">
     <header class="defeat-scene">

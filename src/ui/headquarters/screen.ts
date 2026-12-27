@@ -1,4 +1,5 @@
 import {SPECIALIZATIONS} from '../../game/combat/specializations';
+import type {UiCue} from '../../game/audio/contract';
 import type {WeaponId} from '../../game/combat/types';
 import {PERKS,type Perk} from '../../game/roguelike/outfit';
 import {partMark,amount,weaponRack,perkRack,outfitLabel} from './workshop';
@@ -8,6 +9,7 @@ import {ARMOR_TRADE,isLaunch} from '../../game/roguelike/launch';
 import type {FieldRecord} from '../fieldRecord';
 import {icon} from '../icons';
 import {escapeHtml} from '../screens/initialTemplates';
+import {playRecording} from '../campaign/dialogueReview';
 import {ARMORY,CLEAR_TARGET,canUpgrade,readyWeapon,readyPerk,readyBay,maxUpgrades,upgrades,
   ARCHIVES,BAYS,COSTS,settle,type ReturnTrip,HeadquartersStore,equipped,facilities,issuingBay,launchName,parts,restored,
   type Archive,type Bay,type Headquarters,type Receipt} from './progress';
@@ -77,7 +79,8 @@ function archivePanel(h:Headquarters,id:Archive,items:Exhibit[],item?:Exhibit) {
     <b>${index+1} / ${items.length}</b>
     <button id="hq-next" aria-label="Next entry" ${items.length===1?'disabled':''}>${icon('arrow')}</button></div>
     <h3>${escapeHtml(item.name)}</h3><strong>${escapeHtml(item.caption)}</strong>
-    <div class="hq-study">${item.image}</div><p class="hq-transcript">${escapeHtml(item.body)}</p>
+    <div class="hq-study">${item.image}</div><p class="hq-transcript" id="hq-transcript">${escapeHtml(item.body)}</p>
+    ${id==='voices'?playRecording(item.id):''}
     <button class="secondary" id="hq-display" aria-pressed="${pinned}">${pinned?'Show latest instead':'Keep on display'} ${icon(pinned?'check':'save')}</button>
     ${item.bay?`<button class="secondary" id="hq-visit">Visit the ${facilities[item.bay].name} ${icon('arrow')}</button>`:''}
     ${item.pin?`<button class="secondary" id="hq-repeat" data-recipe-next data-recipe-pin="${item.pin}" data-repeat>Repeat next expedition</button>`:''}
@@ -174,28 +177,28 @@ export class HeadquartersScreen {
         <button id="hq-play" class="primary">${planning?'Return to launch':'New expedition'} ${icon('arrow')}</button></footer>
     </main>`;
   }
-  bind(root:HTMLElement,record:FieldRecord,update:(focus:string,repair?:boolean)=>void) {
-    const show=(focus:string)=>{this.message='';update(focus);};
+  bind(root:HTMLElement,record:FieldRecord,update:(focus:string,cue:UiCue,repair?:boolean)=>void) {
+    const show=(focus:string,cue:UiCue='select')=>{this.message='';update(focus,cue);};
     for(const button of root.querySelectorAll<HTMLButtonElement>('[data-section],[data-gun],[data-perk]'))button.onclick=()=>{
       if(button.dataset.section)this.section=button.dataset.section as Section;
       if(button.dataset.gun)this.gun=button.dataset.gun as WeaponId;
       if(button.dataset.perk)this.perk=button.dataset.perk as Perk;
-      show(button.id);
+      show(button.id,button.dataset.section?'tab':'select');
     };
     const specialize=root.querySelector<HTMLButtonElement>('#hq-specialize');
     if(specialize)specialize.onclick=()=>{
       const buy=specialize.dataset.buy==='true', focus='hq-gun-'+this.gun;
-      if(!this.store.specialize(this.gun,buy))return show(focus);
+      if(!this.store.specialize(this.gun,buy))return show(focus,'denied');
       const equipped=this.store.data.weapon;
       this.message=equipped?`${SPECIALIZATIONS[equipped].name} ${buy?'unlocked and ':''}equipped for new expeditions.`:'Stock rifle equipped. Your specializations stay unlocked.';
-      update(focus,buy);
+      update(focus,buy?'purchase':equipped?'rig-equip':'back',buy);
     };
     const train=root.querySelector<HTMLButtonElement>('#hq-train');
     if(train)train.onclick=()=>{
       const focus='hq-perk-'+this.perk;
-      if(!this.store.train(this.perk,Number(train.dataset.rank)))return show(focus);
+      if(!this.store.train(this.perk,Number(train.dataset.rank)))return show(focus,'denied');
       this.message=`${PERKS[this.perk].name} · Rank ${this.store.data.ranks[this.perk]} installed for new expeditions.`;
-      update(focus,true);
+      update(focus,'boon-acquired',true);
     };
     for(const button of root.querySelectorAll<HTMLButtonElement>('[data-terminal]'))button.onclick=()=>{
       this.selected=button.dataset.terminal as Bay|Archive;
@@ -207,23 +210,24 @@ export class HeadquartersScreen {
       if(!this.entry?.bay)return;
       const {bay,id}=this.entry;
       this.selected=bay;
-      show(this.store.data.levels[bay]===2?'hq-core-'+id:'hq-'+bay);
+      show(this.store.data.levels[bay]===2?'hq-core-'+id:'hq-'+bay,'tab');
     };
     const repair=root.querySelector<HTMLButtonElement>('#hq-repair');
     if(repair)repair.onclick=()=>{
       const bay=this.selected;
-      if(!isBay(bay)||!this.store.repair(bay,Number(repair.dataset.level)))return show('hq-'+bay);
+      if(!isBay(bay)||!this.store.repair(bay,Number(repair.dataset.level)))return show('hq-'+bay,'denied');
       const h=this.store.data,level=h.levels[bay],facility=facilities[bay];
       this.message=level===1?`${facility.name} online · ${launchName(facility.supply)} ${restored(h)===1?'equipped':'available'}`:
         `${facility.name} restored · ${facility.noun} recall unlocked`;
-      update('hq-'+bay+'-supply',true);
+      update('hq-'+bay+'-supply',level===1?'slot-click':'slot-capstone',true);
     };
     for(const button of root.querySelectorAll<HTMLButtonElement>('[data-issue],#hq-clear'))button.onclick=()=>{
       const id=button.dataset.issue;
       if(id!==undefined&&!isLaunch(id))return;
       this.store.equip(id||null,record);
+      if(this.store.data.issue!==(id||null))return show('hq-'+this.selected,'denied');
       this.message=id?'Equipped for new expeditions · '+launchName(id):'Support removed from new expeditions.';
-      update(id?button.id:'hq-'+this.selected);
+      update(id?button.id:'hq-'+this.selected,id?'rig-equip':'back');
     };
     for(const button of root.querySelectorAll<HTMLButtonElement>('#hq-prev,#hq-next,#hq-display'))button.onclick=()=>{
       if(!this.entry||isBay(this.selected))return;
@@ -232,7 +236,7 @@ export class HeadquartersScreen {
         this.store.display(this.selected,this.entry.id);
         this.inspecting=undefined;
       }else this.inspecting=this.entries[(i+n+(button.id==='hq-prev'?-1:1))%n].id;
-      show(button.id);
+      show(button.id,button.id==='hq-display'?'toggle':'tab');
     };
   }
 }

@@ -7,6 +7,7 @@
  * interface sounds through `playUi`. Nothing here may influence gameplay.
  */
 import type { GameEffect } from '../../DepthGame';
+import type { AbilitiesSnapshot } from '../abilities/contract';
 
 /** Interface and presentation-beat sounds. */
 export type UiCue =
@@ -22,7 +23,7 @@ export type AudioEnvironment =
   | 'cryogenics' | 'habitation' | 'security' | 'cargo' | 'communications'
   | 'engineering' | 'maintenance' | 'infested' | 'containment' | 'reactor';
 
-/** Sounds for physical events in the optional campaign. Dialogue itself is silent. */
+/** Physical events in the optional campaign have their own transport beside speech. */
 export type CampaignCue =
   | 'wake' | 'crack' | 'release' | 'weapon' | 'pump' | 'pulse' | 'door' | 'key'
   | 'scan' | 'relay' | 'send' | 'ack' | 'simulation' | 'print' | 'disconnect'
@@ -30,7 +31,19 @@ export type CampaignCue =
 export type CampaignMix = 'normal' | 'pod' | 'quiet' | 'isolated' | 'finale' | 'silence';
 
 export type AudioCombatState = Readonly<{
-  scoreScene?: 'menu' | 'intermission' | 'combat';
+  scoreScene?: 'menu' | 'intermission' | 'combat' | 'dead';
+  /** Room loads keep the previous musical phrase until the new scene is visible. */
+  preparing?: boolean;
+  roomId?: string;
+  /** The camera can be at a console or a sleeper, well away from the marine. */
+  roomListener?: AudioListener;
+  sectorOrigin?: AudioListener;
+  /** No value in a plain expedition. In Meridian, 'combat' between quiet scenes. */
+  campaignBeat?: string;
+  infiniteWave?: number;
+  infinitePressure?: string;
+  /** Authoritative positions and remaining time for audible fields after pause or recovery. */
+  activeAbilities?: AbilitiesSnapshot;
   /** Ground travel only. Omitted during dashes, transitions and pauses. */
   walker?: AudioListener;
   /** 0 calm … 1 peak combat. */
@@ -71,4 +84,6 @@ export interface GameAudioDirector {
   setEnvironment(environment: AudioEnvironment | null): void;
   setCombatState(state: AudioCombatState): void;
   syncCampaign?(cue: CampaignCue | null, revision: number, mix: CampaignMix, pan?: number, purser?: boolean): void;
+  /** Follow the displayed line, including through room preparation, pause and recovery. */
+  syncDialogue?(id: string | null, ageSeconds: number, paused: boolean, upcoming: readonly string[]): void;
 }

@@ -306,18 +306,18 @@ function frost(c: Paint, glass: Path2D) {
   c.restore();
   condensation(c);
   const spines = new Path2D();
-  function sprig(x: number, y: number, a: number, size: number, tier: number) {
+  function sprig(flower: Path2D, x: number, y: number, a: number, size: number, tier: number) {
     const dx = Math.cos(a) * size, dy = Math.sin(a) * size;
     const w = .014 + .46 / size;
-    spines.moveTo(x, y);
-    spines.lineTo(x + dx * .28 + dy * w, y + dy * .28 - dx * w);
-    spines.lineTo(x + dx, y + dy);
-    spines.lineTo(x + dx * .3 - dy * w, y + dy * .3 + dx * w);
-    spines.closePath();
+    flower.moveTo(x, y);
+    flower.lineTo(x + dx * .28 + dy * w, y + dy * .28 - dx * w);
+    flower.lineTo(x + dx, y + dy);
+    flower.lineTo(x + dx * .3 - dy * w, y + dy * .3 + dx * w);
+    flower.closePath();
     if (tier === 0 || size < 15) return;
     for (let i = 1; i < 10; i++) {
       const t = i / 10;
-      sprig(x + dx * t, y + dy * t, a + (i % 2 ? 1 : -1) * (1 + rng() * .2),
+      sprig(flower, x + dx * t, y + dy * t, a + (i % 2 ? 1 : -1) * (1 + rng() * .2),
         size * (.35 + rng() * .29) * (1 - t), tier - 1);
     }
   }
@@ -325,8 +325,12 @@ function frost(c: Paint, glass: Path2D) {
     const a = i * 2.4, r = .82 + rng() * .26, u = Math.cos(a), v = Math.sin(a);
     const x = 800 + u * 684 * r, y = 450 + v * 428 * r;
     const d = 10 + (rng() ** 3) * (112 + Math.sin(9 * a) * 70);
-    sprig(x, y, a + Math.PI + (rng() - .5) * 2.6, d, 2);
-    if (d > 76) sprig(x, y, a + 1.7, d * .88, 2);
+    // Appending every vertex to one growing path can stall the opening
+    // caption for half a second. Build each flower locally, still fill once.
+    const flower = new Path2D();
+    sprig(flower, x, y, a + Math.PI + (rng() - .5) * 2.6, d, 2);
+    if (d > 76) sprig(flower, x, y, a + 1.7, d * .88, 2);
+    spines.addPath(flower);
   }
   c.fillStyle = '#e9fcffb0';
   c.fill(spines);

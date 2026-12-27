@@ -1,0 +1,289 @@
+{
+  "scope": "Retired effects and ambience. Only the ElevenLabs Sound Effects inputs are traced.",
+  "render": {
+    "commit": "b1355b381467138dc492e09a3f995a7b9c701830",
+    "session": "tools/audio/score/foley.py",
+    "directory": "public/assets/audio/sfx",
+    "extension": ".mp3"
+  },
+  "method": "Trace Cut.take and direct source calls through every edit. Resolve names in the local takes first, then in the pinned earlier revision.",
+  "mapping": "Each source stem maps to every rendered stem that used it, once per pair. Empty arrays mean unused. A render may appear under several sources. Same-name inputs and renders are different revisions.",
+  "counts": {
+    "renders": 150,
+    "withConfirmedFreePlan": 121,
+    "withUnverifiedPlan": 140,
+    "withBoth": 112,
+    "withEither": 149,
+    "distinctSourceRenderPairs": 375
+  },
+  "synthesisAndCC0Only": ["system-heartbeat"],
+  "confirmedFreePlan": {
+    "commit": "f6a4576adfd1df6d6ad026a1cd4b744a24cd61be",
+    "directory": "tools/audio/score/takes",
+    "evidence": "tools/audio/score/README.md",
+    "takes": 8,
+    "used": 8,
+    "derivatives": {
+      "gust": [
+        "ability-afterburn-impact", "ability-cast-pyro", "ability-flashfire-impact", "ability-meltdown-impact",
+        "ability-napalm-charge-impact", "ability-pulse-pyro", "ability-tail-pyro", "alert-hazard-steam",
+        "enemy-stalker-attack", "weapon-vent"
+      ],
+      "husk": [
+        "alert-armor-break", "enemy-carrier-attack", "enemy-crawler-attack", "enemy-crawler-death",
+        "enemy-crawler-warning", "enemy-spitter-death", "explosion-large", "explosion-medium", "explosion-small",
+        "impact-flesh", "impact-kill"
+      ],
+      "ice": [
+        "ability-bulwark-impact", "ability-cast-cryo", "ability-cast-kinetic", "ability-cryo-nova-impact",
+        "ability-frost-trail-impact", "ability-frost-trail-loop", "ability-glacier-impact", "ability-glacier-loop",
+        "ability-pulse-cryo", "ability-pulse-kinetic", "ability-railbreaker-impact", "ability-ram-impact",
+        "ability-seismic-slam-impact", "ability-tail-cryo", "ability-tail-kinetic", "ability-whiteout-impact",
+        "ability-whiteout-loop", "alert-armor-break", "alert-hazard-coolant", "ambience-cryogenics",
+        "elemental-freeze", "elemental-shatter", "enemy-crawler-attack", "explosion-large", "explosion-medium",
+        "explosion-small", "impact-armor", "impact-hurt", "impact-kill", "impact-plasma-hit"
+      ],
+      "lock": [
+        "ability-cast-arc", "ability-napalm-charge-cast", "ability-overclock-cast", "ability-overclock-impact",
+        "ability-overclock-loop", "ability-overload-impact", "ability-pulse-arc", "ability-railbreaker-cast",
+        "ability-seismic-slam-cast", "ability-static-step-impact", "ability-tail-arc",
+        "ability-tesla-pylon-impact", "alert-ambush", "alert-exposed", "impact-blocked", "reload-bolt-rack",
+        "reload-mag-in", "reload-mag-out", "ui-ability-ready", "ui-back", "ui-boon-acquired", "ui-boss-intro",
+        "ui-card-pick", "ui-checkpoint", "ui-combo-snap", "ui-confirm", "ui-death", "ui-denied", "ui-draft-reveal",
+        "ui-overdrive-ready", "ui-purchase", "ui-rarity-experimental", "ui-rarity-flourish", "ui-reroll",
+        "ui-rig-equip", "ui-room-clear", "ui-room-enter", "ui-select", "ui-slot-capstone", "ui-slot-click",
+        "ui-tab", "ui-toggle", "ui-victory", "weapon-dry", "weapon-grenade", "weapon-pistol-blast",
+        "weapon-pistol-blast-b", "weapon-pistol-blast-c", "weapon-shotgun-pump", "weapon-switch", "weapon-vent"
+      ],
+      "maw": [
+        "alert-elite", "ambience-containment", "enemy-boss-attack", "enemy-boss-death", "enemy-boss-warning",
+        "enemy-brute-death", "enemy-brute-warning", "enemy-stalker-warning"
+      ],
+      "snap": ["ability-tesla-pylon-loop", "enemy-brute-attack"],
+      "spore": ["enemy-carrier-warning", "enemy-spitter-attack"],
+      "steel": [
+        "ability-bulwark-impact", "ability-bulwark-loop", "ability-cast-kinetic", "ability-napalm-charge-cast",
+        "ability-pulse-kinetic", "ability-railbreaker-impact", "ability-ram-impact", "ability-seismic-slam-cast",
+        "ability-seismic-slam-impact", "ability-tail-kinetic", "ambience-cargo", "ambience-communications",
+        "ambience-containment", "ambience-cryogenics", "ambience-engineering", "ambience-habitation",
+        "ambience-infested", "ambience-maintenance", "ambience-reactor", "ambience-security", "elemental-reactor",
+        "impact-wall", "ui-slot-capstone", "weapon-shotgun-blast", "weapon-shotgun-blast-b",
+        "weapon-shotgun-blast-c"
+      ]
+    }
+  },
+  "unverifiedPlan": {
+    "commit": "411fcbdcccb40636a6a9f7e708279eebca5408c9",
+    "directory": "public/assets/audio/sfx",
+    "evidence": "public/audio-credits.html",
+    "takes": 133,
+    "used": 106,
+    "derivatives": {
+      "ability-afterburn-impact": [
+        "ability-afterburn-impact", "ability-cast-pyro", "ability-flashfire-impact", "ability-meltdown-impact",
+        "ability-napalm-charge-impact", "ability-pulse-pyro", "ability-tail-pyro", "ambience-reactor"
+      ],
+      "ability-afterburn-loop": ["ability-afterburn-loop"],
+      "ability-bulwark-impact": ["ability-bulwark-impact"],
+      "ability-bulwark-loop": ["ability-bulwark-loop"],
+      "ability-cast-arc": ["ability-cast-arc"],
+      "ability-cast-cryo": ["ability-cast-cryo"],
+      "ability-cast-kinetic": ["ability-cast-kinetic"],
+      "ability-cast-pyro": ["ability-cast-pyro"],
+      "ability-cryo-nova-impact": ["ability-cryo-nova-impact"],
+      "ability-flashfire-impact": ["ability-flashfire-impact"],
+      "ability-frost-trail-impact": ["ability-frost-trail-impact"],
+      "ability-frost-trail-loop": ["ability-frost-trail-loop"],
+      "ability-glacier-impact": ["ability-glacier-impact"],
+      "ability-glacier-loop": ["ability-glacier-loop"],
+      "ability-meltdown-impact": ["ability-meltdown-impact"],
+      "ability-meltdown-loop": ["ability-meltdown-loop"],
+      "ability-napalm-charge-cast": ["ability-napalm-charge-cast"],
+      "ability-napalm-charge-impact": ["ability-napalm-charge-impact"],
+      "ability-napalm-charge-loop": ["ability-napalm-charge-loop"],
+      "ability-overclock-cast": ["ability-overclock-cast"],
+      "ability-overclock-impact": ["ability-overclock-impact", "ambience-communications"],
+      "ability-overclock-loop": ["ability-overclock-loop"],
+      "ability-overload-impact": [
+        "ability-cast-arc", "ability-overclock-impact", "ability-overload-impact", "ability-pulse-arc",
+        "ability-static-step-impact", "ability-tail-arc", "ability-tesla-pylon-impact", "alert-hazard-arc",
+        "weapon-plasma-discharge"
+      ],
+      "ability-pulse-arc": ["ability-pulse-arc"],
+      "ability-pulse-cryo": ["ability-pulse-cryo"],
+      "ability-pulse-kinetic": ["ability-pulse-kinetic"],
+      "ability-pulse-pyro": ["ability-pulse-pyro"],
+      "ability-railbreaker-cast": ["ability-railbreaker-cast"],
+      "ability-railbreaker-impact": ["ability-railbreaker-impact"],
+      "ability-ram-impact": ["ability-ram-impact"],
+      "ability-seismic-slam-cast": ["ability-seismic-slam-cast"],
+      "ability-seismic-slam-impact": ["ability-seismic-slam-impact"],
+      "ability-static-step-impact": ["ability-static-step-impact"],
+      "ability-tail-arc": ["ability-tail-arc"],
+      "ability-tail-cryo": ["ability-tail-cryo"],
+      "ability-tail-kinetic": ["ability-tail-kinetic"],
+      "ability-tail-pyro": ["ability-tail-pyro"],
+      "ability-tesla-pylon-impact": ["ability-tesla-pylon-impact"],
+      "ability-tesla-pylon-loop": ["ability-tesla-pylon-loop"],
+      "ability-whiteout-impact": ["ability-whiteout-impact"],
+      "ability-whiteout-loop": ["ability-whiteout-loop"],
+      "alert-ambush": [],
+      "alert-armor-break": [],
+      "alert-critical": [],
+      "alert-elite": ["alert-elite"],
+      "alert-exposed": [],
+      "alert-flank": [],
+      "alert-hazard-arc": [],
+      "alert-hazard-coolant": [],
+      "alert-hazard-hatch": [],
+      "alert-hazard-steam": ["ambience-maintenance"],
+      "alert-pickup": [],
+      "alert-resolved": [],
+      "ambience-cargo": ["ambience-cargo"],
+      "ambience-communications": ["ambience-communications"],
+      "ambience-containment": ["ambience-containment"],
+      "ambience-cryogenics": ["ambience-cryogenics"],
+      "ambience-engineering": ["ambience-engineering"],
+      "ambience-habitation": ["ambience-habitation"],
+      "ambience-infested": ["ambience-infested"],
+      "ambience-maintenance": ["ambience-maintenance"],
+      "ambience-reactor": ["ambience-reactor"],
+      "ambience-security": ["ambience-security"],
+      "elemental-freeze": ["elemental-freeze"],
+      "elemental-reactor": ["elemental-reactor"],
+      "elemental-shatter": ["elemental-shatter"],
+      "enemy-boss-attack": ["enemy-boss-attack"],
+      "enemy-boss-death": ["enemy-boss-death"],
+      "enemy-boss-warning": ["enemy-boss-warning"],
+      "enemy-brute-attack": ["enemy-brute-attack"],
+      "enemy-brute-death": [
+        "enemy-boss-attack", "enemy-boss-death", "enemy-brute-attack", "enemy-brute-death", "enemy-stalker-attack",
+        "enemy-stalker-death"
+      ],
+      "enemy-brute-warning": ["enemy-boss-warning", "enemy-brute-warning", "enemy-stalker-warning"],
+      "enemy-carrier-attack": ["enemy-carrier-attack"],
+      "enemy-carrier-death": ["enemy-carrier-death"],
+      "enemy-carrier-warning": ["ambience-infested", "enemy-carrier-warning", "enemy-spitter-warning"],
+      "enemy-crawler-attack": ["enemy-crawler-attack"],
+      "enemy-crawler-death": ["enemy-crawler-death"],
+      "enemy-crawler-warning": ["enemy-crawler-warning"],
+      "enemy-spitter-attack": [
+        "enemy-carrier-attack", "enemy-carrier-death", "enemy-carrier-warning", "enemy-spitter-attack",
+        "enemy-spitter-death", "enemy-spitter-warning"
+      ],
+      "enemy-spitter-death": [
+        "enemy-carrier-attack", "enemy-carrier-death", "enemy-carrier-warning", "enemy-spitter-attack",
+        "enemy-spitter-death", "enemy-spitter-warning", "impact-body", "impact-flesh", "impact-kill"
+      ],
+      "enemy-spitter-warning": ["enemy-spitter-warning"],
+      "enemy-stalker-attack": ["enemy-stalker-attack"],
+      "enemy-stalker-death": ["enemy-stalker-death"],
+      "enemy-stalker-warning": ["enemy-stalker-warning"],
+      "explosion-large": ["explosion-large"],
+      "explosion-medium": [
+        "ability-railbreaker-impact", "ability-seismic-slam-impact", "explosion-medium", "weapon-shotgun-blast",
+        "weapon-shotgun-blast-b", "weapon-shotgun-blast-c"
+      ],
+      "explosion-small": [
+        "explosion-small", "weapon-pistol-blast", "weapon-pistol-blast-b", "weapon-pistol-blast-c",
+        "weapon-rifle-blast", "weapon-rifle-blast-b", "weapon-rifle-blast-c", "weapon-rocket-launch",
+        "weapon-shotgun-blast", "weapon-shotgun-blast-b", "weapon-shotgun-blast-c"
+      ],
+      "impact-armor": ["impact-armor"],
+      "impact-blocked": ["impact-blocked"],
+      "impact-body": [
+        "alert-critical", "enemy-boss-attack", "enemy-boss-death", "enemy-brute-attack", "enemy-brute-death",
+        "enemy-carrier-death", "enemy-crawler-death", "enemy-spitter-death", "enemy-stalker-attack",
+        "enemy-stalker-death", "impact-body", "step-grate-l", "step-grate-r", "step-plate-l", "step-plate-r"
+      ],
+      "impact-flesh": ["impact-flesh"],
+      "impact-hurt": ["impact-hurt"],
+      "impact-kill": ["impact-kill"],
+      "impact-plasma-hit": ["impact-plasma-hit"],
+      "impact-wall": ["impact-wall"],
+      "reload-bolt-rack": [
+        "ability-bulwark-impact", "ability-cast-kinetic", "ability-pulse-kinetic", "ability-railbreaker-impact",
+        "ability-ram-impact", "ability-seismic-slam-impact", "ability-tail-kinetic", "alert-hazard-hatch",
+        "ambience-security", "impact-hurt", "reload-bolt-rack", "weapon-pistol-blast", "weapon-pistol-blast-b",
+        "weapon-pistol-blast-c", "weapon-rifle-blast", "weapon-rifle-blast-b", "weapon-rifle-blast-c",
+        "weapon-shotgun-blast", "weapon-shotgun-blast-b", "weapon-shotgun-blast-c", "weapon-shotgun-pump"
+      ],
+      "reload-mag-in": ["impact-armor", "impact-hurt", "impact-wall", "reload-mag-in", "step-grate-l", "step-grate-r"],
+      "reload-mag-out": ["reload-mag-out"],
+      "system-heartbeat": [],
+      "ui-ability-ready": [],
+      "ui-back": [],
+      "ui-boon-acquired": [],
+      "ui-boss-intro": ["ui-boss-intro"],
+      "ui-checkpoint": ["ui-checkpoint"],
+      "ui-confirm": [
+        "alert-pickup", "ui-ability-ready", "ui-back", "ui-card-pick", "ui-combo-snap", "ui-confirm", "ui-denied",
+        "ui-purchase", "ui-reroll", "ui-select", "ui-slot-click", "ui-tab", "ui-toggle"
+      ],
+      "ui-death": ["ui-death"],
+      "ui-denied": [],
+      "ui-draft-reveal": ["ambience-habitation", "ui-draft-reveal", "ui-rarity-flourish"],
+      "ui-hover": [],
+      "ui-low-health": [],
+      "ui-overdrive-ready": ["ui-overdrive-ready"],
+      "ui-purchase": [],
+      "ui-reroll": [],
+      "ui-rig-equip": [
+        "alert-flank", "step-grate-l", "step-grate-r", "step-plate-l", "step-plate-r", "ui-low-health",
+        "ui-rarity-experimental", "ui-rig-equip"
+      ],
+      "ui-room-clear": ["ui-room-clear"],
+      "ui-room-enter": ["ui-room-enter"],
+      "ui-select": ["alert-resolved", "ui-card-deal", "ui-hover", "ui-slider"],
+      "ui-slider": [],
+      "ui-tab": [],
+      "ui-toggle": [],
+      "ui-victory": ["ui-victory"],
+      "weapon-brass-casing": [],
+      "weapon-dry": [],
+      "weapon-grenade": ["weapon-grenade"],
+      "weapon-pistol-blast": [],
+      "weapon-plasma-discharge": ["weapon-plasma-discharge"],
+      "weapon-rifle-blast": [],
+      "weapon-rocket-launch": ["ambience-engineering", "weapon-rocket-launch"],
+      "weapon-shotgun-blast": [
+        "explosion-large", "explosion-medium", "explosion-small", "weapon-pistol-blast", "weapon-pistol-blast-b",
+        "weapon-pistol-blast-c", "weapon-rifle-blast", "weapon-rifle-blast-b", "weapon-rifle-blast-c",
+        "weapon-shotgun-blast", "weapon-shotgun-blast-b", "weapon-shotgun-blast-c"
+      ],
+      "weapon-shotgun-pump": ["weapon-shotgun-pump"],
+      "weapon-shotgun-shell": ["weapon-brass-casing", "weapon-shotgun-shell"],
+      "weapon-switch": ["weapon-switch"],
+      "weapon-vent": []
+    },
+    "superseded": "Earlier versions in the same directory, grouped by the last source snapshot containing each version. None entered this render session.",
+    "supersededCount": 91,
+    "supersededBySnapshot": {
+      "a674c6a2268854e2c546a60d87997decede74a3c": [
+        "ability-cast-cryo", "ability-cast-kinetic", "ability-cast-pyro", "ability-overclock-cast",
+        "ability-overclock-loop", "ability-railbreaker-cast", "ability-tail-cryo", "alert-exposed",
+        "enemy-crawler-attack", "reload-bolt-rack", "ui-ability-ready", "ui-back", "ui-boon-acquired",
+        "ui-checkpoint", "ui-confirm", "ui-draft-reveal", "ui-hover", "ui-overdrive-ready", "ui-purchase",
+        "ui-reroll", "ui-rig-equip", "ui-room-clear", "ui-room-enter", "ui-select", "ui-slider", "ui-tab",
+        "ui-toggle", "ui-victory", "weapon-brass-casing", "weapon-dry", "weapon-plasma-discharge",
+        "weapon-shotgun-pump"
+      ],
+      "fcb60e9b24ab5b0ddbffb4777955b39c09d62170": [
+        "ability-afterburn-impact", "ability-bulwark-loop", "ability-cast-arc", "ability-cast-pyro",
+        "ability-frost-trail-loop", "ability-glacier-loop", "ability-meltdown-impact",
+        "ability-napalm-charge-impact", "ability-overclock-cast", "ability-overclock-impact",
+        "ability-overclock-loop", "ability-pulse-arc", "ability-pulse-kinetic", "ability-static-step-impact",
+        "ability-tail-kinetic", "ability-tail-pyro", "ability-tesla-pylon-impact", "ability-tesla-pylon-loop",
+        "ability-whiteout-impact", "alert-ambush", "alert-critical", "alert-exposed", "alert-flank",
+        "alert-hazard-arc", "alert-hazard-coolant", "alert-hazard-steam", "alert-pickup", "alert-resolved",
+        "ambience-communications", "ambience-containment", "ambience-cryogenics", "ambience-security",
+        "elemental-freeze", "elemental-reactor", "enemy-boss-attack", "enemy-boss-death", "enemy-boss-warning",
+        "enemy-carrier-death", "enemy-carrier-warning", "enemy-crawler-attack", "enemy-crawler-death",
+        "enemy-crawler-warning", "enemy-spitter-attack", "enemy-spitter-death", "enemy-spitter-warning",
+        "enemy-stalker-attack", "enemy-stalker-death", "enemy-stalker-warning", "impact-blocked",
+        "impact-plasma-hit", "ui-boon-acquired", "ui-hover", "ui-low-health", "ui-overdrive-ready", "ui-slider",
+        "ui-toggle", "weapon-brass-casing", "weapon-switch", "weapon-vent"
+      ]
+    }
+  }
+}

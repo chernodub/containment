@@ -1,4 +1,5 @@
 import type { AudioEnvironment } from './contract';
+import type { StoryTemplateId } from '../roguelike/storyRooms';
 import type { CueRecipe, SynthLayer } from './synthesis';
 
 type EnvironmentProfile = Readonly<{
@@ -118,6 +119,34 @@ export const ENVIRONMENT_PROFILES: Readonly<Record<AudioEnvironment, Environment
 };
 
 export const ENVIRONMENT_RECIPES: readonly CueRecipe[] = Object.values(ENVIRONMENT_PROFILES).map(profile => profile.recipe);
+
+/** A second, localized sound sits inside each diffuse room. Coordinates are
+ * the same deck units as the cabinets, wells and machinery in game/maps. */
+const source = (material: AudioEnvironment, x: number, y: number, rate: number, reverbSeconds: number, damping: number) =>
+  ({ material, x, y, rate, reverbSeconds, damping });
+export type RoomAcoustics = ReturnType<typeof source>;
+export const ROOM_ACOUSTICS: Readonly<Record<StoryTemplateId, RoomAcoustics>> = {
+  'awakening-bay':            source('cargo',           336, 329, 1.11, 1.8, .30), // hoist above the well
+  'passenger-vault':          source('maintenance',     865, 422,  .91, 2.7, .27), // east circulation pump
+  'residential-gallery':      source('communications', 1011, 204,  .79, .63, .18), // cabin desk
+  'communal-atrium':          source('maintenance',     680, 656, 1.14, 2.3, .32), // irrigation basin
+  'crew-checkpoint':          source('communications', 1014, 174,  .94, .94, .39), // watch desk
+  armory:                     source('engineering',     452, 405, 1.12, 1.4, .44), // issue feed
+  'freight-hold':             source('security',        944, 642,  .84, 2.9, .27), // rover cradle
+  'breached-loading-bay':     source('infested',        929, 375,  .78, 2.1, .22), // pressure-tight resin
+  'relay-racks':              source('containment',     754, 421, 1.19, .56, .28), // distress splice
+  'transmission-chamber':     source('engineering',     662, 386,  .87, 1.8, .41), // azimuth drive
+  'diagnostic-gallery':       source('communications',  287, 370, 1.08, 1.1, .45), // projection table
+  'safety-interlock-station': source('security',        825, 656, 1.07, .72, .24), // safety recorder
+  'coolant-plant':            source('cryogenics',     1016, 490,  .91, 1.9, .40), // cryo bypass
+  'service-shaft-landing':    source('communications', 1008, 513,  .86, 2.6, .29), // last service eye
+  'infested-workshop':        source('engineering',     608, 319, 1.13, .88, .16), // copying mill
+  'swarm-junction':           source('cargo',           433, 350,  .73, 1.7, .12), // tram under strain
+  'shielding-gate':           source('security',        548, 629,  .77, 1.6, .42), // wedged loader
+  'containment-annulus':      source('cryogenics',      233, 339,  .96, 2.4, .40), // berth repeater
+  'manual-control-chamber':   source('containment',     720, 378,  .83, .91, .21), // service isolator
+  'overload-floor':           source('engineering',     660, 260,  .94, 3.3, .18), // shield drive
+};
 
 /** Low-health double heartbeat; deliberately quiet and below enemy tell frequencies. */
 export const HEARTBEAT_RECIPE: CueRecipe = {

@@ -58,6 +58,12 @@ function graphicsControl(key: string, value: unknown): string {
 const displayOptions = ['resolutionScale','shadows','inkOutlines','adaptiveResolution','stylizedShading','ambientOcclusion'];
 const effectOptions = ['flashIntensity','bloom','dynamicLights','atmosphere','distortion','lensEffects'];
 
+/** Use the same stored levels and native controls on the debrief and in Settings. */
+export function playbackLevels(state: UiPreferences, sound: AudioPreferences): string {
+  return `<div class="settings-field"><label for="master-volume">Master volume</label><div class="settings-range">${slider('master', 'Master volume', sound.master, {id: 'master-volume'})}<button id="sound" type="button" class="secondary settings-mute" aria-label="Mute sound" aria-pressed="${sound.muted}" title="Toggle all sound">Mute</button></div></div>
+      <div class="settings-field"><label for="voice-volume">Dialogue</label><div class="settings-range">${slider('voice', 'Dialogue volume', state.voice, {id: 'voice-volume', hint: 'Story and recordings. Captions stay on.'})}<button id="mute-voice" type="button" class="secondary settings-mute" aria-label="Mute dialogue" aria-pressed="${state.voiceMuted}" title="Toggle dialogue and recordings. Captions stay on.">Mute</button></div></div>`;
+}
+
 /** Build each group in keyboard order. New renderer controls default to Display. */
 export function renderSettings({state, sound, reducedMotion}: {state: UiPreferences; sound: AudioPreferences; reducedMotion: boolean}): string {
   const graphics = new Map<string, unknown>(Object.entries(state.graphics));
@@ -82,7 +88,7 @@ export function renderSettings({state, sound, reducedMotion}: {state: UiPreferen
     <div class="settings-primary-grid">
       <div class="settings-field"><label for="quality">Graphics quality</label><select id="quality" data-setting="tier" title="High adds visual detail. Low favors speed. Resets advanced graphics."><option value="high"${state.tier === 'high' ? ' selected' : ''}>High</option><option value="low"${state.tier === 'low' ? ' selected' : ''}>Low</option></select></div>
       <div class="settings-field"><label for="fullscreen">Display</label><button id="fullscreen" type="button" class="secondary settings-fullscreen" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported ? '' : ' disabled'}>${icon(fullscreenActive ? 'exit-fullscreen' : 'fullscreen')}<span data-fullscreen-label>${fullscreenLabel}</span></button></div>
-      <div class="settings-field"><label for="master-volume">Master volume</label><div class="settings-range">${slider('master', 'Master volume', sound.master, {id: 'master-volume'})}<button id="sound" type="button" class="secondary settings-mute" aria-label="Mute sound" aria-pressed="${sound.muted}">${sound.muted ? 'Unmute' : 'Mute'}</button></div></div>
+      ${playbackLevels(state, sound)}
       <div class="settings-field"><label for="${idFor('music')}">Music</label><div class="settings-range">${slider('music', 'Music', state.music)}</div></div>
       <div class="settings-field"><label for="${idFor('effects')}">Sound effects</label><div class="settings-range">${slider('effects', 'Sound effects', state.effects)}</div></div>
     </div>

@@ -93,6 +93,7 @@ export function comboFor(game: DepthGame, offer: DraftOffer | undefined): Combo 
 
 export type PickInfo = {
   slot: string;
+  kind: DraftOffer['kind'];
   grade: Grade;
   color: string;
   partnerColor: string;
@@ -143,12 +144,14 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     listening = true;
     window.addEventListener('keydown', onInput, true);
     window.addEventListener('pointerdown', onInput, true);
+    window.addEventListener('blur', onInput);
   };
   const unlisten = () => {
     if (!listening || dealPanel || flight) return;
     listening = false;
     window.removeEventListener('keydown', onInput, true);
     window.removeEventListener('pointerdown', onInput, true);
+    window.removeEventListener('blur', onInput);
   };
 
   const ensureLayer = (root: HTMLElement, mode: 'deal' | 'pick' = 'deal') => {
@@ -181,13 +184,12 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     unlisten();
   }
 
-  function decorate(cards: HTMLElement[], grades: Grade[], doubled: boolean): void {
-    const lastTop = Math.max(...grades.map((grade, i) => grade === 'experimental' || grade === 'capstone' ? i : -1));
+  function decorate(cards: HTMLElement[], grades: Grade[], lastTop: number): void {
     cards.forEach((card, i) => {
       const grade = grades[i];
       card.style.setProperty('--cf-i', String(i));
       card.dataset.grade = grade;
-      const at = (doubled && (grade === 'experimental' || grade === 'capstone') ? lastTop : i) * DEAL_STAGGER_MS + DEAL_CARD_MS - 30;
+      const at = (lastTop >= 0 && (grade === 'experimental' || grade === 'capstone') ? lastTop : i) * DEAL_STAGGER_MS + DEAL_CARD_MS - 30;
       card.style.setProperty('--rv-at', `${at}ms`);
       if (card.querySelector('.cf-rv')) return;
       if (grade === 'standard') return;
@@ -250,7 +252,8 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     const motion = !reduced();
     const grades = cards.map(gradeOfCard);
     const top = grades.filter(grade => grade === 'experimental' || grade === 'capstone').length;
-    decorate(cards, grades, top >= 2);
+    const lastTop = top >= 2 ? Math.max(grades.lastIndexOf('experimental'), grades.lastIndexOf('capstone')) : -1;
+    decorate(cards, grades, lastTop);
     panel.dataset.deal = 'on';
     dealPanel = panel;
     if (top >= 2) panel.dataset.flourish = 'double';
@@ -261,9 +264,11 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     const landings = motion ? cards.map((_, i) => i * DEAL_STAGGER_MS) : [0];
     for (const delay of landings) dealTimers.push(window.setTimeout(() => play('card-deal'), delay));
     const cue = revealCue(grades);
-    const best = grades.reduce((index, grade, i) => rank(grade) > rank(grades[index]) ? i : index, 0);
+    // Double jackpots reveal together, on the second card's visual sweep.
+    const best = top >= 2 ? lastTop
+      : grades.reduce((index, grade, i) => rank(grade) > rank(grades[index]) ? i : index, 0);
     const revealAt = motion ? best * DEAL_STAGGER_MS + DEAL_CARD_MS - 30 : 60;
-    if (cue) dealTimers.push(window.setTimeout(() => play(cue), revealAt));
+    dealTimers.push(window.setTimeout(() => play(cue ?? 'draft-reveal'), revealAt));
     // The screen-edge glow: the jackpot moment. Gold for Experimental; a capstone glows in its Division colours.
     if (motion && (grades.includes('experimental') || grades.includes('capstone'))) {
       const glow = document.createElement('div');
@@ -326,7 +331,7 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     const style = (name: string, fallback: string) => chosen.style.getPropertyValue(name).trim() || fallback;
     const division = style('--division', '#e8fbff');
     const info: PickInfo = {
-      slot: offer.slot, grade, glyph: '', combo,
+      slot: offer.slot, kind: offer.kind, grade, glyph: '', combo,
       color: grade === 'experimental' ? GOLD : division,
       partnerColor: grade === 'capstone' ? style('--partner', division) : grade === 'experimental' ? '#fff2c4' : division,
     };
@@ -395,7 +400,9 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
 
   function land(info: PickInfo, target: HTMLElement | null, box: DOMRect | null, motion: boolean): void {
     const capstone = info.grade === 'capstone';
-    play(capstone ? 'slot-capstone' : 'slot-click');
+    // One lock per installation, including the static and interrupted flights.
+    play(capstone ? 'slot-capstone' : info.kind === 'overclock' ? 'overclock-acquired'
+      : info.kind === 'ability' ? 'rig-equip' : info.slot === 'passive' ? 'boon-acquired' : 'slot-click');
     if (target) {
       colorVars(target, info);
       target.dataset.rjLanded = capstone ? 'capstone' : 'on';
@@ -443,7 +450,7 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     const capstone = info.grade === 'capstone';
     const target = slotElement(info.slot);
     const targetBox = () => (target?.isConnected ? target.getBoundingClientRect() : null);
-    play('card-pick');
+    play(!motion && info.combo ? 'combo-snap' : 'card-pick');
     if (!motion) {
       // Still: the ghosts never show, the slot takes a static highlight, a short fade carries the combo glyphs.
       stage.remove();
@@ -544,8 +551,7 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     wrap.style.cssText += `;left:${origin.x}px;top:${origin.y}px`;
     wrap.innerHTML = `<span class="rj-half" data-side="a" style="--rj-c:${combo.a.color}">${combo.a.glyph}</span><span class="rj-half" data-side="b" style="--rj-c:${combo.b.color}">${combo.b.glyph}</span><i class="rj-snap"></i>`;
     layer.append(wrap);
-    if (motion) guardTimers.push(window.setTimeout(() => play('combo-snap'), 150));
-    else play('combo-snap');
+    if (motion) guardTimers.push(window.setTimeout(() => {if (wrap.isConnected) play('combo-snap');}, 150));
     guardTimers.push(window.setTimeout(() => {wrap.remove(); tidyLayer();}, motion ? 560 : 720));
   }
 

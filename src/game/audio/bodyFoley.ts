@@ -33,7 +33,7 @@ export class BodyFoley {
     this.lastCore = this.lastLimb = this.lastDuck = -Infinity;
   }
 
-  play(impact: BodyImpactCue, pan: number, distance: number, mixer: MixEngine, buffer: (layer: BodyLayer) => AudioBuffer): void {
+  play(impact: BodyImpactCue, pan: number, distance: number, mixer: MixEngine, buffer: (layer: BodyLayer) => AudioBuffer, grating = false): void {
     const now = mixer.context.currentTime, near = 1 / (1 + distance / 420);
     const pitch = PITCH[this.step++ % PITCH.length];
     const force = Math.min(1.15, .42 + .58 * impact.force);
@@ -84,9 +84,19 @@ export class BodyFoley {
       if (heft > .54) add('mass', .30 * heft, 1.12);
     } else {
       // A fast arrival opens the top a little; a slow one is felt more than heard.
-      const open = .75 + .35 * Math.min(1, impact.force);
-      for (const [layer, gain, rate, seconds, lowpass, delay] of mix)
+      const open = (grating ? .93 : .75) + .35 * Math.min(1, impact.force);
+      const skid = impact.landing && impact.slide > 2.8 && force * near > .35;
+      for (const [layer, gain, rate, seconds, lowpass, delay] of mix) {
+        if (skid && layer === 'plate') continue;
         add(layer, gain, rate, seconds, lowpass && lowpass * open, delay);
+      }
+      // Tangential speed comes from the same deck contact as the visual
+      // skid. Leave the torso transient alone and stay inside three voices.
+      if (skid && voice < slot.voices.length) {
+        const slide = Math.min(1, impact.slide / 8);
+        add('impact-armor', .15 + .18 * slide, (grating ? .86 : .68) - .13 * heft,
+          .11 + .105 * slide, grating ? 4700 : 2700, .046);
+      }
     }
     slot.weight = weight;
     slot.until = now + .16 + .34 * heft;

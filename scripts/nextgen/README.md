@@ -137,7 +137,7 @@ npm run studio -- --only='^portrait-'
 
 ## Audio audition & license audit
 
-- **Audio audition**: run `npm run dev` and open `/scripts/nextgen/audio-audition.html` to audition Web Audio SFX catalogs, room ambiences, and DSP routing interactively.
+- **Audio audition**: run `npm run dev` and open `/scripts/nextgen/audio-audition.html` to rehearse scenes, handling, alerts, spatial cues and transitions through the game’s mixer. Choose a room and mode, start the scene and use the on-screen controls. The rehearsal uses the packaged tracks. See the [session notes](../../tools/audio/meridian/README.md).
 - **License audit**: `node scripts/nextgen/i10-license-audit.mjs` checks shipped kit/atlas provenance records, source exclusions, and dependency notices without launching a browser.
 
 ## Debug hook (`?debug=1`)

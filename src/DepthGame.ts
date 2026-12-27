@@ -50,7 +50,7 @@ import {QueenBossSystem,type QueenBossEvent} from './game/enemies/QueenBossSyste
 import {ENEMIES,enemyBodyRadius} from './game/enemies/catalog';
 import {COUNTERATTACK_KILLS_PER_CREDIT,FODDER_DAMAGE_SCALE,FODDER_SIPHON_KILLS,fodderSiphon} from './game/waves/swarmTuning';
 import type {StandardEnemyId} from './game/enemies/types';
-import {PickupSystem} from './game/pickups/PickupSystem';
+import {PickupSystem,type PickupKind} from './game/pickups/PickupSystem';
 import {EncounterDirector,type EncounterEvent} from './game/waves/EncounterDirector';
 import {armoryGuardian} from './game/roguelike/economy';
 import {FacilityNavigation,type IngressNavigation} from './game/world/FacilityNavigation';
@@ -95,7 +95,7 @@ export type GameEffect={
  form?:import('./game/roguelike/evolutions').Form;
  elementalImpact?:ElementalImpact;
  bodyImpact?:true;
- leak?:true; shardXp?:number;
+ leak?:true; shardXp?:number; pickupKind?:PickupKind;
  /** Presentation-only outward surface normal at impact. */
  hitNormal?:{readonly x:number;readonly y:number};
  /** Presentation-only damage / target health ratios & splits for impact scaling. */
@@ -1802,7 +1802,7 @@ export class DepthGame {
     this.combat.setCredits(this.combat.snapshot.credits+credits);
     this.runStats.recordCredits(credits);
    }
-   this.presentation.push({type:'pickup',x:p.x,y:p.y,shardXp:r.kind==='xp'?r.amount:undefined});
+   this.presentation.push({type:'pickup',x:p.x,y:p.y,pickupKind:r.kind,shardXp:r.kind==='xp'?r.amount:undefined});
   }
  }
 

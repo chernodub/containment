@@ -1,4 +1,4 @@
-"""Small stereo sampler for the offline music and Foley sessions. Time is in seconds."""
+"""Small stereo sampler for the archived Last Signal session. Time is in seconds."""
 
 from functools import lru_cache
 import subprocess
@@ -8,11 +8,11 @@ import numpy as np
 from scipy import signal, ndimage
 import soundfile as sf
 
-from samples import BANKS, SAMPLES, SESSION, ROOT
+from samples import BANKS, SAMPLES, SESSION
 
 SR = 44100
 TAU = np.pi * 2
-AUDIO = ROOT / "public/assets/audio"
+AUDIO = SESSION / "archive"
 
 
 def hz(key):
