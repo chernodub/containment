@@ -115,7 +115,7 @@ export function settle(h:Headquarters,trip:ReturnTrip) {
   let specimens=0;
   for(const key of CREATURES) {
     // Guardians already count under their base family. Their portraits
-    // are separate clear trophies, never added to the game's kill total.
+    // are separate trophies, never added to the game's kill total.
     const n=key==='warden'||key==='matron'?trip.guardians.filter(t=>t===key).length:trip.kills[key];
     if(!n)continue;
     if(!kills[key])specimens++;

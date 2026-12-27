@@ -37,7 +37,7 @@ const notes: Record<Creature, string> = {
 };
 export type Exhibit={id:string;name:string;caption:string;body:string;image:string;pin?:string;bay?:Bay};
 export const archives = {
-  specimens:{name:'Specimens',mark:'elite',hint:'Defeat a creature in either mode to recover its scan. Clear guardian rooms for their trophies.'},
+  specimens:{name:'Specimens',mark:'elite',hint:'Defeat a creature in either mode to inspect it here in 3D. In Expedition, kill a guardian to earn its trophy. You keep it even if you fall in the same room.'},
   technology:{name:'Technology',mark:'loadout',hint:'Take a Core or a station link in an expedition to file its blueprint here.'},
   voices:{name:'Recordings',mark:'sound',hint:'Finish your first expedition to recover a recording. Clear more sectors to find passenger messages.'},
 };
@@ -45,7 +45,7 @@ const links=stationLinks(STATION_CATALOG_EDITION);
 export const blueprint=(id:string)=>isDraftableAbility(id)||links.some(link=>link.id===id);
 export function collections(h:Headquarters,record:FieldRecord):Record<Archive,Exhibit[]> {
   const specimens=(Object.keys(h.kills) as Creature[]).filter(id=>h.kills[id]).map(id=>({
-    id,name:id==='warden'?'Warden':id==='matron'?'Matron':ENEMIES[id].label,caption:`${h.kills[id]} ${id==='warden'||id==='matron'?(h.kills[id]===1?'guardian clear':'guardian clears'):'eliminated'}`,
+    id,name:id==='warden'?'Warden':id==='matron'?'Matron':ENEMIES[id].label,caption:`${h.kills[id]} ${id==='warden'||id==='matron'?(h.kills[id]===1?'guardian kill':'guardian kills'):'eliminated'}`,
     body:notes[id],image:specimenImage(id,false),
   }));
   const progress=liaisonProgress(record);
