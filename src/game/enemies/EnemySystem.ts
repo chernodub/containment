@@ -1424,7 +1424,7 @@ export class EnemySystem {
 
     if(enemy.rushing){
       this.#stalkerCorners.delete(enemy);
-      const aim=this.#canAttack?.(enemy,player)===false?this.#route?.(enemy,player)??player:player;
+      const aim=this.#route?.(enemy,player)??player;
       this.#applySteering(enemy,player,aim.x,aim.y,enemy.speed*1.6,drillsActive);
       return;
     }
