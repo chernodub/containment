@@ -722,7 +722,7 @@ export function shopScreen(game: DepthGame, payout=''): string {
   const tokens=run.rerollTokens??0;
   const full:Partial<Record<ServiceId,string>>={
     heal:'Health full', armor:'Armor full', ammo:'Reserves full',
-    medkit:'Medkits full', grenade:'Grenades full', 'route-ammo':'Reserve full',
+    medkit:'Medkits full', grenade:'Grenades full', 'route-ammo':route==='brood'?'Full after resupply':'Reserve full',
   };
   const stockButton=(id:ServiceId, name:string, benefit:string, preview:string, augment?:MutationDefinition['id'])=>{
     const cost=serviceCost(id,depth);
@@ -776,7 +776,11 @@ export function shopScreen(game: DepthGame, payout=''): string {
     const benefit=`${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> · `:''}${escapeHtml(boonSummary(id,build))}`;
     return stockButton('final-fitting',`Final fitting · ${MUTATION_CATALOG[id].name}`,benefit,`Install ${MUTATION_CATALOG[id].name}`,id);
   })():'';
-  const routeAmmo=supplies('route-ammo');
+  const {freeRockets,paidRockets}=projection;
+  const routeAmmo=route==='brood'?{
+    benefit:paidRockets>freeRockets?`+${paidRockets-freeRockets} rocket next room`:'',
+    preview:`Next room · Rockets ${freeRockets} → ${paidRockets}`,
+  }:supplies('route-ammo');
   const routeSupply=route&&supply?`<section class="route-supply">
     <div class="route-supply-heading">${guardianPortrait(route==='brood'?'matron':'warden')}
       <div><strong>Coolant Plant · ${GUARDIAN_ROUTES[route].fight}</strong><p>${supply.guidance}</p></div>

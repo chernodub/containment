@@ -4,7 +4,7 @@ import type {RunResources} from '../game/roguelike/types';
 
 export type ShopService = 'heal' | 'armor' | 'ammo' | 'medkit' | 'grenade' | 'route-ammo';
 export type ShopResource = Readonly<{id: string; label: string; current: number; maximum: number; free: number; after: Readonly<Record<ShopService, number>>}>;
-export type ShopProjection = Readonly<{credits: number; resources: readonly ShopResource[]; claimed: boolean; available: Readonly<Record<'heal'|'armor'|'ammo', boolean>>}>;
+export type ShopProjection = Readonly<{freeRockets:number; paidRockets:number; credits: number; resources: readonly ShopResource[]; claimed: boolean; available: Readonly<Record<'heal'|'armor'|'ammo', boolean>>}>;
 
 /** Detached public combat actions mirror recovery boons without changing the run.
  * The UI never applies this preview; claimResources remains the sole authority.
@@ -28,11 +28,14 @@ export function getShopProjection(game: DepthGame): ShopProjection {
   const armor = apply(() => preview.restoreArmor(repair.armor));
   const ammo = apply(() => preview.refillShopAmmo());
   const grenade = apply(() => preview.addGrenades(2));
+  // Grenades leave the included rocket allocation unchanged.
+  const freeRockets=preview.nextRoomRockets();
   const routeAmmo = apply(() => {
     if (!guardianRoute) return;
     const supply = GUARDIAN_SUPPLIES[guardianRoute];
     preview.grantRouteAmmo(supply.weapon, supply.rounds);
   });
+  const paidRockets=preview.nextRoomRockets();
   const medkit = {...free, medkits:Math.min(6, free.medkits + 1)};
   const row = (id: string, label: string, maximum: number, read: (r: RunResources)=>number): ShopResource => ({
     id, label, maximum, current:read(source), free:read(free),
@@ -46,7 +49,7 @@ export function getShopProjection(game: DepthGame): ShopProjection {
     ...(['rifle','shotgun','plasma','rocket'] as const).map(id=>row(id,id[0].toUpperCase()+id.slice(1),preview.mutationResources(id).maxReserve,r=>r.ammo[id].reserve)),
   ];
   const available = {heal:game.canPurchaseService('heal'), armor:game.canPurchaseService('armor'), ammo:game.canPurchaseService('ammo')};
-  return {credits:source.credits, resources, claimed, available};
+  return {credits:source.credits, resources, claimed, available,freeRockets,paidRockets};
 }
 
 /** Compare paid stock against the included supplies, so the same gain never appears twice. */

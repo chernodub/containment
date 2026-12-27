@@ -1634,7 +1634,9 @@ export class DepthGame {
   if(purchase==='route-ammo'){
    const route=this.expedition.run.guardianRoute;
    if(!route)return false;
-   const {reserve,maxReserve}=preview.mutationResources(GUARDIAN_SUPPLIES[route].weapon);
+   const supply=GUARDIAN_SUPPLIES[route];
+   if(supply.weapon==='rocket')return preview.nextRoomRockets(supply.rounds)>preview.nextRoomRockets();
+   const {reserve,maxReserve}=preview.mutationResources(supply.weapon);
    return reserve<maxReserve;
   }
   const before=preview.getRunResources();preview.refillShopAmmo();const after=preview.getRunResources();return (Object.keys(before.ammo) as WeaponId[]).some(id=>after.ammo[id].reserve>before.ammo[id].reserve);
