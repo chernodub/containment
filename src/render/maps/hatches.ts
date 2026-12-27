@@ -5,8 +5,9 @@ import type {MapHatch,Side} from '../../game/maps/contract';
 
 // The top of the texture points north. The hot throat sits 0.75 m from
 // the back of the card. Only the raking spill extends onto the landing.
-export const HATCH_YAW:Readonly<Record<Side,number>>={north:0,east:-Math.PI/2,south:Math.PI,west:Math.PI/2};
+const HATCH_YAW:Readonly<Record<Side,number>>={north:0,east:-Math.PI/2,south:Math.PI,west:Math.PI/2};
 const LENGTH=4.5,OFFSET=LENGTH/2-.75;
+const LANDING_RADIUS=48;
 
 // Both the raking light and the pressure leaking through the bars share
 // one small mask. Each scene owns a texture, but the bytes are immutable.
@@ -82,46 +83,42 @@ function hatchGeometry(){
 }
 
 type WarningFrame=Pick<MapFrame,'time'|'dt'|'incoming'|'reducedMotion'|'snapExit'>;
-type Landing=Readonly<{x:number;y:number}>;
 /** A strip of grilles can cover a range of landing points along a gallery. */
 type Strip=Readonly<{x:number;y:number;halfWidth:number;halfDepth:number}>;
 export type HatchOutlet=MapHatch&Readonly<{strip?:Strip}>;
 
 /** All vents in one draw. Keep the rendered throat (metres) separate from
  * the point on the deck used by the encounter director (game units). */
-export function hatchWarnings(count:number,radius:number){
- const map=hatchLight();
+export function hatchGlow(hatches:readonly HatchOutlet[],holes:Readonly<Record<string,readonly [x:number,z:number]>>={}){
+ const count=hatches.length,map=hatchLight();
  const mesh=new T.InstancedMesh(
   hatchGeometry(),
   new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false,side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending}),count);
  mesh.name='hatch-glow';mesh.frustumCulled=false;mesh.renderOrder=2;
  mesh.userData.ragdollCollision=false;
  const tint=new T.Color(),strength=new Float32Array(count),matrix=new T.Matrix4();
- const mounts:{x:number;y:number;strip?:Strip}[]=Array.from({length:count},()=>({x:NaN,y:NaN}));
+ const mounts=hatches.map((h,i)=>{
+  // A vent can be recessed behind a sill or set into the ceiling.
+  const [x,z]=holes[h.name]??[h.x/32,h.y/32],yaw=HATCH_YAW[h.faces];
+  mesh.setMatrixAt(i,matrix.makeRotationY(yaw).setPosition(
+   x-Math.sin(yaw)*OFFSET,.06,z-Math.cos(yaw)*OFFSET));
+  mesh.setColorAt(i,tint.setScalar(0));
+  return {...hatchLanding({x:h.x,y:h.y,facing:h.faces}),strip:h.strip};
+ });
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
- if(count)mesh.setColorAt(0,tint.setScalar(0));
  mesh.instanceColor?.setUsage(T.DynamicDrawUsage);
  return {
   mesh,
-  mount(i:number,x:number,z:number,yaw:number,landing:Landing,strip?:Strip){
-   const at=mounts[i];
-   // A scrolling deck reuses slots. Clear only the retired sector's steam.
-   if(at.x===landing.x&&at.y===landing.y&&at.strip===strip)return;
-   at.x=landing.x;at.y=landing.y;at.strip=strip;strength[i]=0;
-   mesh.setMatrixAt(i,matrix.makeRotationY(yaw).setPosition(
-    x-Math.sin(yaw)*OFFSET,.06,z-Math.cos(yaw)*OFFSET));
-   mesh.setColorAt(i,tint.setScalar(0));
-   mesh.instanceMatrix.needsUpdate=mesh.instanceColor!.needsUpdate=true;
-  },
   update({time,dt,incoming,reducedMotion,snapExit}:WarningFrame){
    if(!count)return;
+   let moving=false;
    for(let i=0;i<mounts.length;i++){
     const at=mounts[i],strip=at.strip;
     let active=false;
     for(const p of incoming){
      // Half-open intervals assign a seam to exactly one outlet.
      if(strip ? p.x>=strip.x-strip.halfWidth && p.x<strip.x+strip.halfWidth &&
-       Math.abs(p.y-strip.y)<=strip.halfDepth : (p.x-at.x)**2+(p.y-at.y)**2<radius*radius){
+       Math.abs(p.y-strip.y)<=strip.halfDepth : (p.x-at.x)**2+(p.y-at.y)**2<LANDING_RADIUS*LANDING_RADIUS){
       active=true;break;
      }
     }
@@ -132,23 +129,17 @@ export function hatchWarnings(count:number,radius:number){
     const breath=reducedMotion?0:Math.sin(time*1.35+i*1.9);
     const lift=reducedMotion?1:.94+.085*Math.cos(time*7.7+i*2.7)+.031*Math.sin(time*10+i);
     // Rotation is about Y only, so element 5 controls just the jet height.
-    mesh.instanceMatrix.array[i*16+5]=.012+strength[i]*lift;
+    const index=i*16+5,height=Math.fround(.012+strength[i]*lift);
+    if(mesh.instanceMatrix.array[index]!==height){
+     mesh.instanceMatrix.array[index]=height;
+     moving=true;
+    }
     const idle=strip?0:.068+.015*breath;
     mesh.setColorAt(i,tint.setScalar(idle+strength[i]*(.77+.076*breath)));
    }
-   mesh.instanceMatrix.needsUpdate=mesh.instanceColor!.needsUpdate=true;
+   if(moving)mesh.instanceMatrix.needsUpdate=true;
+   mesh.instanceColor!.needsUpdate=true;
   },
   dispose(){map.dispose();},
  };
-}
-
-
-/** Authored vents can be recessed behind their landing or in a ceiling. */
-export function hatchGlow(hatches:readonly HatchOutlet[],holes:Readonly<Record<string,readonly [x:number,z:number]>>={}){
- const glow=hatchWarnings(hatches.length,48);
- hatches.forEach((h,i)=>{
-  const [x,z]=holes[h.name]??[h.x/32,h.y/32];
-  glow.mount(i,x,z,HATCH_YAW[h.faces],hatchLanding({x:h.x,y:h.y,facing:h.faces}),h.strip);
- });
- return glow;
 }
