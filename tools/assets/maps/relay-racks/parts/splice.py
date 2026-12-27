@@ -79,8 +79,12 @@ def build(kit):
 
     # The split jaw and tool roll sit in the open inspection bays. The
     # fitted foam carries the stepping surface underneath the hardware.
+    # A single square-edged pan underlaps the adjoining tiles by one unit.
+    # This closes the pinholes at the rounded corners of the two trays.
+    kit.plate(rect(182/32, 58/32, 0), .391, edge=0,
+              at=pos(790, 498, -.5), finish="bed_rim")
     for x,w in ((755,110),(845,70)):
-        pad("rim",x,498,-.5,-.047,w,56,.036)
+        pad("rim",x,498,-.19,-.047,w,56,.036)
         pad("slot",x,498,-.119,-.031,w-7,50,.04)
         for side in (-1,1):
             pad("rim",x,498+side*26,-.1,.017,w-6,4,.016)

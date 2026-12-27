@@ -238,7 +238,8 @@ def _rollers(k):
     for s in (-1,1):
         k.plate(rect(.095,8.49),.387,at=(s*.95,0,-.38),finish='iron')
         k.plate(rect(.154,8.39),.325,at=(s*.827,0,-.39),finish='slate')
-        k.plate(rect(1.864,.256,.04),.352,at=(0,s*4.113,-.37),finish='hull')
+        # Seat the rounded ends beneath the apron at both rail corners.
+        k.plate(rect(1.884,.30,.04),.352,at=(0,s*4.137,-.37),finish='hull')
     # A recessed toe guard fills the gaps between roller crowns. The lips
     # tuck under the two side rails and into both end stops.
     k.plate(rect(1.59,8.05),.087,at=(0,0,-.135),finish='dark',edge=.008)

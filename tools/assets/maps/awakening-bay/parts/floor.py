@@ -525,6 +525,12 @@ def build(kit):
     w, e, s, n = WELL
     shaft = box(w + TUCK, e - TUCK, s + TUCK, n - TUCK)
 
+    # The cast strip, painted deck and rubber mat share a steel substrate.
+    # Mesh compression can otherwise part their edges by a millimetre.
+    kit.plate(shapes.outline(offset(WALLS, -.06), 0), .14,
+              holes=[shapes.outline(box(w-.06, e+.06, s-.06, n+.06), 0)],
+              at=(0, 0, -.196), edge=0, finish='hull')
+
     net = Net()
     for loop in (floor, shaft):
         net.line(sum([net.run(a, b)[:-1] for a, b in zip(loop, np.roll(loop, -1, 0))], []), closed=True)

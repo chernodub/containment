@@ -116,6 +116,14 @@ single still can hide a hole in the hull, an unsupported load or a blocked shot.
   [Diagnostic gallery](../../../src/render/maps/diagnosticGallery.ts) the steel
   sill borrows the closed pane's geometry in sill coordinates. A body can hit
   the glass without an extra visible pane.
+- **Look between the bars.** A body can span several treads while its final
+  support ray passes between them. The [relay grates](relay-racks/parts/deck.py)
+  have clear inserts seated in the rails. Pack those inserts in a single
+  `guards` group, then call [`glazedDeck`](../../../src/render/maps/model.ts)
+  with the opaque deck mesh, opacity and roughness. The deck borrows the
+  actual inserts for collisions. Leave open wells clear. Where stone and
+  metal meet, check the packed joints too. Separate quantization can open
+  a hairline gap even when the Blender vertices coincide.
 - **Watch the exit through a clear and a revisit.** Intermission freezes the map
   clock. Pass `exitOpen` and `snapExit` to the [door](../../../src/render/maps/door.ts)
   so the leaves match the lamp even on a cached entry. Report moving shadow

@@ -228,6 +228,11 @@ def build(k):
         wide = b-a > s-n
         w, d = (s-n,b-a) if wide else (b-a,s-n)
         with k.placed(at=((a+b)/64,-(n+s)/64,0),turn=90 if wide else 0):
+            # A folded flange reaches underneath the adjacent floor tiles.
+            # Keep the trough open through the middle for the visible loom.
+            k.plate(rect((w+2)/32, (d+2)/32, 0), .14,
+                    holes=[rect((w-3)/32, (d-3)/32, 0)],
+                    at=(0,0,-.224), edge=0, finish='chase')
             # The sealed insert spans every opening between the tread bars.
             # Seat its edges in the side rails and both end plates.
             k.plate(rect((w-8)/32, (d-11)/32, 0), .037,

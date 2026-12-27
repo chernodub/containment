@@ -18,6 +18,9 @@ def build(k):
     # The uncut line dives into the raised floor, visible below the
     # staggered inspection covers. The other pair turns under the lock.
     block('hull',944,69,-.48,24,58,0,0)
+    # Return the two long rails under the adjoining graphite panels.
+    for x in (932,956):
+        block('iron',x,228,-.21,3,262,-.069,0)
     for x in (934,954):
         block('iron',x,228,-.49,4,260,.009,0)
     wire('bus',.134,(944,91,.38),(944,100,.38),(944,100,-.21),
