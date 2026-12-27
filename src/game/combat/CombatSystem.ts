@@ -448,6 +448,7 @@ export class CombatSystem {
 
   resetMutationEncounter(): void {
     this.#mutationState.reset();
+    this.#grenadeCooldownRemainingMs = 0;
     for (const ammo of Object.values(this.#ammo)) {
       ammo.bloomRadians = 0;
       ammo.shotSequence = 0;
@@ -936,10 +937,8 @@ export class CombatSystem {
     const healthDamage = Math.min(lethal && onLethal ? Math.max(0,this.#health-1) : this.#health, amount - absorbedByArmor);
     this.#health = Math.max(0, this.#health - healthDamage);
     const died = this.#health === 0;
-    if (died) {
-      this.#dead = true;
-      this.#cancelReload();
-    }
+    // Revive can resolve synchronously on this hit. Run reset owns reload cleanup.
+    if (died) this.#dead = true;
 
     const result = Object.freeze({ absorbedByArmor, healthDamage, died });
     this.#emit();

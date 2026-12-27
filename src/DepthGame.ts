@@ -3022,7 +3022,7 @@ export class DepthGame {
   this.presentation.push({type:'hurt',x:this.player.x,y:this.player.y,damage:roomDamage,absorbedByArmor:received.absorbedByArmor,healthDamage:received.healthDamage,incomingSource:source.source,...(firstSelfBlast&&roomDamage>0&&origin?.radius?{selfBlast:{distance:Math.hypot(this.player.x-origin.x,this.player.y-origin.y),radius:origin.radius}}:{}),...(origin&&Number.isFinite(origin.x)&&Number.isFinite(origin.y)?{sourceX:origin.x,sourceY:origin.y}:{})});
   if(this.combat.snapshot.dead&&this.node.depth===19&&this.expedition.run.finaleRevive){
   const {finaleRevive:revive,...run}=this.expedition.run;
-  this.combat.restoreRunResources({...this.combat.getRunResources(),health:45});
+  this.combat.revive(45);
   this.expedition=Object.freeze({...this.expedition,run:Object.freeze(run)});
   this.heavyHitGrace=2;this.presentation.push({type:'boon',boon:'shield',x:this.player.x,y:this.player.y,meta:{id:'finale-revive',tier:4}});
  }
