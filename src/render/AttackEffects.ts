@@ -33,6 +33,7 @@ import type { VfxPaletteId } from './vfx/core/VfxPalette';
 
 const WHITE = new T.Color(0xffffff);
 const WARNING_LIMIT = 57;
+const rackLength = (progress: number, mortar: boolean) => (.22 + .13 * progress) * (mortar ? .36 : 1);
 // In the most spread-out case every hazard has its own quad. Keep the
 // existing space for every spitter, recovery cue and elite on top of that.
 const NATIVE_WARNING_CAPACITY = WARNING_LIMIT + 1 + 64;
@@ -431,6 +432,7 @@ export class AttackEffects {
   // Bind once at launch. A later stun, turn, death or ID reuse cannot
   // tow a round that's already airborne back to the animal.
   private readonly mortarOrigins = new WeakMap<Pool, T.Vector3>();
+  private readonly shotOrigins = new WeakMap<Bullet, { x: number; y: number; z: number; range: number }>();
   private readonly clawArc: number[] = [];
   private readonly activeShooters = new Set<number>();
   private readonly warningFrom = { x: 0, y: 0 };
@@ -946,18 +948,7 @@ export class AttackEffects {
       if(e.id===-1)return;
       if(e.family==='spitter'||e.family==='mortar'){
         this.acidSplash(shooter?.x??p.x,shooter?.y??.8,shooter?.z??p.z,angle,.7);
-      }else if(e.family==='quillback'){
-        // Keep the safe centre dark, including on release.
-        for(const offset of QUILL_ANGLES){
-          const a=angle+offset,dx=Math.cos(a),dz=Math.sin(a);
-          const x=shooter?.x??p.x,z=shooter?.z??p.z,y=shooter?.y??.83;
-          this.vfx.ribbons.segment({
-            palette:'hostileStrike',profile:RibbonProfile.HostileStrike,x0:x+dx*.13,y0:y,z0:z+dz*.13,
-            x1:x+dx*.77,y1:.95,z1:z+dz*.77,w0:.075,w1:.023,
-            life:.11,capStart:true,capEnd:true,hdr:.86,
-          });
-        }
-      }else{
+      }else if(e.family!=='quillback'){
         this.vfx.stamps.spawn({
           kind: StampKind.ShockCrescent, palette: 'hostileStrike',
           x: p.x, y: .42, z: p.z, scale0: 0.9, scale1: 1.55,
@@ -1440,6 +1431,36 @@ export class AttackEffects {
     return index;
   }
 
+  // A native shot starts inside the collider. Ease the visible round from
+  // the loaded mouth onto its flight path using the interpolated distance.
+  // Never move the hit, even during time slow or the shooter's recoil.
+  private releaseShot(b: Bullet, p: T.Vector3): number {
+    if (b.hostileOwner === undefined || b.sourceX === undefined || b.sourceY === undefined ||
+        b.life < ENEMY_ATTACK_SHAPES.spitterProjectileLife - .35) return 1;
+    const x = b.sourceX / 32, z = b.sourceY / 32;
+    const d = Math.hypot(p.x - x, p.z - z);
+    let load = this.shotOrigins.get(b);
+    if (!load) {
+      const muzzle = this.shooters.get(b.hostileOwner);
+      if (!muzzle || muzzle.fade < 0 || muzzle.family !== b.hostileFamily) return 1;
+      // Match the spine centre or the bead's bulb in drawShooterCues.
+      // Settle onto the native path before the shortest firing distance.
+      const reach = muzzle.family === 'quillback' ? .34 : .47;
+      const u = muzzle.x + Math.cos(b.request.angle) * reach - x;
+      const v = muzzle.z + Math.sin(b.request.angle) * reach - z;
+      const range = T.MathUtils.clamp(2.65 * Math.hypot(u, v), 1.65, 2.7);
+      load = { x: u, y: muzzle.y - p.y, z: v, range };
+      this.shotOrigins.set(b, load);
+    }
+    if (d >= load.range) return 1;
+    const t = 1 - d / load.range;
+    const bias = t * t;
+    p.x += load.x * bias;
+    p.z += load.z * bias;
+    p.y += load.y * bias * (3 - 2 * t);
+    return 1 - bias * (b.hostileFamily === 'quillback' ? .26 : .5);
+  }
+
   private finish(mesh: T.InstancedMesh, count: number): void {
     submitInstances(mesh, count);
     if (!count) return;
@@ -1470,7 +1491,9 @@ export class AttackEffects {
       let origin=this.mortarOrigins.get(pool);
       if(!origin){
         const muzzle=this.shooters.get(pool.mortarOwner);
-        origin=muzzle&&muzzle.fade>=0?new T.Vector3(muzzle.x,muzzle.y,muzzle.z):
+        const start=rackLength(1,true);
+        origin=muzzle&&muzzle.fade>=0?new T.Vector3(
+          muzzle.x+Math.cos(muzzle.angle)*start,muzzle.y,muzzle.z+Math.sin(muzzle.angle)*start):
           new T.Vector3((pool.fromX??pool.x)/32,1.2,(pool.fromY??pool.y)/32);
         this.mortarOrigins.set(pool,origin);
       }
@@ -1511,11 +1534,12 @@ export class AttackEffects {
       const position = motion?.projectile(b) ?? b;
       const p = this.bulletPosition.set(position.x / 32, grenade ? grenadeHeight(b.life) : b.visualMuzzle?.y ?? .95, position.y / 32);
       if (hazard && hostile < 318) {
+        const size = this.releaseShot(b, p);
         this.dummy.position.copy(p); this.dummy.quaternion.copy(camera.quaternion);
         this.forward.set(Math.cos(b.request.angle), 0, Math.sin(b.request.angle)).applyQuaternion(this.dummy.quaternion.invert());
         this.dummy.quaternion.copy(camera.quaternion); this.dummy.rotateZ(Math.atan2(this.forward.y, this.forward.x));
-        const quill=b.hostileFamily==='quillback';
-        this.dummy.scale.set(quill?.44:.40, quill?.14:.21, 1); this.dummy.updateMatrix();
+        const quill = b.hostileFamily === 'quillback';
+        this.dummy.scale.set((quill ? .44 : .40) * size, (quill ? .14 : .21) * size, 1); this.dummy.updateMatrix();
         this.hostileMesh.setMatrixAt(hostile, this.dummy.matrix); this.hostileMesh.setColorAt(hostile, WHITE);
         (this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile, this.options.reducedMotion ? 0 : b.life, b.request.angle, 0, 0);
         (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, quill?1:0);
@@ -1752,14 +1776,17 @@ export class AttackEffects {
     for (const [id, cue] of this.shooters) {
       if (cue.fade >= 0) {
         cue.fade = Math.max(0, cue.fade - dt);
-        if (cue.fade === 0) { this.shooters.delete(id); continue; }
+        if (cue.fade === 0) this.shooters.delete(id);
+        // Keep the socket for the launch light without drawing a second
+        // set of projectiles on the face after the live rounds leave.
+        continue;
       }
       if (count >= NATIVE_WARNING_CAPACITY - 1) continue;
       // Keep the new loads attached to the animated socket. Edge warnings
       // already describe an offscreen launcher without a floating copy.
       if (cue.family !== 'spitter') {
         const mortar = cue.family === 'mortar';
-        const length = (.22 + .13 * cue.progress) * (mortar ? .36 : 1);
+        const length = rackLength(cue.progress, mortar);
         this.dummy.position.set(cue.x + Math.cos(cue.angle) * length, cue.y, cue.z + Math.sin(cue.angle) * length);
         if (mortar) {
           this.dummy.quaternion.copy(camera.quaternion);
@@ -1774,7 +1801,7 @@ export class AttackEffects {
         mesh.setColorAt(count, WHITE);
         frame.setX(count, 2);
         shape.setXYZW(count, cue.progress, mortar ? 1 : 0, 0, 0);
-        alpha.setX(count, cue.fade < 0 ? 1 : Math.max(0, (cue.fade - .075) / .075));
+        alpha.setX(count, 1);
         count++;
         continue;
       }
@@ -1795,7 +1822,7 @@ export class AttackEffects {
       mesh.setColorAt(count, WHITE);
       frame.setX(count, 1);
       shape.setX(count, cue.progress);
-      alpha.setX(count, cue.fade < 0 ? 1 : cue.fade / .15);
+      alpha.setX(count, 1);
       count++;
     }
     return count;

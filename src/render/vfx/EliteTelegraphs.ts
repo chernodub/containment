@@ -5,11 +5,12 @@ import type { ActorModel } from '../models';
 import type { Telegraph } from './TelegraphBatch';
 
 // Frame codes 0–3 belong to the native union, firing cues and recovery flecks.
-const LANCE = 4, RING = 5, LINK = 6, SNAP = 7, MEND = 8, SEVER_MEND = 9;
+const LANCE = 4, RING = 5, LINK = 6, SNAP = 7, MEND = 8, SEVER_MEND = 9, THROAT = 10;
 const WHITE = new T.Color(0xffffff);
 
 type Cue = Telegraph & {
   frame:number; active:boolean; progress:number; elevation:number;
+  funnel?: Cue;
   owner?: number; strand?: {start:T.Vector3; end:T.Vector3};
   angle:number; length:number; width:number; radius:number; innerRadius:number;
 };
@@ -51,6 +52,7 @@ export class EliteTelegraphs {
       if(!p || enemy.health<=0 || p.id==='charge' || (p.phase!=='warning' && p.phase!=='active'))continue;
       const s=this.live[this.count]??=cue();
       s.owner=undefined;
+      if(s.funnel)s.funnel.owner=undefined;
       if(p.id==='ring'){
         if(!p.outerRadius || !p.innerRadius || p.innerRadius>=p.outerRadius)continue;
         s.shape='shockwave';
@@ -87,6 +89,25 @@ export class EliteTelegraphs {
       }
       s.active=p.phase==='active';
       s.progress=1-T.MathUtils.clamp(p.remainingMs/Math.max(1,p.durationMs),0,1);
+      // The exact warning and hit stay on the deck. Connect the Siren's
+      // moving throat to the centre of that lane with a separate taper.
+      if(s.frame===LANCE && enemy.type==='siren'){
+        const source=actors?.get(enemy.id);
+        const throat=s.funnel??=cue();
+        const strand=throat.strand??={start:new T.Vector3(),end:new T.Vector3()};
+        if(source?.strikeSocket?.(strand.start)){
+          const dx=Math.cos(s.angle),dz=Math.sin(s.angle);
+          const along=(strand.start.x-s.x)*dx+(strand.start.z-s.z)*dz;
+          const reach=Math.min(s.length,along+(s.active?1.55:.88));
+          if(reach>along+.08){
+            strand.end.set(s.x+dx*reach,.075,s.z+dz*reach);
+            throat.frame=THROAT;
+            throat.owner=enemy.id;
+            throat.active=s.active;
+            throat.progress=s.progress;
+          }
+        }
+      }
       this.count++;
     }
   }
@@ -132,7 +153,11 @@ export class EliteTelegraphs {
   }
 
   draw(mesh:T.InstancedMesh,index:number,dt:number) {
-    for(let i=0;i<this.count;i++)index=this.write(mesh,index,this.live[i]);
+    for(let i=0;i<this.count;i++){
+      const s=this.live[i];
+      index=this.write(mesh,index,s);
+      if(s.funnel?.owner!==undefined)index=this.write(mesh,index,s.funnel);
+    }
     for(const s of this.snaps)if(s.active){
       s.progress+=dt*1000/s.durationMs;
       if(s.progress>=1)s.active=false;
@@ -148,8 +173,8 @@ export class EliteTelegraphs {
     const b=ring?s.innerRadius:s.frame>=MEND?.32:s.frame>=LINK?.38:s.width*.5;
     let a=ring?s.radius:half;
     if(s.owner!==undefined && s.strand){
-      // Tilt only the visible silk. The priority mask and proximity queries
-      // retain the native endpoints and the ground projection of the link.
+      // Tilt only the visible strands. The priority mask and proximity
+      // queries retain the native lane and link endpoints.
       const {start,end}=s.strand;
       this.long.subVectors(end,start);
       a=this.long.length()*.5;
@@ -267,9 +292,46 @@ vec4 guardThread(vec2 p,vec4 shape,float flash,bool snap){
   return vec4(c,fade*coverage*(1.-smoothstep(.8,1.,abs(p.y))));
 }
 
+vec4 sirenThroat(vec2 p,float t,float flash,bool released){
+  // Compression ripples gather inward while the throat opens. Only
+  // connect it to the full cutting beam once the pulse goes live.
+  float u=.5+.5*p.x;
+  float phase=warningMotion*(released?1.-t:t);
+  float wave=sin(14.*u+8.*phase);
+  float y=abs(p.y+.04*wave);
+  float aa=clamp(fwidth(p.y),.016,.14);
+  float envelope=smoothstep(.0,.08,u)*(1.-smoothstep(.59,1.,u));
+  float throat=1.-smoothstep(.09,.69,length(vec2((u-.14)*3.1,y)));
+  vec3 pearl=vec3(1.,.84,.46)+flash*vec3(.35,.22,.11);
+  if(!released){
+    float twist=sin(7.*p.y+10.*u+4.4*phase);
+    float lip=.21+.24*t+.41*u+.09*twist;
+    float aperture=1.-smoothstep(lip-.27,lip,y);
+    float crest=length(vec2(u,y*.51))+.018*wave+.024*twist;
+    float turn=17.*crest+phase*12.;
+    float rings=.5+.5*cos(turn);
+    float rim=smoothstep(.72,.99,rings)*aperture;
+    float foam=smoothstep(.56,.94,.5+.5*cos(turn+.86+twist*.31))*aperture;
+    float caustic=(1.-smoothstep(.008,.04+aa,abs(y-lip+.05)))*(.6+.4*wave);
+    float glow=max(.91*rim,.62*caustic);
+    vec3 color=mix(vec3(.58,.011,.025),vec3(1.,.31,.021),max(glow,.85*foam));
+    color=mix(color,pearl,max(throat,glow*(.59+.40*t)));
+    float ink=max(throat,.20*aperture+max(.73*foam,glow));
+    return vec4(color,ink*envelope*(.36+.63*t));
+  }
+  float width=.57+.29*u+.055*wave;
+  float folds=1.-smoothstep(.028,.052+aa,abs(y-width));
+  float core=1.-smoothstep(.12,.98,y/width);
+  float glow=max(.65*folds,core*(.96-.55*t));
+  vec3 color=mix(vec3(.77,.023,.013),vec3(1.,.50,.09),max(.86*folds,.94*core));
+  color=mix(color,pearl,max(throat,core*(1.-t)));
+  return vec4(color,max(throat,glow)*envelope*(1.-smoothstep(.26,1.,t)));
+}
+
 vec4 eliteInk(vec2 p,float frame,vec4 shape,float flash){
   float t=shape.z;
   bool released=shape.w>.5;
+  if(frame>9.5)return sirenThroat(p,t,flash,released);
   if(frame>7.5){
     // The Choir feeds a single dose along a pair of twisting capillaries.
     // The leading bead reaches the wound on the native heal frame.
