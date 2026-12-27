@@ -173,7 +173,10 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
   const caster = fatal && casters.includes(fatal) ? fatal : undefined;
   const gap = caster ? Math.hypot(marine.x-caster.x,marine.y-caster.y) : Infinity;
   const clearance = caster ? guardianRadius(receipt.guardian,ENEMIES[caster.family].radius) + marine.radius : 0;
-  for (let distance=52; distance<=240 && !step; distance+=4) {
+  // The receipt has no time-resolved traces for surviving pellets. A clear
+  // point at impact cannot establish a safe step through a moving volley.
+  const staticEscape = !recorded || receipt.source !== 'enemy-projectile' || !!receipt.power;
+  for (let distance=52; staticEscape && distance<=240 && !step; distance+=4) {
     for (let direction=0; direction<64; direction++) {
       const angle = preferred + Math.ceil(direction/2) * (direction%2 ? 1 : -1) * Math.PI / 32;
       const point = {x:marine.x+distance*Math.cos(angle),y:marine.y+distance*Math.sin(angle)};

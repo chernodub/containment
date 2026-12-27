@@ -127,7 +127,7 @@ const CRIT_PRIORITY:Readonly<Record<NonNullable<GameEffect['critKind']>,number>>
 export type GameInput={x:number;y:number;fire:boolean;angle:number|null;autoAim:boolean;aimPoint?:{x:number;y:number}|null};
 type CrossfireContact={shot:string;target:MutationTarget;weapon:WeaponId;swap:number;at:number};
 type ShotReceipt=import('./game/roguelike/EvolutionRuntime').Volley & {hit:boolean;swap:number;stationPrimaryId?:number;crossfireUsed?:true;support?:SupportShot};
-export type Bullet={spitTarget?:{x:number;y:number};returnContacts?:number[];stationFirst?:{id:number;died:boolean};lastExit?:{x:number;y:number};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;hostileFamily?:Shooter;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
+export type Bullet={spitTarget?:{x:number;y:number};returnContacts?:number[];stationFirst?:{id:number;died:boolean};lastExit?:{x:number;y:number};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;hostileFamily?:Shooter;firedAt?:number;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
 export type Pool={id:number;x:number;y:number;radius:number;life:number;warning:number;damage:number;tick:number;mortarOwner?:number;fromX?:number;fromY?:number;spitterOpening?:true;leak?:true};
 const IDLE:GameInput={x:0,y:0,fire:false,angle:null,autoAim:false};
 const SPITTER_PROJECTILE_RADIUS=ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
@@ -2741,7 +2741,7 @@ export class DepthGame {
    canTraverseExpedition(airspace(this.geometry),{x:e.sourceX,y:e.sourceY},target,SPITTER_PROJECTILE_RADIUS);
   const quills=e.enemyType==='quillback';
   const rays=quills?QUILL_ANGLES:e.spread?[-e.spread,-e.spread/2,0,e.spread/2,e.spread]:[0];
-  for(const ray of rays)this.bullets.push({hostileOwner:e.enemyId,hostileFamily:e.enemyType,
+  for(const ray of rays)this.bullets.push({firedAt:this.elapsed,hostileOwner:e.enemyId,hostileFamily:e.enemyType,
    sourceX:e.sourceX,sourceY:e.sourceY,x:e.sourceX,y:e.sourceY,
    spitTarget:carriesAcid&&ray===0?target:undefined,
    life:ENEMY_ATTACK_SHAPES.spitterProjectileLife,kind:'hazard',
@@ -3616,7 +3616,7 @@ export class DepthGame {
    }
    if(b.kind==='hazard'){if(!b.preview&&Math.hypot(b.x-this.player.x,b.y-this.player.y)<b.request.radius+this.player.radius){// A quill breaks against the suit. The native hurt event owns its impact.
     if(b.hostileFamily!=='quillback')this.presentation.push({type:'acid',x:b.x,y:b.y,angle:b.request.angle});
-    this.hurt(b.request.damage,Number.isFinite(b.sourceX)&&Number.isFinite(b.sourceY)?{x:b.sourceX!,y:b.sourceY!,shotAngle:b.request.angle}:undefined,{source:'enemy-projectile',enemyFamily:b.hostileFamily??'spitter'},undefined,b.hostileOwner);done=true;}continue;}if(b.kind==='grenade')continue;
+    this.hurt(b.request.damage,Number.isFinite(b.sourceX)&&Number.isFinite(b.sourceY)?{x:b.sourceX!,y:b.sourceY!,shotAngle:b.request.angle,firedAt:b.firedAt}:undefined,{source:'enemy-projectile',enemyFamily:b.hostileFamily??'spitter'},undefined,b.hostileOwner);done=true;}continue;}if(b.kind==='grenade')continue;
    contacts.length=0;
    for(const t of this.targets()){
     if(t.health<=0)continue;

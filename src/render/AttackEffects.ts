@@ -51,7 +51,7 @@ export type AttackFeedback = {
   bounce?: (event: { position: T.Vector3; radius: number; color: number; strength: number; duration: number }) => void;
 };
 
-type StableWarning = { p: T.Vector3; radius: number; age: number; life: number; arrival?: boolean; leak?: boolean };
+type StableWarning = { length?: number; angle?: number; p: T.Vector3; radius: number; age: number; life: number; arrival?: boolean; leak?: boolean };
 
 export const PRIORITY_ACTOR_LIMIT = 130;
 
@@ -934,7 +934,9 @@ export class AttackEffects {
         return;
       }
       const life = (e.durationMs ?? 650) / 1000;
-      this.stableWarnings.push({ p: new T.Vector3(p.x, .035, p.z), radius: (e.radius ?? 38) / 32, age: 0, life, arrival: !e.leak, leak: e.leak });
+      const edge = e.targetX !== undefined && e.targetY !== undefined;
+      const dx = (e.targetX ?? e.x) - e.x, dy = (e.targetY ?? e.y) - e.y;
+      this.stableWarnings.push({ length: edge ? Math.hypot(dx, dy) / 32 : 0, angle: Math.atan2(dy, dx), p: new T.Vector3(p.x, .035, p.z), radius: (e.radius ?? 38) / 32, age: 0, life, arrival: !edge && !e.leak, leak: e.leak });
       return;
     }
     if (e.type === 'enemy-attack') {
@@ -1697,8 +1699,8 @@ export class AttackEffects {
       w.age += dt;
       if (w.age >= w.life) continue;
       this.stableWarnings[write++] = w;
-      if (this.warningVisible(w.p.x, w.p.z, w.radius)) {
-        this.queueWarning(w.p.x, w.p.z, w.radius, 0, 0, 0, 0, w.age / w.life, (w.life - w.age) * 1000, w.radius > 2, marineX, marineZ, marineRadius, w.leak ? 'leak' : '');
+      if (this.warningVisible(w.p.x, w.p.z, w.radius, w.length, w.angle)) {
+        this.queueWarning(w.p.x, w.p.z, w.radius, w.length ?? 0, w.angle ?? 0, 0, w.length ? 1 : 0, w.age / w.life, (w.life - w.age) * 1000, w.radius > 2, marineX, marineZ, marineRadius, w.leak ? 'leak' : '');
       }
     }
     this.stableWarnings.length = write;
