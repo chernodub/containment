@@ -1,6 +1,6 @@
 import { broodRig, isBroodSpecies } from './species';
 import { approachPace, facingAngle, guarded, huntingGoal, LUNGES, MORTAR_WINDUP_MS, QUILL_WINDUP_MS, plated, ranged, RAM_STUN_MS, shoots, supportsAlly, swarms, type Shooter } from './speciesTactics';
-import {FAMILY_POWER,SPECIES_POWER,activePowerMs,powerRecoveryMs,supportPower,readyPower,pulseContains,lanceEnd,hasEscape,type ElitePower,type ElitePowerSnapshot,type ElitePowerEvent} from './elitePowers';
+import {FAMILY_POWER,SPECIES_POWER,activePowerMs,powerRecoveryMs,supportPower,readyPower,pulseContains,lanceEnd,ringBand,lanceWidth,hasEscape,type ElitePower,type ElitePowerSnapshot,type ElitePowerEvent} from './elitePowers';
 import { BOON_WINDOW_MS } from '../difficulty';
 import {BOSS_BODIES,guardianRadius,guardianMeleeShape} from './bossDefinitions';
 import type {EnemyRole} from '../waves/authoredEncounters';
@@ -2310,12 +2310,13 @@ export class EnemySystem {
     }else{
       const radius=player.radius??DEFAULT_PLAYER_RADIUS;
       if(id==='ring'){
-        power.innerRadius=enemy.type==='bell'?72:94;power.outerRadius=enemy.type==='bell'?182:158;
+        const band=ringBand(enemy.type);
+        power.innerRadius=band.innerRadius;power.outerRadius=band.outerRadius;
         if(!pulseContains(power,player))return false;
       }else if(id==='lance'){
         if(distance<100||this.#rangedStartGapMs)return false;
         const end=lanceEnd(enemy,player,(a,b)=>this.#canAttack?.({...a,type:'spitter'},b)!==false);
-        power.endX=end.x;power.endY=end.y;power.width=enemy.type==='siren'?34:44;
+        power.endX=end.x;power.endY=end.y;power.width=lanceWidth(enemy.type);
       }else{
         const travel=chargeReach(enemy.type)*this.#movement;
         if(distance<110||distance>travel||!this.#movementAllowed(enemy,player.x,player.y))return false;

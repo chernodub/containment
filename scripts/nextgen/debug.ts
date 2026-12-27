@@ -440,7 +440,8 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
     runtime.enemyEvents([{type:'melee-strike',enemyId:brute.id,enemyType:'brute',...brute,shape:MELEE_ATTACKS.brute.shape}]);
     for(let hit=0;hit<(room==='relay-racks'&&kind==='spitter'?3:1);hit++){
      runtime.hurtCooldown=0;
-     game.hurt(60,brute,{source:'enemy-contact',enemyFamily:'brute'});
+     // Leave the suit alive for the named fatal attack, even in Relay Racks.
+     game.hurt(40,brute,{source:'enemy-contact',enemyFamily:'brute'});
     }
    }
    if(acidLoss){

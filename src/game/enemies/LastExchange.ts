@@ -93,11 +93,12 @@ export class ExchangeHistory {
   snapshot(marine: Marine, blockers: readonly Blocker[], at: number, fatalOwner: number | undefined,
     source: IncomingDamageOrigin, origin?: DamageOrigin): LastExchange | undefined {
     const recent = this.attacks.filter(attack => attack.committed && at - attack.at <= 2);
-    let recordedFatal = [...recent].reverse().find(attack => attack.owner === fatalOwner);
+    let recordedFatal = [...recent].reverse().find(attack => attack.owner === fatalOwner &&
+      (!source.power || (attack.power?.id === source.power && attack.at === at)));
     let fatal = recordedFatal;
-    if (source.source === 'enemy-projectile' && origin && !(fatal?.power && fatal.at===at)) {
+    if (source.source === 'enemy-projectile' && origin && !source.power) {
       const dx = marine.x-origin.x, dy = marine.y-origin.y;
-      const shot = [...recent].reverse().find(attack => attack.owner === fatalOwner
+      const shot = [...recent].reverse().find(attack => attack.owner === fatalOwner && !attack.power
         && attack.shape.kind === 'line' && attack.x === origin.x && attack.y === origin.y
         && (source.enemyFamily !== 'quillback' || attack.angle === origin.shotAngle));
       recordedFatal = shot;

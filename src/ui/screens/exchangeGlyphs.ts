@@ -1,4 +1,5 @@
 import type {EnemyId} from '../../game/enemies/types';
+import type {GuardianKind} from '../../game/enemies/bossDefinitions';
 
 /**
  * Top-down replay silhouettes. Every glyph faces +x in local space so the
@@ -16,7 +17,7 @@ type Silhouette = {
   detail?: string;
 };
 
-const enemies: Record<EnemyId, Silhouette> = {
+const enemies: Record<EnemyId | GuardianKind, Silhouette> = {
   crawler: {
     color: '#9dbf74',
     body: [
@@ -29,15 +30,15 @@ const enemies: Record<EnemyId, Silhouette> = {
     detail: 'M7.4-1.6a1.2 1.2 0 1 0 0.1 0M7.4 1.6a1.2 1.2 0 1 0 0.1 0',
   },
   stalker: {
-    color: '#af91cb',
+    color: '#b7a4da',
     body: [
-      'M5-3.4-8-17-4.4-16 9-4Z',
-      'M5 3.4-8 17-4.4 16 9 4Z',
-      'M20 0 9-4.6-4-4-17-1.6-22 0-17 1.6-4 4 9 4.6Z',
+      'M4-3Q-2-9-10-19C-2-20 8-15 12-6L9-2Z',
+      'M4 3Q-2 9-10 19C-2 20 8 15 12 6L9 2Z',
+      'M20 0 11-6 2-8-10-5-21 0-10 5 2 8 11 6Z',
     ],
-    limbs: 'M-17 0-25-3',
-    plates: 'M9-4.6 12 0 9 4.6M-4-4-1 0-4 4M-12-2.4-12 2.4',
-    detail: 'M14.6-1.4 17 0 14.6 1.4Z',
+    limbs: 'M-6-4-14-10-21-9M-6 4-14 10-21 9',
+    plates: 'M10-6 6 0 10 6M-1-7-5 0-1 7M-10-5-13 0-10 5',
+    detail: 'M11-3 16 0 11 3 9 0Z',
   },
   brute: {
     color: '#98bb8d',
@@ -157,6 +158,25 @@ const enemies: Record<EnemyId, Silhouette> = {
     plates: 'M-13-5-2 0-13 5M-5-17 2-3-13-11M-5 17 2 3-13 11M4-7Q0 0 4 7',
     detail: 'M-11-12-6-14-4-9-9-8ZM-11 12-6 14-4 9-9 8ZM-19-3H-14V3H-19Z',
   },
+  warden: {
+    color: '#edc388',
+    body: [
+      'M2-8 9-17 19-16 22-11 13-9Z M2 8 9 17 19 16 22 11 13 9Z',
+      'M17 0 12-6 4-15-13-19-9-13-21-12-13-6-20 0-13 6-21 12-9 13-13 19 4 15 12 6Z',
+    ],
+    plates: 'M-13-6Q-2-9 8-7L12 0 8 7Q-2 9-13 6M-9-13 1-9M-9 13 1 9M-16 0H12',
+    detail: 'M-18 0-6-3 7 0-6 3ZM9-5 15-3 12-1ZM9 5 15 3 12 1Z',
+  },
+  matron: {
+    color: '#f597ba',
+    limbs: 'M-7-10-13-18-20-15M-7 10-13 18-20 15M2-12 5-18 12-17M2 12 5 18 12 17',
+    body: [
+      'M9-4Q17-17 22-5L18-8 15-2ZM9 4Q17 17 22 5L18 8 15 2Z',
+      'M16 0Q15-9 6-11L-6-14Q-21-14-21 0Q-21 14-6 14L6 11Q15 9 16 0Z',
+    ],
+    plates: 'M-15-12Q-10 0-15 12M-8-14Q-2 0-8 14M-1-12Q6 0-1 12M6-11Q13 0 6 11',
+    detail: 'M-19 0Q-11-4 8 0Q-11 4-19 0ZM10-4 14-2 11-1ZM10 4 14 2 11 1Z',
+  },
   queen: {
     color: '#d4a2ab',
     body: [
@@ -171,14 +191,14 @@ const enemies: Record<EnemyId, Silhouette> = {
   },
 };
 
-export function exchangeEnemy(family: EnemyId, x: number, y: number, angle: number, scale = 1): string {
+export function exchangeEnemy(family: EnemyId | GuardianKind, x: number, y: number, angle: number, scale = 1, radial = false): string {
   const {color, body, limbs, plates, detail} = enemies[family];
   return `<g class="exchange-glyph exchange-enemy" data-family="${family}" transform="translate(${x} ${y}) rotate(${angle*180/Math.PI}) scale(${scale})">
     ${limbs ? `<path class="exchange-limb" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" d="${limbs}"/>` : ''}
     ${body.map(d => `<path fill="${color}" d="${d}"/>`).join('')}
     <path class="exchange-plate" fill="none" stroke="#0a151a" stroke-width="1.1" stroke-opacity="0.55" stroke-linecap="round" d="${plates}"/>
     ${detail ? `<path class="exchange-detail" fill="#0a151a" fill-opacity="0.72" stroke="none" d="${detail}"/>` : ''}
-    <path class="exchange-enemy-mark" fill="none" stroke="${color}" d="M25-5 30 0 25 5"/>
+    ${radial ? '' : `<path class="exchange-enemy-mark" fill="none" stroke="${color}" d="M25-5 30 0 25 5"/>`}
   </g>`;
 }
 

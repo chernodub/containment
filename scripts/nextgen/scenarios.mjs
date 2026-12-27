@@ -1592,14 +1592,14 @@ SCENARIOS.push(
   d.step(230);
   d.refresh();
  }})),
- {id:'play26-death-card',state:'dead',required:['.fatal-source','.last-exchange'],setup:async()=>{
+ {id:'play26-death-card',state:'dead',nativeKeys:[['i',0]],required:['.fatal-source','.last-exchange'],setup:async()=>{
   await window.__containmentDebug.stageDeathExchange({kind:'spitter',room:'relay-racks',bruteLoss:true});
  }},
 );
 
 SCENARIOS.push(...['stalker','spitter','crawler','charge','pool'].map(kind=>({
  id:`ui31-fatal-${kind}`,diagnosticOnly:true,state:'dead',setupArgument:kind,
- nativeKeys:[['Tab',0],['Shift+Tab',0]],required:['#retry-rig','.last-exchange'],
+ nativeKeys:[['Tab',0],['Shift+Tab',0],['i',0]],required:['#retry-rig','.last-exchange'],
  setup:async kind=>{
   await window.__containmentDebug.stageDeathExchange({kind,
    room:kind==='stalker'?'manual-control-chamber':'relay-racks',bruteLoss:kind==='crawler'});

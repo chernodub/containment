@@ -1,4 +1,4 @@
-import type {IncomingDamageReceipt} from '../../game/abilities/RunStats';
+import type {IncomingDamageOrigin} from '../../game/abilities/RunStats';
 import {ENEMIES} from '../../game/enemies/catalog';
 import type {EnemyId} from '../../game/enemies/types';
 
@@ -13,7 +13,11 @@ const strikes: Record<EnemyId, string> = {
 };
 
 /** Name only the source carried by the actual hurt receipt, never a nearby threat. */
-export function incomingDamageLabel(receipt: Pick<IncomingDamageReceipt, 'source' | 'enemyFamily'>): string {
+export function incomingDamageLabel(receipt: IncomingDamageOrigin): string {
+  if (receipt.guardian === 'warden') return receipt.source === 'enemy-charge' ? 'Warden charge' : 'Warden strike';
+  if (receipt.guardian === 'matron') return 'Matron strike';
+  if (receipt.power === 'ring') return receipt.enemyFamily === 'bell' ? 'Toll bell pulse' : 'Stalker shock ring';
+  if (receipt.power === 'lance') return receipt.enemyFamily === 'siren' ? 'Siren beam' : 'Spitter lance';
   const family = receipt.enemyFamily ? ENEMIES[receipt.enemyFamily].label : 'Enemy';
   switch (receipt.source) {
     case 'enemy-contact': return `${family} ${receipt.enemyFamily ? strikes[receipt.enemyFamily] : 'melee strike'}`;

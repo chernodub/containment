@@ -385,7 +385,7 @@ export class DepthGame {
   if(leading)this.runStats.recordRoomLoss(
    this.roomDamageTotal,leading);
  }
- private roomDamageLedger=new Map<string,{source:IncomingDamageOrigin['source'];enemyFamily?:IncomingDamageOrigin['enemyFamily'];guardian?:'warden'|'matron';amount:number}>();
+ private roomDamageLedger=new Map<string,IncomingDamageOrigin & {amount:number}>();
  get roomDamageTotal(){return [...this.roomDamageLedger.values()].reduce((sum,entry)=>sum+entry.amount,0);}
  get roomDamage(){return [...this.roomDamageLedger.values()].sort((a,b)=>b.amount-a.amount).slice(0,3).map(value=>({...value}));}
 
@@ -2626,9 +2626,9 @@ export class DepthGame {
   this.presentation.push({type:phase==='warning'?'enemy-warning':'enemy-attack',id:e.enemyId,
    family:e.enemyType,elite:e.elite,elitePower:p.id,elitePhase:phase,x:p.x,y:p.y,
    targetX:p.endX,targetY:p.endY,targetId:p.targetId,durationMs:e.broken?200:p.durationMs});
-  if(e.damage){
+  if(e.damage&&(p.id==='lance'||p.id==='ring')){
    const taken=this.hurt(e.damage,{x:p.x,y:p.y},{
-    source:p.id==='lance'?'enemy-projectile':'enemy-contact',enemyFamily:e.enemyType},undefined,e.enemyId);
+    source:p.id==='lance'?'enemy-projectile':'enemy-contact',enemyFamily:e.enemyType,power:p.id},undefined,e.enemyId);
    if(taken&&e.enemyType==='bell'&&this.status==='playing'){
     const dx=this.player.x-p.x,dy=this.player.y-p.y,k=40/(Math.hypot(dx,dy)||1);
     const point=this.moveCorpse(this.player,dx*k,dy*k,true);
@@ -2981,7 +2981,11 @@ export class DepthGame {
   this.cardPaid('boon:time-debt',this.player.x,this.player.y,credit==='first','Debt paid');
   this.presentation.push({type:'boon',signature:'paid',x:this.player.x,y:this.player.y,radius:66,durationMs:500,meta:buildBoonMeta(this.combat.build,'time-debt',{tier:4})});
  }
- hurt(amount:number,origin?:DamageOrigin,source:IncomingDamageOrigin={source:'unknown'},guardian?:'warden'|'matron',fatalOwner?:number){if(this.status!=='playing'||this.inScene||this.debtMs>0||this.abilities.invulnerable||this.hurtCooldown>0||!Number.isFinite(amount)||amount<=0)return;this.hurtCooldown=.30;const armorBefore=this.combat.snapshot.armor,healthBefore=this.combat.snapshot.health;
+ hurt(amount:number,origin?:DamageOrigin,source:IncomingDamageOrigin={source:'unknown'},guardian?:'warden'|'matron',fatalOwner?:number){
+  if(this.status!=='playing'||this.inScene||this.debtMs>0||this.abilities.invulnerable||this.hurtCooldown>0||!Number.isFinite(amount)||amount<=0)return;
+  if(guardian)source={...source,guardian};
+  this.hurtCooldown=.30;
+  const armorBefore=this.combat.snapshot.armor,healthBefore=this.combat.snapshot.health;
   const capped=source.source!=='unknown'&&source.source!=='scripted'&&source.source!=='self-blast';
   const family=source.enemyFamily??'unknown',depth=this.node.depth;
   const hazard=this.activeHazard==='hits'&&capped?DRAFT_TUNING.hazard.incomingDamage:1;
@@ -3001,7 +3005,19 @@ export class DepthGame {
   }
   const received=this.combat.applyDamage(incoming*this.abilities.incomingDamageMultiplier,limit*hazard,
     !this.debtSpent&&!(this.node.depth===19&&this.expedition.run.finaleRevive)&&this.combat.hasMutation('time-debt')?()=>{
-      this.debtHit={owner:fatalOwner,source,origin};this.debtSpent=true;this.debtKills=0;this.debtMs=3200;this.mutations.timeDebtFreeze(this.player,120,1000);}:undefined);this.updateHitGrace(received.absorbedByArmor+received.healthDamage);const firstSelfBlast=source.source==='self-blast'&&!this.stats.selfBlastDamage;this.runStats.recordDamageTaken(armorBefore+healthBefore-this.combat.snapshot.armor-this.combat.snapshot.health,source);const roomDamage=armorBefore+healthBefore-this.combat.snapshot.armor-this.combat.snapshot.health,key=source.source+':'+(guardian??source.enemyFamily??'');if(roomDamage>0){const prior=this.roomDamageLedger.get(key);this.roomDamageLedger.set(key,{...source,guardian,amount:(prior?.amount??0)+roomDamage});}if(!this.combat.snapshot.dead)this.mutations.hurt(armorBefore,this.combat.snapshot.armor,this.player);this.presentation.push({type:'hurt',x:this.player.x,y:this.player.y,damage:roomDamage,absorbedByArmor:received.absorbedByArmor,healthDamage:received.healthDamage,incomingSource:source.source,...(firstSelfBlast&&roomDamage>0&&origin?.radius?{selfBlast:{distance:Math.hypot(this.player.x-origin.x,this.player.y-origin.y),radius:origin.radius}}:{}),...(origin&&Number.isFinite(origin.x)&&Number.isFinite(origin.y)?{sourceX:origin.x,sourceY:origin.y}:{})});if(this.combat.snapshot.dead&&this.node.depth===19&&this.expedition.run.finaleRevive){
+      this.debtHit={owner:fatalOwner,source,origin};this.debtSpent=true;this.debtKills=0;this.debtMs=3200;this.mutations.timeDebtFreeze(this.player,120,1000);}:undefined);
+  this.updateHitGrace(received.absorbedByArmor+received.healthDamage);
+  const firstSelfBlast=source.source==='self-blast'&&!this.stats.selfBlastDamage;
+  const roomDamage=armorBefore+healthBefore-this.combat.snapshot.armor-this.combat.snapshot.health;
+  this.runStats.recordDamageTaken(roomDamage,source);
+  if(roomDamage>0){
+   const key=source.source+':'+(source.guardian??source.enemyFamily??'')+':'+(source.power??'');
+   const prior=this.roomDamageLedger.get(key);
+   this.roomDamageLedger.set(key,{...source,amount:(prior?.amount??0)+roomDamage});
+  }
+  if(!this.combat.snapshot.dead)this.mutations.hurt(armorBefore,this.combat.snapshot.armor,this.player);
+  this.presentation.push({type:'hurt',x:this.player.x,y:this.player.y,damage:roomDamage,absorbedByArmor:received.absorbedByArmor,healthDamage:received.healthDamage,incomingSource:source.source,...(firstSelfBlast&&roomDamage>0&&origin?.radius?{selfBlast:{distance:Math.hypot(this.player.x-origin.x,this.player.y-origin.y),radius:origin.radius}}:{}),...(origin&&Number.isFinite(origin.x)&&Number.isFinite(origin.y)?{sourceX:origin.x,sourceY:origin.y}:{})});
+  if(this.combat.snapshot.dead&&this.node.depth===19&&this.expedition.run.finaleRevive){
   const {finaleRevive:revive,...run}=this.expedition.run;
   this.combat.restoreRunResources({...this.combat.getRunResources(),health:45});
   this.expedition=Object.freeze({...this.expedition,run:Object.freeze(run)});

@@ -46,7 +46,7 @@ async function stagePod(phase){
 
 export const ONB14_SCENARIOS=[
   ...['before','during','after'].map(phase=>({diagnosticOnly:true,id:`onb14-drill-${phase}`,state:'playing',room:'awakening-bay',setup:stageDrill,setupArgument:phase})),
-  ...['crawler','stalker','spitter'].map(family=>({diagnosticOnly:true,id:`onb14-death-${family}`,state:'dead',nativeKeys:[['Tab',0],['Shift+Tab',0]],required:['#retry-rig','.last-exchange'],setup:stageDeath,setupArgument:family})),
+  ...['crawler','stalker','spitter'].map(family=>({diagnosticOnly:true,id:`onb14-death-${family}`,state:'dead',nativeKeys:[['Tab',0],['Shift+Tab',0],['i',0]],required:['#retry-rig','.last-exchange'],setup:stageDeath,setupArgument:family})),
   ...['sealed','swelling','opening'].map(phase=>({diagnosticOnly:true,id:`onb14-pod-${phase}`,state:'playing',room:'awakening-bay',setup:stagePod,setupArgument:phase})),
 ];
 

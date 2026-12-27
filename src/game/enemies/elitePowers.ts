@@ -52,6 +52,12 @@ export function readyPower(id:ElitePowerId, origin:Point, delay=650):ElitePower 
   return {id,phase:'ready',x:origin.x,y:origin.y,durationMs:delay,remainingMs:delay};
 }
 
+const bellRing = Object.freeze({innerRadius:72, outerRadius:182});
+const stalkerRing = Object.freeze({innerRadius:94, outerRadius:158});
+export const ringBand = (family:string) => family==='bell' ? bellRing : stalkerRing;
+export const lanceWidth = (family:string) => family==='siren' ? 34 : 44;
+export const LANCE_RANGE = 420;
+
 /** The marine's center crosses the painted edge. No hidden body-radius expansion. */
 export function pulseContains(power:ElitePowerSnapshot, point:Point):boolean {
   const x=point.x-power.x,y=point.y-power.y;
@@ -69,7 +75,7 @@ export function lanceEnd(origin:Point, player:Point, clear:Clear):Point {
   const distance=Math.hypot(player.x-origin.x,player.y-origin.y);
   const dx=(player.x-origin.x)/distance,dy=(player.y-origin.y)/distance;
   const point=(range:number)=>({x:origin.x+dx*range,y:origin.y+dy*range});
-  let lo=distance,hi=420;
+  let lo=distance,hi=LANCE_RANGE;
   if(clear(origin,point(hi)))return point(hi);
   while(hi-lo>.25){
     const mid=(lo+hi)/2;
