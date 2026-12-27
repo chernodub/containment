@@ -15,10 +15,13 @@ export type AssetName=typeof ASSET_NAMES[number];
 const rigAssets: Record<BroodRig, AssetName> = {
  crawler:'dretch', stalker:'basilisk', spitter:'marauder', carrier:'dragoon', brute:'brute',
 };
-const templates=new Map<AssetName,GLTF>();
-const pending=new Map<AssetName,Promise<GLTF>>();
+// The scene owns the buffers, materials and textures used by live clones.
+// Drop the parser and the compressed GLB after decoding the final clip.
+type ActorTemplate=Pick<GLTF,'scene'|'animations'>;
+const templates=new Map<AssetName,ActorTemplate>();
+const pending=new Map<AssetName,Promise<ActorTemplate>>();
 let assetDirectory='assets/models/';
-function loadAsset(name:AssetName,loader:GLTFLoader):Promise<GLTF>{
+function loadAsset(name:AssetName,loader:GLTFLoader):Promise<ActorTemplate>{
  const existing=templates.get(name);if(existing)return Promise.resolve(existing);
  const inFlight=pending.get(name);if(inFlight)return inFlight;
  // Share the entire decode, not just its HTTP transfer: each parser owns its
@@ -38,12 +41,11 @@ function loadAsset(name:AssetName,loader:GLTFLoader):Promise<GLTF>{
    local.add(clip.name);
   });
   for(const clip of shared)if(!local.has(clip.name))asset.animations.push(clip);
-  registerAsset(name,asset);
-  return asset;
+  return registerAsset(name,asset);
  }).finally(()=>pending.delete(name));
  pending.set(name,work);return work;
 }
-export function registerAsset(name:AssetName,asset:GLTF){
+export function registerAsset(name:AssetName,asset:ActorTemplate){
  if(name==='matron')asset.scene.traverse(node=>{
   if(!(node instanceof T.Mesh))return;
   const mask=node.geometry.getAttribute('_k11region');
@@ -67,7 +69,9 @@ export function registerAsset(name:AssetName,asset:GLTF){
  if(isBroodSpecies(name)||['marine','tyrant','brute','marauder','basilisk','dretch','dragoon'].includes(name)){authorActorRegions(asset.scene,name==='marine');prepareFlatActorSkin(asset.scene,name,asset.animations);}
  asset.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.userData.sharedAsset=true;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const materials=Array.isArray(o.material)?o.material:[o.material];for(const m of materials)if(m instanceof T.MeshStandardMaterial){for(const map of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.emissiveMap])if(map)map.anisotropy=8;}}});
  finishLOD();
- templates.set(name,asset);
+ const template={scene:asset.scene,animations:asset.animations};
+ templates.set(name,template);
+ return template;
 }
 export async function preloadAssets(progress:(fraction:number)=>void=()=>{},renderer?:T.WebGLRenderer){
  // Physics is optional presentation. Asset loading must survive WASM failure.
