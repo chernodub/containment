@@ -164,7 +164,11 @@ export class HeadquartersScreen {
     const ready={armory:readyWeapon(h),perks:readyPerk(h),bays:readyBay(h)};
     const next=ARMORY.find(id=>CLEAR_TARGET[id]>h.deepest);
     const goal=next?`Clear sector ${CLEAR_TARGET[next]} to recover the ${SPECIALIZATIONS[next].name} plans.`:'All weapon plans recovered.';
-    const help=this.study?'Drag or use arrow keys to turn. Scroll to zoom.':this.section==='bays'?'Choose one support option. Select a monitor to browse the archives.':
+    const help=this.study
+      ? this.study.pose==='attack'||this.study.pose==='melee'
+        ? 'Drag to turn. Scroll to zoom. Select a gold mark to freeze the attack.'
+        : 'Drag or use arrow keys to turn. Scroll to zoom.'
+      :this.section==='bays'?'Choose one support option. Select a monitor to browse the archives.':
       this.section==='perks'?'Fight and score a kill to earn parts. Perks apply to new expeditions only.':
       h.recent.length?`Best clear · ${h.deepest} / 20 &nbsp; · &nbsp; ${goal}`:'Your first return earns at least two parts. '+goal;
     const room=`<div class="hq-room" aria-label="Berth 13 bays and archive monitors">${BAYS.map((id,index)=>{

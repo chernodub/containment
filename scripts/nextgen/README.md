@@ -51,7 +51,7 @@ npm run capture -- --label=brood --burst=1 --scenarios=c6-silhouettes:armory,bro
 npm run capture -- --label=specimens --scenarios=headquarters-specimens,headquarters-study,headquarters-elite,headquarters-guardian,pause-threats
 ```
 
-The four group shots place both ranks on fixed marks. Together with `c6-silhouettes` they cover all 21 standard families. The kiting view stages a mixed pack. Replace `-high` with `-low` to see the same setups on Low. The archive views seed a local collection in the capture session. They use the actual headquarters controls and pause the turntable to show the pose. Use a native desktop campaign to inspect natural encounters, unlocks and damage.
+The four group shots place both ranks on fixed marks. Together with `c6-silhouettes` they cover all 21 standard families. The kiting view stages a mixed pack. Replace `-high` with `-low` to see the same setups on Low. The archive views seed a local collection in the capture session. They use the actual headquarters controls and pause the turntable to show the pose. On attack takes, focus the frame slider and press Enter to inspect a release. The Viper has two marks. Use a native desktop campaign to inspect natural encounters, unlocks and damage.
 
 For isolated ranks, chips, breaks, frozen limbs, swing poses and distance meshes see the [Tide sculpting guide](../../tools/assets/actor-remodel/tide/README.md).
 

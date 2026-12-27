@@ -1,10 +1,6 @@
 import * as T from 'three';
 import type { GuardianKind } from '../game/enemies/bossDefinitions';
-import { activePowerMs, powerRecoveryMs, SPECIES_POWER } from '../game/enemies/elitePowers';
-import { ENEMY_ATTACK_SHAPES } from '../game/enemies/attackShapes';
-import { MELEE_ATTACKS, ELITE_MELEE_WINDUP_SCALE, ELITE_MELEE_RECOVERY_SCALE,
-  VIPER_RETRY_MS, VIPER_FOLLOWUP_MS } from '../game/enemies/meleeAttacks';
-import { shoots, MORTAR_WINDUP_MS, QUILL_WINDUP_MS } from '../game/enemies/speciesTactics';
+import { studyTimeline, type StudyTimeline } from './BroodTimeline';
 import type { StandardEnemyId } from '../game/enemies/types';
 import { StudyRelief } from './StudyRelief';
 import type { ActorPool } from './ActorPool';
@@ -24,6 +20,8 @@ export type SpecimenView = {
   broken: number;
   firstPlate: 'left' | 'right';
   canvas?: HTMLCanvasElement;
+  seekFrame?: number | 'strike' | 'repeat';
+  presentFrame?: (timeline: StudyTimeline, frame: number) => void;
 };
 
 // The combat canvas has no MSAA. When a pose is held still, refine the
@@ -228,6 +226,8 @@ export class BroodStudy {
   private elapsed=0;
   private rise=1;
   private actionTime=0;
+  private timeline?:StudyTimeline;
+  private heldFrame?:number;
   private lastView?:HTMLCanvasElement;
   private lastYaw=0;
   private lastPitch=0;
@@ -285,6 +285,17 @@ export class BroodStudy {
     this.actor=this.halo=undefined;
   }
 
+  private settle(reduced:boolean){
+    const actor=this.actor!;
+    actor.reset?.();
+    actor.setMotionOptions?.(1,reduced);
+    actor.setMotionVisible?.(true);
+    actor.setMotionSeed?.(1729);
+    actor.setThreat?.(0,null,championOf(this.species!),1);
+    this.time=this.actionTime=0;
+    for(let i=0;i<46;i++)actor.animate(this.time+=1/30,0,bearing);
+  }
+
   private show(view:SpecimenView,reduced:boolean){
     this.release();
     const id=this.species=view.id;
@@ -294,15 +305,11 @@ export class BroodStudy {
     const actor=this.actor=this.pool.take(familyOf(id),view.elite,champion);
     this.scene.add(actor.root);
     this.halo=actor.root.getObjectByName('elite-ground-halo');
-    actor.reset?.();
-    actor.setMotionOptions?.(1,reduced);
-    actor.setMotionVisible?.(true);
-    actor.setMotionSeed?.(1729);
-    actor.setThreat?.(0,null,champion,1);
-    // Settle emergence before measuring. Lock the lens to this neutral
-    // envelope for the entire take, even when a claw crosses the rim.
-    this.time=this.actionTime=0;
-    for(let i=0;i<46;i++)actor.animate(this.time+=1/30,0,bearing);
+    this.timeline=view.pose==='attack'||view.pose==='melee'?studyTimeline(view):undefined;
+    this.heldFrame=undefined;
+    // Lock the lens to the neutral envelope for the entire take, even
+    // when a claw crosses the rim.
+    this.settle(reduced);
     actor.root.updateMatrixWorld(true);
     const box=new T.Box3(),point=new T.Vector3();
     actor.root.traverseVisible(mesh=>{
@@ -330,45 +337,39 @@ export class BroodStudy {
     this.key.shadow.normalBias=span*.004;
     Object.assign(this.key.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:.1,far:span*8});
     this.key.shadow.camera.updateProjectionMatrix();
-    if(view.paused && view.pose!=='idle'){
-      const frames=view.pose==='walk'?12:Math.round(this.windup(view)*.85*30);
-      for(let i=0;i<frames;i++)this.advance(view,1/30);
+    if(view.paused&&view.pose==='walk')for(let i=0;i<12;i++)this.advance(view,1/30);
+    if(view.paused&&this.timeline&&view.seekFrame===undefined){
+      view.seekFrame=Math.round(this.timeline.strike*.85);
     }
   }
 
-  private windup({id,elite,pose}:SpecimenView){
-    if(pose==='melee')return MELEE_ATTACKS[familyOf(id)].windupMs/1000*(elite?ELITE_MELEE_WINDUP_SCALE:1);
-    if(id==='matron')return 1;
-    if(id==='warden')return .85;
-    const power=SPECIES_POWER[id];
-    if(power)return power.windupMs/1000;
-    if(id==='mortar')return MORTAR_WINDUP_MS/1000;
-    if(id==='quillback')return QUILL_WINDUP_MS/1000;
-    if(id==='spitter')return .5;
-    return MELEE_ATTACKS[id].windupMs/1000*(elite?ELITE_MELEE_WINDUP_SCALE:1);
+  // Hinges, recoil, gait and the second coil have history. On a backward
+  // seek replay just this actor from its settled pose without reborrowing,
+  // remeasuring, touching the scene camera or retaining any skinned frames.
+  private seek(view:SpecimenView,reduced:boolean,fresh:boolean){
+    const take=this.timeline!,request=view.seekFrame!;
+    view.seekFrame=undefined;
+    const goal=typeof request==='number'?Math.max(0,Math.min(take.last,request)):take[request]||take.strike;
+    if(this.heldFrame===undefined||this.heldFrame>goal){
+      if(!fresh)this.settle(reduced);
+      this.heldFrame=0;
+      this.advance(view,0,0);
+    }
+    while(this.heldFrame<goal){
+      const seconds=take.seconds(++this.heldFrame);
+      this.advance(view,seconds-this.actionTime,seconds);
+    }
   }
 
-  private advance(view:SpecimenView,dt:number){
+  private advance(view:SpecimenView,dt:number,at?:number){
     const actor=this.actor!,id=view.id;
-    if(view.pose==='attack'||view.pose==='melee'){
-      const primary=view.pose==='attack';
-      const family=familyOf(id),profile=MELEE_ATTACKS[family];
-      const first=this.windup(view);
-      const charge=primary&&(id==='ram'||id==='warden');
-      const channel=primary&&(id==='weaver'||id==='choir'||id==='bell');
-      const spit=primary&&(shoots(id)||id==='siren'||id==='matron');
-      const power=primary?SPECIES_POWER[family]:undefined;
-      const active=charge?ENEMY_ATTACK_SHAPES.chargeDurationMs/1000:
-        power?activePowerMs(power.id)/1000:spit?.38:profile.strikeMs/1000;
-      const recovery=power?powerRecoveryMs(power.id)/1000:profile.recoveryMs*(view.elite?ELITE_MELEE_RECOVERY_SCALE:1)/1000;
-      // Show both warning windows with the earliest legal retry. A live
-      // opponent still has to win its place in the melee a second time.
-      const retry=first+active+recovery+VIPER_RETRY_MS/1000;
-      const second=VIPER_FOLLOWUP_MS*(view.elite?ELITE_MELEE_WINDUP_SCALE:1)/1000;
-      const cycle=(id==='viper'?retry+second:first)+active+recovery+.85;
-      this.actionTime=(this.actionTime+dt)%cycle;
-      const follow=id==='viper'&&this.actionTime>=retry;
-      const t=follow?this.actionTime-retry:this.actionTime,windup=follow?second:first;
+    if(this.timeline){
+      const {primary,profile,first,charge,channel,spit,power,active,recovery,retry,second,end}=this.timeline;
+      const previous=this.actionTime;
+      this.actionTime=at??(previous+dt)%end;
+      const follow=this.actionTime>=retry;
+      const release=follow?retry+second:first,windup=follow?second:first;
+      const t=follow?(this.actionTime===release?second:this.actionTime-retry):this.actionTime;
       const left=Math.max(0,windup-t), strike=t>=windup&&t<windup+active;
       const progress=t<windup?t/windup:strike?(t-windup)/active:
         Math.min(1,(t-windup-active)/recovery);
@@ -382,7 +383,7 @@ export class BroodStudy {
       }:undefined);
       // In the study, show a successful feed and empty the sacs before the replay.
       if(id==='leech')actor.setBloodFill?.(t>=windup&&t<windup+active+recovery+.39?1:0);
-      if(t-dt<windup&&t>=windup)actor.attack?.(power?.id,spit);
+      if(previous<release&&this.actionTime>=release)actor.attack?.(power?.id,spit);
     }
     actor.animate(this.time+=dt,view.pose==='walk'?1:0,bearing);
   }
@@ -392,7 +393,7 @@ export class BroodStudy {
     if(!canvas?.isConnected)return;
     const switched=view.id!==this.species||view.elite!==this.elite||view.pose!==this.pose;
     const breach=view.firstPlate==='left'?view.broken:-view.broken;
-    const moved=canvas!==this.lastView||this.lastYaw!==view.yaw||this.lastPitch!==view.pitch||
+    const moved=view.seekFrame!==undefined||canvas!==this.lastView||this.lastYaw!==view.yaw||this.lastPitch!==view.pitch||
       this.lastZoom!==view.zoom||this.lastBroken!==breach;
     this.elapsed+=Math.min(.05,delta);
     if(!switched&&!moved&&this.elapsed<1/30)return;
@@ -407,13 +408,30 @@ export class BroodStudy {
     if(!ctx)return;
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     if(switched)this.show(view,reduced);
-    if(this.lastBroken!==breach||(switched&&view.broken)){
+    // Removing the final Mauler plate speeds up its windup. Preserve the
+    // displayed pose and move the playhead to the same point in that phase.
+    if(!switched&&this.timeline&&view.id==='mauler'&&
+       (view.broken===3)!==(Math.abs(this.lastBroken)===3)){
+      const old=this.timeline.first;
+      this.timeline=studyTimeline(view);
+      const next=this.timeline.first;
+      this.actionTime=this.actionTime<old?this.actionTime*next/old:next+(this.actionTime-old);
+      this.heldFrame=undefined;
+    }
+    const seeking=!!this.timeline&&view.seekFrame!==undefined;
+    if(seeking)this.seek(view,reduced,switched);
+    else view.seekFrame=undefined;
+    if(this.lastBroken!==breach||((switched||seeking)&&view.broken)){
       // Changing plates leaves the lens, actor and animation clock alone.
       this.actor!.damage?.inspectPlates(view.broken,view.firstPlate);
       this.lastBroken=breach;
     }
     // Slow the pose clock while keeping input and presentation at the same cadence.
-    if(!view.paused)this.advance(view,Math.min(.05,this.elapsed)*(view.slow ? .4 : 1));
+    if(!view.paused){
+      this.heldFrame=undefined;
+      this.advance(view,Math.min(.05,this.elapsed)*(view.slow ? .4 : 1));
+    }
+    if(this.timeline&&!sample)view.presentFrame?.(this.timeline,this.timeline.frame(this.actionTime));
     this.elapsed=0;
     this.lastView=canvas;
     this.lastYaw=view.yaw;

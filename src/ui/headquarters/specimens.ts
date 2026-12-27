@@ -14,7 +14,7 @@ const special: Partial<Record<Creature,string>> = {
 };
 
 export function selectStudy(view:SpecimenView, id:Creature) {
-  if(view.id!==id)view.broken=0;
+  if(view.id!==id){view.broken=0;view.seekFrame=undefined;}
   view.id=id;
   if(id==='matron'||id==='warden')view.elite=false;
   if(view.pose==='melee'&&!special[id])view.pose='attack';
@@ -31,7 +31,15 @@ export const plateControls = `<div class="study-plates" id="hq-plates" role="gro
   <button id="hq-restore" aria-label="Restore one armor plate" title="Restore one armor plate">+</button>
 </div>`;
 
+export const attackControls = `<div class="study-timeline" id="hq-timeline" hidden>
+  <div aria-hidden="true"><i></i><i hidden></i></div>
+  <input id="hq-frame" type="range" min="0" max="1" step="1" value="0" aria-label="Attack frame"
+    aria-description="Use the arrow keys to step. Enter jumps to a release. Space toggles playback."
+    title="Drag to inspect the attack. Select a gold mark or press Enter to jump to a release.">
+</div>`;
+
 export function syncPlates(root:HTMLElement,view:SpecimenView){
+  root.querySelector<HTMLElement>('#hq-timeline')!.hidden=view.pose!=='attack'&&view.pose!=='melee';
   const controls=root.querySelector<HTMLElement>('#hq-plates')!;
   controls.hidden=view.id!=='warden'&&!plated(view.id);
   if(controls.hidden)return;
@@ -51,6 +59,7 @@ export function specimenStage(view:SpecimenView, item:Exhibit, index:number) {
       <canvas id="hq-model" tabindex="0" role="img"
         aria-label="${view.elite?'Elite ':''}${escapeHtml(item.name)} in 3D. Drag or use arrow keys to turn. Use plus and minus to zoom. Home resets the view."></canvas>
       ${plateControls}
+      ${attackControls}
       <span class="study-stamp">Scan ${String(index).padStart(2,'0')}</span>
       ${boss?'<b class="study-rank">Guardian</b>':`<div class="study-rank" role="group" aria-label="Rank">
         <button id="hq-regular" data-rank="regular" aria-pressed="${!view.elite}">Standard</button>
@@ -141,6 +150,53 @@ export function bindStudy(root:HTMLElement,view:SpecimenView,
     view.paused=!view.paused;
     button('freeze').innerHTML=view.paused?'Play':icon('pause')+' Pause';
   };
+  const track=root.querySelector<HTMLInputElement>('#hq-frame')!;
+  const [first,second]=root.querySelectorAll<HTMLElement>('#hq-timeline i');
+  let strike=0,repeat=0,usingMouse=false;
+  view.presentFrame=(take,frame)=>{
+    if(take.strike!==strike||take.repeat!==repeat||+track.max!==take.last){
+      strike=take.strike;
+      repeat=take.repeat;
+      track.max=String(take.last);
+      first.style.left=100*strike/take.last+'%';
+      second.hidden=!repeat;
+      if(repeat)second.style.left=100*repeat/take.last+'%';
+    }
+    const label=frame===strike?repeat?'First bite':'Release':repeat&&frame===repeat?'Second bite':'';
+    track.value=String(frame);
+    track.style.setProperty('--played',100*frame/take.last+'%');
+    track.setAttribute('aria-valuetext',`Frame ${frame+1} of ${take.last+1}${label?', '+label:''}`);
+  };
+  const hold=(frame:number)=>{
+    if(!view.paused)button('freeze').click();
+    view.seekFrame=frame;
+    track.value=String(frame);
+  };
+  track.onpointerdown=e=>{
+    if(e.button!==0)return;
+    usingMouse=true;
+    hold(track.valueAsNumber);
+  };
+  track.oninput=()=>{
+    let n=track.valueAsNumber;
+    if(usingMouse){
+      const snap=9*Number(track.max)/Math.max(1,track.clientWidth-14);
+      if(Math.abs(n-strike)<=snap)n=strike;
+      if(repeat&&Math.abs(n-repeat)<=snap)n=repeat;
+    }
+    hold(n);
+  };
+  track.onkeydown=e=>{
+    usingMouse=false;
+    if(e.ctrlKey||e.altKey||e.metaKey)return;
+    if(e.key===' '||e.key==='Enter'){
+      e.preventDefault();
+      if(e.repeat)return;
+      if(e.key===' ')button('freeze').click();
+      else hold(repeat&&track.valueAsNumber>=strike&&track.valueAsNumber<repeat?repeat:strike);
+    }
+    if(e.key.startsWith('Arrow'))e.stopPropagation();
+  };
   button('slow').onclick=()=>{
     view.slow=!view.slow;
     button('slow').setAttribute('aria-pressed',String(view.slow));
@@ -148,8 +204,18 @@ export function bindStudy(root:HTMLElement,view:SpecimenView,
   };
   for(const control of root.querySelectorAll<HTMLButtonElement>('.study-stage [data-rank], .study-stage [data-pose]')){
     control.onclick=()=>{
-      if(control.dataset.rank)view.elite=control.dataset.rank==='elite';
-      if(control.dataset.pose)view.pose=control.dataset.pose as StudyPose;
+      if(control.dataset.rank){
+        // Keep the contact pose when comparing ranks with different windups.
+        if(view.paused&&strike&&(view.pose==='attack'||view.pose==='melee')){
+          if(track.valueAsNumber===strike)view.seekFrame='strike';
+          else if(repeat&&track.valueAsNumber===repeat)view.seekFrame='repeat';
+        }
+        view.elite=control.dataset.rank==='elite';
+      }
+      if(control.dataset.pose){
+        view.seekFrame=undefined;
+        view.pose=control.dataset.pose as StudyPose;
+      }
       show(control.id);
     };
   }

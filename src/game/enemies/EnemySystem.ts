@@ -5,7 +5,7 @@ import { BOON_WINDOW_MS } from '../difficulty';
 import {BOSS_BODIES,guardianRadius,guardianMeleeShape} from './bossDefinitions';
 import type {EnemyRole} from '../waves/authoredEncounters';
 import {chargeReach, chargeSpeed, ENEMY_ATTACK_SHAPES} from './attackShapes';
-import {MELEE_ATTACKS, VIPER_RETRY_MS, VIPER_FOLLOWUP_MS, ELITE_MELEE_WINDUP_SCALE, ELITE_MELEE_RECOVERY_SCALE, MELEE_START_STAGGER_MS, calculateMeleeDamage, meleeStrikeContains, type MeleePhase, type MeleeStrikeShape} from './meleeAttacks';
+import {MELEE_ATTACKS, MAULER_ENRAGED_WINDUP_MS, VIPER_RETRY_MS, VIPER_FOLLOWUP_MS, ELITE_MELEE_WINDUP_SCALE, ELITE_MELEE_RECOVERY_SCALE, MELEE_START_STAGGER_MS, calculateMeleeDamage, meleeStrikeContains, type MeleePhase, type MeleeStrikeShape} from './meleeAttacks';
 import {
   MAX_ACTIVE_ENEMIES,
   WORLD_HEIGHT,
@@ -2021,7 +2021,7 @@ export class EnemySystem {
 
   #meleeWindup(enemy:EnemyState){
     const base=enemy.type==='viper'&&(enemy.followUpUntil??0)>this.#readyTimeMs?VIPER_FOLLOWUP_MS:
-      enemy.type==='mauler'&&!enemy.armor?540:MELEE_ATTACKS[enemy.type].windupMs;
+      enemy.type==='mauler'&&!enemy.armor?MAULER_ENRAGED_WINDUP_MS:MELEE_ATTACKS[enemy.type].windupMs;
     return base*(enemy.elite?ELITE_MELEE_WINDUP_SCALE:1)*
       (enemy.lesson?1.65:enemy.id<=4?this.#openingWindup:1);
   }

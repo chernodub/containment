@@ -86,7 +86,8 @@ Your suit shows your two strongest Divisions on the helmet and shoulders. The le
 **Specimens** records the 21 enemy families and two guardians. Defeat a creature in Expedition or Infinite to recover its scan. In **Headquarters → Service bays → Specimens**, choose **Inspect in 3D** to compare standard and elite forms.
 
 - Drag or use the arrow keys to turn, scroll or press + and − to zoom, and press Home to reset the view.
-- Press Space while the model has focus to pause or play. Select **1×** to slow an attack to **0.4×**. Try the Viper’s two bites and watch how its neck coils in opposite directions.
+- Press Space while the model or attack slider has focus to pause or play. Select **1×** to slow an attack to **0.4×**.
+- Drag the slider or use its arrow keys to step through the attack. Select a gold mark or press Enter on the slider to freeze the release. On the Viper, Enter alternates between its two bites. Switch ranks at a mark to compare the same pose.
 - Select **Melee** on a ranged attacker, caster, Gore ram or guardian to see its close attack. Use **−** and **+** beside **Plates** to strip and restore armor one layer at a time.
 
 ![The 21 enemy families grouped by swarm, hunters, ranged, support and heavy, with the Warden and Matron below.](docs/readme/specimens.webp)

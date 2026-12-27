@@ -57,6 +57,7 @@ export const MELEE_ATTACKS: Readonly<Record<StandardEnemyId, MeleeAttackProfile>
   carrier: profile(660, 120, 500, 46, 'cone', 70, 50 * Math.PI / 180, 0, true, 1100, 18),
 });
 
+export const MAULER_ENRAGED_WINDUP_MS = 540;
 export const VIPER_RETRY_MS = 85;
 export const VIPER_FOLLOWUP_MS = 345;
 export const ELITE_MELEE_WINDUP_SCALE = .95;
