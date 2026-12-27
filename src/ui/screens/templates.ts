@@ -773,6 +773,9 @@ export function shopScreen(game: DepthGame, payout=''): string {
   };
 
   const offerRevive=!infinite&&depth===18&&run.version===3;
+  const pairPrice=serviceCost('revive',depth)+serviceCost('final-fitting',depth);
+  const canBuyPair=offerRevive&&fitting&&!fitting.installed&&credits>=pairPrice&&
+    game.canPurchaseService('revive')&&game.canPurchaseService('final-fitting',fitting.id);
   const consumables=SERVICE_IDS.map(id=>{
     if(id==='reroll'&&!game.futureRerollAvailable)return '';
     if(id==='reroll')return stockButton(id,SERVICE_CATALOG[id].name,'+1 reroll',`Rerolls ${tokens} → ${tokens+1}`);
@@ -828,7 +831,7 @@ export function shopScreen(game: DepthGame, payout=''): string {
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
       ${pairRow}
       <section class="service-shop requisition-groups" data-unified="${offerRevive||!!infinite}" aria-labelledby="shop-optional">
-        <h3 id="shop-optional">${offerRevive ? 'Last stop · buy any you can afford' : 'Optional purchases'}</h3>
+        <h3 id="shop-optional">${canBuyPair ? `Last stop · Revive and final fitting together for ${pairPrice} CR` : offerRevive ? 'Last stop · Buy any you can afford' : 'Optional purchases'}</h3>
         <div class="requisition-grid">${consumables}</div>
         <div class="requisition-upgrades">${fittingCard}${upgradeCards}</div>
         ${routeSupply}
