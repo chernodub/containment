@@ -2212,7 +2212,7 @@ export class DepthRenderer {
      this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));
    });
    // The world pass has resolved this frame's bones, including pose and rank changes.
-   this.healthBars.update(this.healthEntries,this.camera,this.viewportWidth,this.viewportHeight,menu);
+   this.healthBars.update(this.healthEntries,this.camera,this.viewportWidth,this.viewportHeight,menu,menu?undefined:this.playerScreenBounds(p.radius));
    const site=activeSupport?game.supportSalvage:undefined;
    const mark=activeSupport?game.supportReturnMark:undefined;
    const markedId=mark&&mark.remainingMs>0?mark.id:undefined;

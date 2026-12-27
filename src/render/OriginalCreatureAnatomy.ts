@@ -317,7 +317,7 @@ const rankHeights = new Map<string, Partial<Record<Rank, number>>>();
 // Sample the extent seen from around the body once in the construction
 // pose. Include the crown and outermost leg tips. Some pose transitions
 // rotate a level leg above the spine. Store shared bind points per rank.
-const railDirections = [.02,.62,1.35,3.8].flatMap(rise =>
+const railDirections = [-1.25, .02, .62, 1.35, 3.8].flatMap(rise =>
   Array.from({length:12}, (_,i) => {
     const phi=i*Math.PI/6;
     return new T.Vector3(Math.cos(phi),rise,Math.sin(phi));
@@ -340,10 +340,14 @@ export function prepareHealthContour(object:T.SkinnedMesh){
         }
       }
     },
-    save(){
+    save(palms?: Iterable<number>){
       const geometry=object.geometry;
       const joints=geometry.getAttribute('skinIndex'), weights=geometry.getAttribute('skinWeight');
-      const samples=[...new Set(contour)].map(index=>{
+      const indices=new Set(contour);
+      // A raised fist can overtake the crest even if it wasn't on the
+      // outline at rest. Include its existing grip samples in both ranks.
+      if(palms)for(const index of palms)indices.add(index);
+      const samples=[...indices].map(index=>{
         const bind=new T.Vector3().fromBufferAttribute(geometry.getAttribute('position'),index)
           .applyMatrix4(object.bindMatrix);
         const influences:Extremity[]=[];
@@ -364,27 +368,42 @@ export function registerMatronSkin(root:T.Object3D,mesh:T.SkinnedMesh,height:num
   skins.set(root,{mesh,variants:{boss:mesh.geometry},rank:'boss',height,root});
 }
 
-/** Read the same pose as the completed scene pass. Bind-local samples
- * survive low-detail, frost or shed-plate geometry changes. No second
- * skeleton update, vertex scan or layout read is needed during a fight. */
-export function creatureTop(root:T.Object3D, camera:T.Camera) {
-  const skin=skins.get(root);
-  if (!skin || !root.visible) return;
-  const full=skin.variants[skin.rank];
-  const contour=full && healthContours.get(full);
-  if (!contour?.length) return;
-  const bones=skin.mesh.skeleton.bones;
-  let top=-Infinity;
-  for (const sample of contour) {
-    contourPoint.set(0,0,0);
-    for(const {joint,local,weight} of sample) {
-      contourJoint.copy(local).applyMatrix4(bones[joint].matrixWorld);
-      contourPoint.addScaledVector(contourJoint,weight);
+/** The eight supports of a posed silhouette in CSS pixels. Diagonal
+ * supports let a short rail clear a shoulder without clearing the feet. */
+export class CreatureContour {
+  left = Infinity; right = -Infinity;
+  top = Infinity; bottom = -Infinity;
+  minSum = Infinity; maxSum = -Infinity;
+  minDiff = Infinity; maxDiff = -Infinity;
+
+  /** Read the completed scene pass. Bind-local samples survive low detail,
+   * frost and shed plates without another skeleton update or vertex scan. */
+  project(root: T.Object3D, vp: T.Matrix4, width: number, height: number) {
+    this.top = this.left = this.minSum = this.minDiff = Infinity;
+    this.bottom = this.right = this.maxSum = this.maxDiff = -Infinity;
+    if (!root.visible) return;
+    const skin = skins.get(root);
+    if (!skin) return;
+    const full = skin.variants[skin.rank];
+    const contour = full && healthContours.get(full);
+    if (!contour) return;
+    const bones = skin.mesh.skeleton.bones;
+    for (const sample of contour) {
+      contourPoint.set(0,0,0);
+      for (const {joint,local,weight} of sample) {
+        contourJoint.copy(local).applyMatrix4(bones[joint].matrixWorld);
+        contourPoint.addScaledVector(contourJoint,weight);
+      }
+      contourPoint.applyMatrix4(vp);
+      const x=(1+contourPoint.x)*width*.5, y=(1-contourPoint.y)*height*.5;
+      this.top=Math.min(this.top,y); this.bottom=Math.max(this.bottom,y);
+      this.left=Math.min(this.left,x); this.right=Math.max(this.right,x);
+      this.minSum=Math.min(this.minSum,x+y); this.maxSum=Math.max(this.maxSum,x+y);
+      this.minDiff=Math.min(this.minDiff,x-y); this.maxDiff=Math.max(this.maxDiff,x-y);
     }
-    top=Math.max(top,contourPoint.project(camera).y);
   }
-  return top;
 }
+
 const authoredStandingBounds = new Map<string, Partial<Record<Rank, StandingBounds>>>();
 const soleDirections = [[0,1,0], ...[-.5,0,.5,1.5].flatMap(rise =>
   Array.from({length: 8}, (_, i) => [Math.cos(i * Math.PI / 4), rise, Math.sin(i * Math.PI / 4)]))];
@@ -474,6 +493,7 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
     let radial = 0, top = -Infinity, floor = Infinity;
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
     const contour=material.userData.authoredActorFinish?prepareHealthContour(object):undefined;
+    let raisedHands: number[] | undefined;
     if (family === 'brute' && rank !== 'boss' && !material.userData.authoredActorFinish) {
       radial = BRUTE_IDLE_FIT.radius * asset.scale.x;
       top = (rank === 'elite' ? BRUTE_IDLE_FIT.eliteTop : BRUTE_IDLE_FIT.top) * asset.scale.y;
@@ -516,6 +536,14 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
           }
         }
       }
+      if (soles && rig === 'brute') {
+        raisedHands = [];
+        for (const [joint,samples] of soles) {
+          if (/^(hand|wrist)/i.test(object.skeleton.bones[joint].name)) {
+            for (const sample of samples) raisedHands.push(sample.index);
+          }
+        }
+      }
       if (talons) {
         const pads = [];
         for (const [joint, vertices] of talons) {
@@ -551,7 +579,7 @@ export function originalCreatureFootprints(root: T.Group, asset: T.Object3D, cli
     const scale = Number(object.userData.k11RankScale) || 1;
     if (material.userData.authoredActorFinish && Number.isFinite(floor)) {
       const bounds = authoredStandingBounds.get(family) ?? {};
-      contour?.save();
+      contour?.save(raisedHands);
       bounds[rank] = {floor, top};
       authoredStandingBounds.set(family, bounds);
     }
