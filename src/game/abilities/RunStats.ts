@@ -33,7 +33,7 @@ const NO_DAMAGE_CARDS: ReadonlySet<string> = new Set([...[...SUIT_CARDS].filter(
  */
 const CARD_SOURCE: Readonly<Partial<Record<DamageCardKey, DamageSource>>> = Object.freeze({
   'boon:piercing-rounds': 'weapon',
-  'boon:spreading-nova': 'ability', 'boon:forked-overload': 'ability', 'boon:pilgrim-pylon': 'ability', 'boon:live-wire': 'ability', 'boon:shard-harvest': 'ability', 'boon:impact-thruster': 'ability', 'boon:reinforced-bulwark': 'ability', 'boon:afterquake': 'ability',
+  'boon:spreading-nova': 'ability', 'boon:forked-overload': 'ability', 'boon:twin-pylon': 'ability', 'boon:pilgrim-pylon': 'ability', 'boon:live-wire': 'ability', 'boon:shard-harvest': 'ability', 'boon:impact-thruster': 'ability', 'boon:reinforced-bulwark': 'ability', 'boon:afterquake': 'ability',
   'boon:fault-line': 'ability', 'boon:ice-road': 'ability', 'boon:meltdown-core': 'ability',
   'boon:scorched-fan': 'ability', 'boon:ember-relay': 'ability', 'boon:siege-plow': 'ability',
 });
